@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Shared layout (header, footer, page transition) lives in `src/routes/__root.tsx`; site-wide pieces go in `src/components/site/`, feature preview widgets in `src/components/previews/`. Why: keeps routes thin.
+- All match, team and player content comes from `src/lib/demo-data.ts` until a backend exists. Why: one place to swap for real data later.
+- Animations use framer-motion under the root `MotionConfig reducedMotion="user"`; colours come only from tokens in `src/styles.css`. Why: consistent look and accessible motion.
