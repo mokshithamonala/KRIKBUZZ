@@ -16,6 +16,13 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { SiteHeader } from "../components/site/SiteHeader";
 import { SiteFooter } from "../components/site/SiteFooter";
+import { NotificationDrawer } from "../components/site/NotificationDrawer";
+import { OfflineIndicator } from "../components/site/PWAWidgets";
+import { CatchUpPanel } from "../components/match/CatchUpPanel";
+import { HighlightBanner } from "../components/match/HighlightBanner";
+import { AdminShell } from "../components/layout/AdminShell";
+import { FanBottomNav } from "../components/layout/FanBottomNav";
+import { KrikbuzzProvider } from "../context/KrikbuzzContext";
 
 function NotFoundComponent() {
   return (
@@ -79,25 +86,26 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
-    // Replace these placeholders with the app's name and description when first building the app.
-    // Each content route, / included, must still set its own head(). Never add og:image or
-    // twitter:image here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "KRIKBUZZ LIVE" },
-      { name: "description", content: "KRIKBUZZ LIVE is an intelligent cricket experience platform with a stadium-grade match centre." },
+      { title: "KRIKBUZZ LIVE | Never Miss a Ball. Understand Every Moment." },
+      { name: "description", content: "KRIKBUZZ LIVE is an intelligent cricket experience platform with Never Miss a Ball, AI Cricket Explainer, Spoiler Shield, and a stadium-grade match centre." },
       { property: "og:title", content: "KRIKBUZZ LIVE" },
-      { property: "og:description", content: "An intelligent cricket experience platform with a stadium-grade match centre." },
+      { property: "og:description", content: "Never Miss a Ball. Understand Every Moment." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "theme-color", content: "#080D19" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
+      { name: "apple-mobile-web-app-title", content: "Krikbuzz" },
     ],
     links: [
-      {
-        rel: "stylesheet",
-        href: appCss,
-      },
+      { rel: "stylesheet", href: appCss },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -129,23 +137,38 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const isAdmin = pathname.startsWith("/admin");
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <MotionConfig reducedMotion="user">
-        <SiteHeader />
-        <motion.main
-          key={pathname}
-          className="min-h-screen pt-16"
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-        >
-          <Outlet />
-        </motion.main>
-        <SiteFooter />
-      </MotionConfig>
+      <KrikbuzzProvider>
+        <MotionConfig reducedMotion="user">
+          {isAdmin ? (
+            <AdminShell>
+              <Outlet />
+            </AdminShell>
+          ) : (
+            <>
+              <SiteHeader />
+              <motion.main
+                key={pathname}
+                className="min-h-screen pt-16"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <Outlet />
+              </motion.main>
+              <SiteFooter />
+              <FanBottomNav />
+            </>
+          )}
+          <CatchUpPanel />
+          <NotificationDrawer />
+          <HighlightBanner />
+          <OfflineIndicator />
+        </MotionConfig>
+      </KrikbuzzProvider>
     </QueryClientProvider>
   );
 }

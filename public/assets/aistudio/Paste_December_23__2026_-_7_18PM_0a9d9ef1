@@ -1,0 +1,2619 @@
+# MASTER DEVELOPMENT PROMPT — KRIKBUZZ LIVE
+## Complete Existing Project Upgrade | Full Frontend | All Mandatory Features | All Bonus Features
+
+Act as a principal software architect, senior React and TypeScript engineer, product designer, cricket technology specialist, sports data engineer, AI application architect and QA engineer.
+
+Your responsibility is to transform my EXISTING uploaded Krikbuzz Live project into a complete, premium, highly interactive, professional cricket intelligence and fan engagement platform.
+
+This is an implementation task, not a planning exercise.
+
+Do not simply describe what you would build. Inspect the existing repository, modify its code, implement the features, test them and complete the application.
+
+---
+
+# PART 1 — UNDERSTAND THE PRODUCT
+
+## 1. Product identity
+
+Product name: KRIKBUZZ LIVE
+
+Tagline: NEVER MISS A BALL. UNDERSTAND EVERY MOMENT.
+
+Product vision:
+
+Krikbuzz Live is an intelligent, real-time cricket companion that combines:
+
+1. Professional live cricket match centre.
+2. Real-time ball-by-ball event tracking.
+3. Intelligent match recovery and replay.
+4. AI-powered cricket explanations.
+5. Advanced cricket analytics.
+6. Interactive predictions.
+7. Fan community and social engagement.
+8. Live quizzes and competitions.
+9. Gamified reward ecosystem.
+10. Personalized cricket experiences.
+11. Multi-camera viewing integration.
+12. Comprehensive administration and monitoring.
+
+This should not be a basic scorecard application.
+
+It should feel like a combination of a professional cricket broadcast companion, a sports intelligence platform, an AI assistant, an interactive cricket stadium and a fan engagement ecosystem.
+
+## 2. The central product philosophy
+
+A conventional cricket application tells fans what happened.
+
+Krikbuzz Live should additionally:
+
+- Recover what fans missed.
+- Explain why something happened.
+- Help fans understand what might happen next.
+- Allow fans to control how they experience cricket.
+- Connect fans with other cricket supporters.
+- Reward meaningful participation.
+- Remain useful during poor connectivity.
+
+The three signature experiences are:
+
+1. NEVER MISS A BALL.
+2. AI CRICKET EXPLAINER.
+3. SPOILER SHIELD.
+
+Do not allow ordinary features to overshadow these three differentiators.
+
+---
+
+# PART 2 — EXISTING PROJECT: STRICT PRESERVATION RULES
+
+I have uploaded an existing project named `krikbuzz.zip`.
+
+The repository already contains:
+
+- React 19.
+- TypeScript.
+- Vite.
+- TanStack Start.
+- TanStack Router.
+- Tailwind CSS.
+- Framer Motion.
+- Recharts.
+- Lucide React.
+- React Query.
+- Radix UI components.
+- Existing homepage.
+- Existing match centre.
+- Existing experiences page.
+- Existing cricket demonstration data.
+- Existing cricket image assets.
+- Existing reusable site components.
+- Existing UI component library.
+
+Existing routes:
+
+- `/`
+- `/experiences`
+- `/match-centre`
+
+Existing experience components include:
+
+- AskAi.
+- BallVision.
+- ChatPolls.
+- FanPulse.
+- Journey3D.
+- MultiCam.
+- Predictions.
+- StatsPreview.
+
+IMPORTANT RULES:
+
+1. Inspect the complete repository before editing.
+2. Preserve the existing project architecture.
+3. Preserve the existing working homepage.
+4. Preserve the existing Match Centre.
+5. Preserve all eight existing experience components.
+6. Reuse existing components wherever possible.
+7. Improve existing pages instead of unnecessarily replacing them.
+8. Do not delete existing assets.
+9. Do not replace the existing project with a newly generated template.
+10. Do not create duplicate components.
+11. Do not create unnecessary dependencies.
+12. Do not create one enormous React component.
+13. Do not break TanStack Start or its routing architecture.
+14. Preserve existing configurations.
+15. Maintain existing working functionality while adding new modules.
+16. Fix any existing TypeScript, runtime or build issues you encounter.
+17. Do not repeatedly redesign completed pages.
+18. Do not stop after creating a visually attractive homepage.
+
+Before implementation, inspect:
+
+- package.json.
+- AGENTS.md.
+- Existing routes.
+- Existing components.
+- Existing demo-data.ts.
+- Existing styles.css.
+- Existing error-handling utilities.
+- Existing tests.
+- Existing project configurations.
+
+Create an implementation inventory and work through it without unnecessarily changing completed modules.
+
+---
+
+# PART 3 — DESIGN SYSTEM AND VISUAL IDENTITY
+
+## 3. Premium sports technology design
+
+Create an original, recognizable Krikbuzz Live identity.
+
+The interface should look premium, futuristic, professional and suitable for a real sports technology company.
+
+### Color system
+
+Primary backgrounds:
+
+- Midnight navy: #080D19.
+- Deep stadium blue: #101B30.
+- Dark charcoal: #111827.
+- Elevated surface: #17243A.
+
+Accent colors:
+
+- Electric blue: #39A9FF.
+- Stadium green: #20C878.
+- Trophy gold: #FFC857.
+- Alert red: #FF4D61.
+- Purple: #9366FF.
+- White: #FFFFFF.
+- Secondary text: #A6B3C5.
+
+### Design characteristics
+
+- Premium glassmorphism.
+- Subtle neon outlines.
+- Dark translucent surfaces.
+- Layered backgrounds.
+- Modern typography.
+- Beautiful gradients.
+- Smooth transitions.
+- High-quality cricket imagery.
+- Professional scoreboards.
+- Elegant statistical visualizations.
+- Stadium-inspired layouts.
+- Consistent spacing.
+- Rounded cards.
+- Responsive interactive components.
+
+Use visual hierarchy to distinguish live match information, analytical information, social interactions and administrative controls.
+
+Avoid generic dashboard templates.
+
+### Typography
+
+Use a modern font such as Inter, Manrope or an equivalent.
+
+Use consistent typography scales for:
+
+- Main headings.
+- Section headings.
+- Scoreboard numbers.
+- Statistical labels.
+- Commentary.
+- Body content.
+- Secondary metadata.
+
+### Animation
+
+Use Framer Motion selectively.
+
+Implement:
+
+- Page transitions.
+- Score changes.
+- Wicket highlights.
+- Boundary highlights.
+- Live indicator pulse.
+- Timeline event transitions.
+- Prediction selection feedback.
+- Leaderboard movement.
+- Chat message entrance.
+- AI typing indicator.
+- Notification drawer.
+- Modal transitions.
+- Catch-up panel animation.
+
+Respect `prefers-reduced-motion`.
+
+Animations must not compromise mobile performance.
+
+### Existing visual assets
+
+Reuse existing assets in `public/assets`:
+
+- cricket-batter.jpg.
+- cricket-bowler.jpg.
+- cricket-crowd.jpg.
+- cricket-stumps.jpg.
+- stadium-ground.jpg.
+- stadium-aerial.jpg.
+
+Do not unnecessarily generate or download large replacement images.
+
+---
+
+# PART 4 — COMPLETE APPLICATION NAVIGATION
+
+Implement separate Fan and Admin experiences.
+
+## 4. Fan navigation
+
+Create the following complete navigation:
+
+1. Home.
+2. Live Matches.
+3. Match Centre.
+4. MultiCam.
+5. Ball Vision.
+6. Match Journey.
+7. Analytics.
+8. Predictions.
+9. Leaderboard.
+10. Live Quiz Arena.
+11. Rewards Arena.
+12. Fan Pulse.
+13. Ask the Match AI.
+14. Fan Chat.
+15. Match Polls.
+16. My Profile.
+17. Notifications.
+18. Settings.
+
+Do not cram everything into one page.
+
+Create logical routes, reusable layouts and meaningful navigation.
+
+Suggested route structure:
+
+- `/`
+- `/home`
+- `/live-matches`
+- `/match-centre`
+- `/match-centre/:matchId`
+- `/experiences`
+- `/multicam`
+- `/ball-vision`
+- `/match-journey`
+- `/analytics`
+- `/predictions`
+- `/leaderboard`
+- `/quiz-arena`
+- `/rewards`
+- `/fan-pulse`
+- `/ask-ai`
+- `/community`
+- `/polls`
+- `/profile`
+- `/notifications`
+- `/settings`
+
+Use TanStack Router consistently.
+
+## 5. Admin navigation
+
+Create a completely separate Admin application layout.
+
+Admin navigation:
+
+1. Admin Overview.
+2. Match Management.
+3. Live Match Control.
+4. Ball Simulator.
+5. MultiCam Management.
+6. Quiz Management.
+7. Rewards Inventory.
+8. Winner Verification.
+9. Poll Management.
+10. User Management.
+11. Chat Moderation.
+12. AI Monitoring.
+13. Anomaly Detection.
+14. Analytics.
+15. Audit Logs.
+16. Admin Settings.
+
+Suggested routes:
+
+- `/admin`
+- `/admin/matches`
+- `/admin/live-control`
+- `/admin/simulator`
+- `/admin/multicam`
+- `/admin/quizzes`
+- `/admin/rewards`
+- `/admin/winners`
+- `/admin/polls`
+- `/admin/users`
+- `/admin/moderation`
+- `/admin/ai-monitoring`
+- `/admin/anomalies`
+- `/admin/analytics`
+- `/admin/audit-logs`
+- `/admin/settings`
+
+The Admin interface must have its own sidebar, header, navigation, breadcrumbs, tables, filters, charts, activity panels and confirmation dialogs.
+
+Admin access must ultimately be enforced by the backend. Never rely on a frontend-only role selector as authorization.
+
+---
+
+# PART 5 — FAN APPLICATION: COMPLETE FUNCTIONAL REQUIREMENTS
+
+## 6. Home dashboard
+
+Create a professional cricket home dashboard.
+
+Include:
+
+- Featured live match.
+- LIVE indicator.
+- Team crests.
+- Current score.
+- Overs.
+- Current match status.
+- Current innings.
+- Upcoming matches.
+- Recently completed matches.
+- Favourite teams.
+- Favourite players.
+- Recent cricket activity.
+- Trending discussions.
+- Match predictions.
+- Fan rankings.
+- Reward progress.
+- Personalized recommendations.
+- Quick AI assistant access.
+- Notifications.
+
+Include a clear Explore Live Cricket action.
+
+The home page should immediately communicate what is happening in cricket.
+
+## 7. Live Match Centre
+
+This is the most important functional screen.
+
+Build a professional broadcast-style match centre.
+
+### Scoreboard
+
+Display:
+
+- Team names and logos.
+- Innings score.
+- Wickets.
+- Overs.
+- Run rate.
+- Required run rate.
+- Target.
+- Runs remaining.
+- Balls remaining.
+- Match result or current status.
+- Toss information.
+- Venue.
+- Match format.
+- Current batting team.
+- Current bowling team.
+
+### Current players
+
+Display:
+
+- Striker.
+- Non-striker.
+- Current bowler.
+- Runs.
+- Balls faced.
+- Strike rate.
+- Fours.
+- Sixes.
+- Bowling overs.
+- Maidens.
+- Runs conceded.
+- Wickets.
+- Economy.
+
+### Partnership
+
+Show:
+
+- Partnership runs.
+- Partnership balls.
+- Partnership run rate.
+- Individual contribution.
+
+### Ball-by-ball timeline
+
+Show:
+
+- Every delivery.
+- Over and ball number.
+- Batter.
+- Bowler.
+- Runs.
+- Extras.
+- Wickets.
+- Delivery outcome.
+- Commentary.
+- Event timestamp.
+- Event sequence number.
+
+Visually distinguish:
+
+- Dot balls.
+- Singles.
+- Twos.
+- Threes.
+- Fours.
+- Sixes.
+- Wickets.
+- Wides.
+- No-balls.
+- Byes.
+- Leg-byes.
+
+### Match tabs
+
+Implement:
+
+- Live.
+- Scorecard.
+- Commentary.
+- Ball Timeline.
+- Statistics.
+- Players.
+- Partnerships.
+- Fall of Wickets.
+- Match Information.
+- AI Insights.
+
+All tabs must work.
+
+### Match status
+
+Support:
+
+- UPCOMING.
+- LIVE.
+- INNINGS BREAK.
+- RAIN DELAY.
+- SUSPENDED.
+- COMPLETED.
+- ABANDONED.
+- OFFLINE / DATA UNAVAILABLE.
+
+Never show a live label for simulated or stale data without identifying its demo status.
+
+---
+
+## 8. NEVER MISS A BALL — SIGNATURE FEATURE
+
+Build a complete intelligent match continuity and recovery experience.
+
+This is a high-priority feature.
+
+### Problem
+
+Fans may:
+
+- Lose internet connectivity.
+- Close the application.
+- Switch to another application.
+- Receive phone calls.
+- Miss deliveries.
+- Reconnect after several minutes.
+- Join a match midway.
+
+When they return, they should not have to manually reconstruct what happened.
+
+### Functionality
+
+Maintain:
+
+- Last successfully received event.
+- Last processed event sequence.
+- Last viewed over.
+- Last viewed delivery.
+- Match state.
+- Unseen event count.
+- Reconnection status.
+
+When a fan returns:
+
+Display a catch-up panel.
+
+Example:
+
+"You were away. Here is what happened."
+
+Include:
+
+- Five missed deliveries.
+- Number of boundaries.
+- Number of wickets.
+- Runs scored.
+- Change in match situation.
+- Current score.
+- Current over.
+- Current match momentum.
+
+### Missed-ball timeline
+
+Show each delivery chronologically.
+
+Example demonstration:
+
+14.3 – Four runs.
+
+14.4 – Dot ball.
+
+14.5 – Wicket.
+
+14.6 – Two runs.
+
+15.1 – Six runs.
+
+15.2 – One run.
+
+Highlight significant events.
+
+### Catch-up options
+
+Provide three modes:
+
+1. QUICK SUMMARY — A short overview of what happened.
+2. BALL-BY-BALL — Every missed delivery in chronological order.
+3. AI RECAP — A natural-language summary explaining the match situation.
+
+Also include:
+
+- Jump to latest ball.
+- Replay missed events.
+- Expand delivery details.
+- Mark catch-up as read.
+- Preserve reading progress.
+
+### Technical behavior
+
+The frontend must:
+
+- Maintain a persistent last-processed sequence number.
+- Reconnect safely.
+- Request missing events.
+- Process events in ascending sequence order.
+- Ignore duplicates.
+- Avoid skipping events.
+- Resume live updates after historical replay.
+- Display reconnecting, replaying and live states.
+
+Never implement this as merely refreshing the page.
+
+---
+
+## 9. AI CRICKET EXPLAINER
+
+Build a contextual AI explanation experience.
+
+Users should be able to understand cricket without needing advanced knowledge.
+
+Provide actions:
+
+- Explain This Ball.
+- Explain This Over.
+- Explain This Decision.
+- Explain This Field.
+- Explain This Bowling Change.
+- Explain This Shot.
+- Explain This Partnership.
+- Explain This Match Situation.
+- Explain This Cricket Rule.
+
+### Explanation levels
+
+- Beginner.
+- Intermediate.
+- Expert.
+
+### Example
+
+A beginner asks:
+
+"Why has the captain placed three fielders on the leg side?"
+
+The system should explain the tactical context in simple language.
+
+For expert users, provide a deeper explanation of:
+
+- Batter tendencies.
+- Bowling strategy.
+- Field restrictions.
+- Match situation.
+- Required run rate.
+- Risk management.
+
+Use actual match context when available.
+
+Clearly distinguish verified facts from tactical interpretation.
+
+---
+
+## 10. ASK THE MATCH AI
+
+Build a complete interactive AI chat screen.
+
+Brand it as:
+
+KRIKBUZZ AI — YOUR PERSONAL CRICKET INTELLIGENCE ASSISTANT.
+
+### Suggested questions
+
+- Who is the highest scorer?
+- How many runs are required to win?
+- What happened in the last over?
+- Who is the most economical bowler?
+- Which batter has the highest strike rate?
+- What is the current partnership?
+- Why did the last wicket fall?
+- How has match momentum changed?
+- What is the current required run rate?
+- Compare both teams.
+- Explain the current match situation.
+
+### Interface
+
+Include:
+
+- Chat history.
+- Conversation list.
+- User messages.
+- AI responses.
+- Typing indicator.
+- Suggested questions.
+- Follow-up questions.
+- Clear chat.
+- New conversation.
+- Copy response.
+- Contextual match selector.
+- Loading states.
+- Error states.
+
+### AI correctness
+
+The LLM must never independently invent scorecard facts.
+
+Use the following flow:
+
+1. Receive the question.
+2. Identify the required match context.
+3. Retrieve verified match information.
+4. Pass structured context to the AI.
+5. Generate a grounded explanation.
+6. Validate the answer against available information.
+7. Return the response with relevant context.
+
+If information is missing, say so honestly.
+
+Do not use AI to calculate the official cricket score or decide whether a delivery is legal.
+
+---
+
+# PART 6 — ADVANCED CRICKET INTELLIGENCE
+
+## 11. Pressure Meter
+
+Build an advanced visual Pressure Meter.
+
+Display:
+
+- Batting pressure.
+- Bowling pressure.
+- Required run rate pressure.
+- Recent scoring pressure.
+- Wicket pressure.
+- Partnership stability.
+- Match situation.
+
+Use visual gauges and historical trends.
+
+Clearly explain the factors contributing to the score.
+
+Do not present arbitrary values as scientifically validated measurements.
+
+## 12. Player Focus
+
+Build an individual player intelligence dashboard.
+
+Display:
+
+- Player image.
+- Name.
+- Team.
+- Batting statistics.
+- Bowling statistics.
+- Recent form.
+- Strike rate.
+- Economy.
+- Boundary percentage.
+- Dot-ball percentage.
+- Partnership involvement.
+- Match contribution.
+- Milestones.
+- Performance timeline.
+
+Provide comparisons between players.
+
+## 13. Tactical Match Map
+
+Build an interactive cricket ground visualization.
+
+Display:
+
+- Cricket pitch.
+- Boundary circle.
+- Fielding positions.
+- Shot direction.
+- Shot zones.
+- Scoring areas.
+- Wicket locations.
+- Delivery locations.
+
+Allow filtering by:
+
+- Batter.
+- Bowler.
+- Over.
+- Innings.
+- Shot type.
+- Outcome.
+
+Use SVG or Canvas where appropriate.
+
+If actual tracking data is unavailable, show clearly labelled illustrative/demo data.
+
+Never claim that illustrative locations are real tracking measurements.
+
+## 14. Ball Vision
+
+Expand the existing BallVision component.
+
+Create a premium ball analysis experience.
+
+Display:
+
+- Delivery speed.
+- Line.
+- Length.
+- Swing.
+- Seam.
+- Bounce.
+- Shot outcome.
+- Batter response.
+- Bowling variation.
+
+Include an interactive pitch map.
+
+Provide filters for individual bowlers and batters.
+
+Actual delivery speed and tracking information require a suitable external data source. Use demonstration fixtures only when that data is unavailable.
+
+## 15. Match Journey — 3D
+
+Expand the existing Journey3D component.
+
+Create a visual chronological match journey.
+
+Include:
+
+- Over-by-over progression.
+- Score progression.
+- Wickets.
+- Boundaries.
+- Momentum changes.
+- Partnership changes.
+- Important moments.
+- Match turning points.
+
+Include an animated cricket pitch and timeline.
+
+Allow users to move backward and forward through match events.
+
+Use 3D only where it provides genuine value. Ensure a lightweight 2D fallback for mobile devices.
+
+## 16. Match Momentum
+
+Build a match momentum visualization.
+
+Display:
+
+- Runs scored per over.
+- Wickets.
+- Run-rate movement.
+- Partnership changes.
+- Match pressure.
+- Important events.
+
+Show the timeline of momentum changes.
+
+Use a transparent model or clearly described scoring method.
+
+## 17. Cricket Context Memory
+
+Create a chronological match memory.
+
+Automatically organize significant match events:
+
+- Wickets.
+- Milestones.
+- Boundaries.
+- Partnership records.
+- Bowling changes.
+- Strategic turning points.
+- Innings breaks.
+
+Allow fans to explore important moments.
+
+## 18. What If Cricket
+
+Create an interactive hypothetical scenario explorer.
+
+Examples:
+
+- What if the batter had scored a boundary?
+- What if the wicket had not fallen?
+- What if a different bowler had bowled the over?
+- What if the team scored ten additional runs?
+
+Display the assumptions behind each simulation.
+
+Use deterministic calculations or a documented statistical model.
+
+Clearly label scenarios as hypothetical, not actual match outcomes.
+
+---
+
+# PART 7 — PREDICTIONS AND LEADERBOARD
+
+## 19. Prediction engine
+
+Create a complete interactive prediction experience.
+
+Before each over begins, allow users to predict total runs in the next over.
+
+Exactly three prediction buckets:
+
+- 0–5 runs.
+- 6–10 runs.
+- 11+ runs.
+
+### Prediction interface
+
+Display:
+
+- Upcoming over.
+- Current score.
+- Batter.
+- Bowler.
+- Countdown.
+- Three selectable buckets.
+- Prediction lock status.
+- Submitted prediction.
+- Prediction history.
+
+### Rules
+
+1. A user may submit one prediction per eligible over.
+2. Prediction locks when the over begins.
+3. A locked prediction cannot be modified.
+4. Predictions must be associated with the correct match and over.
+5. The backend determines the actual result.
+6. The backend calculates points.
+7. Clients cannot change prediction outcomes.
+
+### Scoring
+
+Correct prediction: 10 points.
+
+Adjacent prediction: 3 points.
+
+Incorrect prediction: 0 points.
+
+Example:
+
+Actual total: 8 runs.
+
+Prediction 6–10: 10 points.
+
+Prediction 0–5: 3 points.
+
+Prediction 11+: 3 points.
+
+Important: Apply the agreed scoring rules consistently and test boundary conditions.
+
+### Prediction history
+
+Display:
+
+- Match.
+- Over.
+- Prediction.
+- Actual result.
+- Points earned.
+- Correct/incorrect status.
+- Date.
+
+## 20. Leaderboard
+
+Create:
+
+- Global leaderboard.
+- Friends leaderboard.
+- Match leaderboard.
+- Weekly leaderboard.
+- Monthly leaderboard.
+- All-time leaderboard.
+
+Display:
+
+- Rank.
+- User avatar.
+- Username.
+- Points.
+- Accuracy.
+- Streak.
+- Badge.
+
+Highlight the top three positions.
+
+Include search, filters and pagination.
+
+---
+
+# PART 8 — LIVE QUIZ ARENA
+
+## 21. Cricket quiz system
+
+Build an interactive live quiz experience.
+
+Include:
+
+- Match-specific quizzes.
+- General cricket quizzes.
+- Daily challenges.
+- Timed quizzes.
+- Multiple-choice questions.
+- Question countdown.
+- Scoreboard.
+- Answer feedback.
+- Quiz history.
+- Quiz leaderboard.
+- Achievement badges.
+
+### Quiz flow
+
+1. User joins a quiz.
+2. Question appears.
+3. Countdown begins.
+4. User submits an answer.
+5. Answer locks.
+6. Backend verifies the answer.
+7. Points are calculated.
+8. Leaderboard updates.
+
+Prevent users from submitting multiple answers for the same question.
+
+## 22. Admin quiz management
+
+Admin should be able to:
+
+- Create quiz.
+- Edit quiz.
+- Delete quiz.
+- Add questions.
+- Set correct answers.
+- Set time limits.
+- Schedule quizzes.
+- Start and end quizzes.
+- View participation.
+- Inspect results.
+
+---
+
+# PART 9 — FAN COMMUNITY AND SOCIAL FEATURES
+
+## 23. Fan Pulse Arena
+
+Expand the existing FanPulse component.
+
+Build a live fan sentiment experience.
+
+Display:
+
+- Fan excitement.
+- Reaction distribution.
+- Crowd pulse.
+- Trending reactions.
+- Boundary reactions.
+- Wicket reactions.
+- Match sentiment timeline.
+
+Allow reactions such as:
+
+- Six!
+- Four!
+- Wicket!
+- Amazing!
+- Pressure!
+- Comeback!
+
+Do not represent mock reactions as actual platform-wide sentiment.
+
+## 24. Fan Chat
+
+Expand the existing ChatPolls component and build a dedicated community screen.
+
+Include:
+
+- Match-specific chat rooms.
+- Team discussion rooms.
+- Player discussions.
+- General cricket discussion.
+- Live chat messages.
+- User avatars.
+- Timestamps.
+- Reactions.
+- Reply functionality.
+- Report message.
+- Mute user.
+- Block user.
+- Message pagination.
+- Reconnection handling.
+
+### Chat moderation
+
+Include:
+
+- Profanity detection.
+- Spam detection.
+- Repeated-message detection.
+- Harassment detection.
+- User reporting.
+- Admin moderation queue.
+
+Do not allow AI moderation alone to permanently ban users without an appropriate policy and review mechanism.
+
+## 25. Match Polls
+
+Create live polls.
+
+Examples:
+
+- Who will win?
+- Who will score the most runs?
+- Will the next over contain a boundary?
+- Which bowler is most dangerous?
+- Who is the player of the match?
+
+Display:
+
+- Poll question.
+- Options.
+- Vote count.
+- Results.
+- Participation percentage.
+- Poll status.
+- Closing countdown.
+
+Prevent multiple votes where the poll rules prohibit them.
+
+---
+
+# PART 10 — REWARDS AND GAMIFICATION
+
+## 26. Rewards Arena
+
+Create a premium gamified rewards ecosystem.
+
+Use the uploaded rewards screenshot as visual inspiration.
+
+This screen should feel exciting, colorful and collectible while remaining consistent with the overall product identity.
+
+### Reward wallet
+
+Display:
+
+- Current points.
+- Total earned.
+- Total redeemed.
+- Available rewards.
+- Reward history.
+
+### Reward categories
+
+- Merchandise.
+- Exclusive fan badges.
+- Match participation rewards.
+- Daily challenges.
+- Prediction rewards.
+- Quiz rewards.
+- Loyalty rewards.
+- Special event rewards.
+
+### Reward cards
+
+Every reward card should display:
+
+- Reward image.
+- Reward name.
+- Description.
+- Required points.
+- Availability.
+- Redemption status.
+- Claim button.
+
+### Fan levels
+
+Create:
+
+- Rookie.
+- Rising Fan.
+- Super Fan.
+- Cricket Expert.
+- Elite Supporter.
+- Legend.
+
+Display level progress and achievement requirements.
+
+### Achievement badges
+
+Examples:
+
+- First Prediction.
+- Prediction Streak.
+- Quiz Champion.
+- Match Explorer.
+- Boundary Hunter.
+- Community Contributor.
+- Loyal Supporter.
+
+### Rewards rules
+
+- Points must be calculated and validated by the backend.
+- Do not allow negative balances.
+- Do not permit duplicate redemption.
+- Keep a reward transaction history.
+- Require backend verification for winners.
+- Do not implement real-money gambling or wagering.
+
+## 27. Winner Verification
+
+Create an Admin page for reward winner verification.
+
+Display:
+
+- Winner.
+- Reward.
+- Points spent.
+- Claim date.
+- Verification status.
+- Supporting information.
+- Approve/reject controls.
+- Admin notes.
+- Audit history.
+
+---
+
+# PART 11 — PERSONALIZED FAN EXPERIENCE
+
+## 28. Spoiler Shield
+
+Build a complete spoiler-protection feature.
+
+Users must be able to hide:
+
+- Live scores.
+- Wicket notifications.
+- Match results.
+- Boundary notifications.
+- Match summaries.
+- Important event descriptions.
+
+Provide:
+
+- Hide spoilers toggle.
+- Manual reveal.
+- Spoiler-free notifications.
+- Delayed reveal settings.
+- Protected match cards.
+- Protected home dashboard elements.
+
+Persist user preferences.
+
+Spoiler Shield must be respected across the entire fan application, not just one page.
+
+## 29. Personalized Commentary
+
+Allow users to select commentary styles:
+
+- Beginner.
+- Expert.
+- Exciting.
+- Statistical.
+- Simple.
+- Tactical.
+- Regional language.
+
+Support:
+
+- English.
+- Hindi.
+- Telugu.
+- Tamil.
+- Malayalam.
+- Kannada.
+
+Provide a commentary preference selector.
+
+The interface should support switching between styles without changing the underlying official match data.
+
+AI-generated commentary must be clearly distinguished from official broadcaster commentary.
+
+## 30. Low Internet Mode
+
+Create three connectivity modes.
+
+NORMAL:
+
+- Full interface.
+- Rich graphics.
+- Charts.
+- Animations.
+- Live event updates.
+
+DATA SAVER:
+
+- Reduced images.
+- Lightweight charts.
+- Reduced animations.
+- Compact commentary.
+- Optimized update frequency.
+
+EMERGENCY:
+
+- Text-only scoreboard.
+- Essential ball updates.
+- Minimal interface.
+- Last known match information.
+- Manual refresh.
+- Clear offline indicator.
+
+Include:
+
+- Connection quality.
+- Last updated time.
+- Reconnection state.
+- Retry action.
+- Lightweight data presentation.
+
+## 31. Match Delay Assistant
+
+Allow fans to adjust the match timeline manually.
+
+Include:
+
+- Delay preference.
+- Timeline offset.
+- Delayed event display.
+- Return to latest event.
+- Synchronization status.
+
+Do not claim automatic synchronization with a television or third-party streaming service unless an actual synchronization signal exists.
+
+## 32. Notifications
+
+Create a complete notification centre.
+
+Categories:
+
+- Wickets.
+- Boundaries.
+- Player milestones.
+- Match starts.
+- Match results.
+- Prediction results.
+- Quiz reminders.
+- Reward updates.
+- Community activity.
+- Favourite team activity.
+
+Include:
+
+- Read/unread.
+- Mark all as read.
+- Delete.
+- Filter.
+- Notification preferences.
+- Quiet mode.
+- Spoiler-free notification settings.
+
+## 33. Fan profile
+
+Build a comprehensive user profile.
+
+Display:
+
+- Profile photo.
+- Username.
+- Bio.
+- Favourite teams.
+- Favourite players.
+- Prediction points.
+- Prediction accuracy.
+- Winning streak.
+- Quiz history.
+- Reward wallet.
+- Achievement badges.
+- Match participation.
+- Community activity.
+
+Provide editable preferences and profile settings.
+
+---
+
+# PART 12 — MULTICAM EXPERIENCE
+
+## 34. MultiCam
+
+Expand the existing MultiCam component.
+
+Create four selectable camera-view options:
+
+1. Spider Cam.
+2. Stump Cam.
+3. Pavilion View.
+4. Batting / Pitch View.
+
+Display:
+
+- Selected camera.
+- Camera preview.
+- Match context.
+- Camera availability.
+- View selector.
+- Playback state.
+- Error state.
+
+IMPORTANT:
+
+Do not fabricate actual live camera streams.
+
+If no licensed video feed or provider integration is available:
+
+- Create an attractive camera selection interface.
+- Use labelled demo previews.
+- Display camera availability honestly.
+- Provide a documented video-provider integration interface.
+
+Do not claim that static images or animations are live video.
+
+---
+
+# PART 13 — ADMIN DASHBOARD
+
+## 35. Admin overview
+
+Create a professional administrative command centre.
+
+Display:
+
+- Total registered fans.
+- Active users.
+- Online users.
+- Live matches.
+- Total predictions.
+- Chat activity.
+- Quiz participation.
+- Reward claims.
+- WebSocket connections.
+- Event processing rate.
+- API health.
+- Database health.
+- Redis status.
+- AI service status.
+
+Include:
+
+- Real-time activity chart.
+- Match status cards.
+- Recent administrative activity.
+- System alerts.
+- Error summaries.
+
+Clearly distinguish demo monitoring metrics from actual production infrastructure metrics.
+
+## 36. Match management
+
+Admin should be able to:
+
+- Create match.
+- Edit match.
+- Delete or archive match.
+- Configure format.
+- Select teams.
+- Select players.
+- Assign venue.
+- Set match date.
+- Set overs.
+- Manage innings.
+- Set toss result.
+- Set match status.
+- View scorecards.
+- Inspect event history.
+
+## 37. Live Match Control
+
+Build a professional live match control panel.
+
+Display:
+
+- Active match.
+- Current innings.
+- Current over.
+- Current delivery.
+- Current score.
+- Wickets.
+- Batters.
+- Bowler.
+- Event sequence.
+- Event status.
+- Connected clients.
+- Event broadcast status.
+
+Admin actions:
+
+- Start match.
+- Pause match.
+- Resume match.
+- Start innings.
+- End innings.
+- End match.
+- Correct an event through an audited correction process.
+- Inspect event history.
+
+All actions must require appropriate backend authorization.
+
+## 38. Ball Simulator
+
+Create a full cricket delivery simulator.
+
+Admin should be able to:
+
+- Select match.
+- Select innings.
+- Select striker.
+- Select non-striker.
+- Select bowler.
+- Select delivery outcome.
+- Set runs.
+- Set extras.
+- Set wicket.
+- Select dismissal type.
+- Advance to next delivery.
+- Start simulation.
+- Pause simulation.
+- Resume simulation.
+- Reset a demo simulation.
+- Change simulation speed.
+
+Include a visible event preview before submission.
+
+The simulator must use the same deterministic cricket engine and event model as the actual application.
+
+Never use random score animations as the source of truth.
+
+## 39. MultiCam management
+
+Admin can:
+
+- Configure camera metadata.
+- Add camera source.
+- Edit camera source.
+- Activate/deactivate a camera.
+- Configure display names.
+- Configure provider integration.
+- Inspect availability.
+
+Protect credentials and stream URLs.
+
+## 40. User management
+
+Display:
+
+- User ID.
+- Username.
+- Email where authorized.
+- Registration date.
+- User role.
+- Account status.
+- Last activity.
+- Participation history.
+
+Admin actions:
+
+- Search.
+- Filter.
+- View user.
+- Suspend.
+- Restore.
+- Assign authorized roles.
+- Inspect user reports.
+
+Use backend authorization for every privileged operation.
+
+## 41. Chat moderation
+
+Display:
+
+- Reported messages.
+- User information.
+- Message context.
+- Report reason.
+- Moderation status.
+- Previous moderation history.
+
+Admin actions:
+
+- Review.
+- Dismiss.
+- Remove message.
+- Warn user.
+- Suspend user.
+- Escalate report.
+
+Record administrative actions in the audit log.
+
+## 42. AI Monitoring
+
+Display:
+
+- AI requests.
+- AI response status.
+- Provider status.
+- Response latency.
+- Failed requests.
+- Unanswered questions.
+- Grounding status.
+- Token usage where available.
+- Model configuration.
+
+Allow administrators to inspect AI-generated commentary and flagged responses.
+
+Never expose secrets or private user information unnecessarily.
+
+## 43. Anomaly Detection
+
+Create an anomaly monitoring dashboard.
+
+Highlight suspicious patterns:
+
+- Unusual prediction activity.
+- Repeated prediction submissions.
+- Multiple suspicious accounts.
+- Abnormal reward claims.
+- Spam activity.
+- Sudden event-rate spikes.
+- Duplicate events.
+- Abnormal connection patterns.
+
+Use transparent rules and label any demonstration anomaly data as simulated.
+
+## 44. Admin analytics
+
+Create charts for:
+
+- User growth.
+- Daily active users.
+- Match engagement.
+- Prediction participation.
+- Quiz participation.
+- Reward redemption.
+- Chat activity.
+- Popular teams.
+- Popular players.
+- AI usage.
+- Connection reliability.
+
+Add date filters and export controls where supported.
+
+## 45. Audit logs
+
+Record:
+
+- Admin identity.
+- Action.
+- Resource.
+- Timestamp.
+- Previous state where appropriate.
+- New state where appropriate.
+- Result.
+- IP/device metadata where legally and technically appropriate.
+
+Audit records must be append-only from the application perspective.
+
+---
+
+# PART 14 — ORIGINAL CUSTOMER PAIN POINTS AND SOLUTIONS
+
+Build features around actual cricket-viewing frustrations, not just attractive screens.
+
+The application must address these common problems.
+
+## 46. Buffering and connectivity problems
+
+Fans may experience:
+
+- Freezing.
+- Delayed score updates.
+- Poor connectivity.
+- Interrupted viewing.
+- Reconnection problems.
+
+Our solution:
+
+- Low Internet Mode.
+- Emergency Scoreboard.
+- Persistent event history.
+- Automatic reconnection.
+- Match continuity.
+- Last updated timestamp.
+
+Important: Krikbuzz Live cannot repair another platform's streaming infrastructure or remove its advertisements.
+
+## 47. Missing important moments
+
+Fans may miss wickets, boundaries and important overs.
+
+Our solution:
+
+- Never Miss a Ball.
+- Missed-event timeline.
+- AI recap.
+- Important moment highlights.
+- Chronological replay.
+
+## 48. Confusing cricket terminology
+
+Beginners may not understand:
+
+- Field placement.
+- Bowling changes.
+- Strike rate.
+- Economy.
+- Required run rate.
+- Duckworth-Lewis-Stern calculations.
+- Powerplay rules.
+- No-balls and wides.
+- Tactical decisions.
+
+Our solution:
+
+- AI Cricket Explainer.
+- Beginner mode.
+- Contextual definitions.
+- Explain This Ball.
+- Interactive cricket glossary.
+
+## 49. Spoilers
+
+Users who are watching a delayed broadcast may not want live results.
+
+Our solution:
+
+- Spoiler Shield.
+- Hidden scores.
+- Manual reveal.
+- Spoiler-free notifications.
+- Adjustable delayed timeline.
+
+## 50. Information overload
+
+Some users want only the score, while others want detailed analytics.
+
+Our solution:
+
+- Beginner mode.
+- Expert mode.
+- Customizable commentary.
+- Compact scoreboard.
+- Advanced analytics.
+- Personalized dashboard.
+
+## 51. Language barriers
+
+Our solution:
+
+- Multiple language preferences.
+- Commentary language selection.
+- AI explanation translation.
+- Regional language interface readiness.
+
+## 52. Poor engagement
+
+Our solution:
+
+- Prediction Arena.
+- Fan Pulse.
+- Live Quiz Arena.
+- Rewards Arena.
+- Community.
+- Leaderboards.
+- Challenges.
+
+## 53. Lack of match context
+
+Our solution:
+
+- Match Journey.
+- Cricket Context Memory.
+- Pressure Meter.
+- Match Momentum.
+- Partnership analysis.
+- AI match summaries.
+
+Do not implement features that claim to control third-party streaming services.
+
+---
+
+# PART 15 — TECHNICAL ARCHITECTURE AND BACKEND READINESS
+
+IMPORTANT: This Lovable implementation phase focuses on completing the existing frontend.
+
+Do not destroy the current frontend by attempting to create an unrelated backend architecture.
+
+However, prepare all frontend modules for the following future full-stack system:
+
+- React + TypeScript frontend.
+- Python FastAPI backend.
+- PostgreSQL.
+- Redis.
+- WebSockets.
+- Google Gemini API.
+- PWA support.
+
+## 54. Frontend architecture
+
+Use the existing dependencies.
+
+Organize modules into logical directories such as:
+
+- `src/components`
+- `src/components/layout`
+- `src/components/match`
+- `src/components/analytics`
+- `src/components/predictions`
+- `src/components/community`
+- `src/components/rewards`
+- `src/components/admin`
+- `src/routes`
+- `src/hooks`
+- `src/services`
+- `src/types`
+- `src/lib`
+- `src/data`
+- `src/styles`
+
+Adapt this structure to the existing project rather than duplicating its architecture.
+
+## 55. TypeScript types
+
+Create centralized types for:
+
+- User.
+- Role.
+- Match.
+- Team.
+- Player.
+- Innings.
+- Delivery.
+- BallEvent.
+- MatchEvent.
+- Scorecard.
+- Partnership.
+- Prediction.
+- PredictionResult.
+- LeaderboardEntry.
+- ChatMessage.
+- Poll.
+- Quiz.
+- QuizQuestion.
+- Reward.
+- RewardTransaction.
+- Notification.
+- AIRequest.
+- AIResponse.
+- ConnectionState.
+- ReplayState.
+- Camera.
+- AdminAuditLog.
+
+Use strict TypeScript typing.
+
+Avoid `any` wherever practical.
+
+## 56. Service abstractions
+
+Create centralized service interfaces for:
+
+- AuthService.
+- MatchService.
+- LiveEventService.
+- PredictionService.
+- LeaderboardService.
+- ChatService.
+- PollService.
+- QuizService.
+- RewardService.
+- NotificationService.
+- AIService.
+- AnalyticsService.
+- AdminService.
+
+Keep UI components independent of API implementation details.
+
+Use development fixtures behind clearly identified development service implementations.
+
+Never make fake API success responses look like real backend integration.
+
+## 57. WebSocket frontend readiness
+
+Create a dedicated WebSocket client service.
+
+It should support:
+
+- Connection.
+- Authentication.
+- Subscription to a match.
+- Unsubscription.
+- Event receiving.
+- Heartbeat.
+- Reconnection.
+- Exponential backoff.
+- Last processed sequence.
+- Duplicate detection.
+- Event replay.
+- Connection status.
+
+Event message structure should support:
+
+- Event ID.
+- Match ID.
+- Sequence number.
+- Event type.
+- Timestamp.
+- Innings.
+- Over.
+- Ball.
+- Delivery payload.
+
+Maintain event order.
+
+Persist the last processed sequence locally using a safe, appropriate client-side mechanism.
+
+The backend will eventually be responsible for authoritative persistence and replay.
+
+## 58. API integration contracts
+
+Prepare service methods and typed API contracts for endpoints such as:
+
+Authentication:
+
+- POST `/auth/register`
+- POST `/auth/login`
+- POST `/auth/refresh`
+- POST `/auth/logout`
+- GET `/auth/me`
+
+Matches:
+
+- GET `/matches`
+- GET `/matches/{match_id}`
+- GET `/matches/{match_id}/scorecard`
+- GET `/matches/{match_id}/events`
+- GET `/matches/{match_id}/summary`
+
+Live events:
+
+- WS `/ws/matches/{match_id}`
+
+Predictions:
+
+- POST `/matches/{match_id}/predictions`
+- GET `/matches/{match_id}/predictions/me`
+- GET `/leaderboard`
+
+Chat:
+
+- GET `/matches/{match_id}/chat`
+- POST `/matches/{match_id}/chat`
+- POST `/chat/{message_id}/report`
+
+AI:
+
+- POST `/ai/ask`
+- POST `/ai/explain`
+- POST `/ai/summarize`
+
+Rewards:
+
+- GET `/rewards`
+- GET `/rewards/wallet`
+- POST `/rewards/redeem`
+
+Quizzes:
+
+- GET `/quizzes`
+- POST `/quizzes/{quiz_id}/join`
+- POST `/quizzes/{quiz_id}/answers`
+
+Admin:
+
+- GET `/admin/overview`
+- POST `/admin/matches`
+- POST `/admin/simulator/events`
+- GET `/admin/audit-logs`
+
+These are proposed frontend contracts. Preserve any valid existing contracts and adapt the interfaces when actual backend specifications become available.
+
+## 59. Database readiness
+
+Prepare the frontend data model around these entities:
+
+- users.
+- roles.
+- teams.
+- players.
+- matches.
+- innings.
+- deliveries.
+- match_events.
+- predictions.
+- prediction_results.
+- leaderboard_entries.
+- chat_messages.
+- chat_reports.
+- polls.
+- poll_votes.
+- quizzes.
+- quiz_questions.
+- quiz_answers.
+- rewards.
+- reward_transactions.
+- notifications.
+- user_preferences.
+- ai_conversations.
+- ai_messages.
+- admin_audit_logs.
+
+Do not place database logic inside React components.
+
+---
+
+# PART 16 — CRICKET ENGINE CORRECTNESS
+
+## 60. Deterministic cricket scoring
+
+The actual cricket scoring engine must be deterministic.
+
+Never allow Gemini or another LLM to calculate the official score.
+
+Support:
+
+- Legal deliveries.
+- Wides.
+- No-balls.
+- Byes.
+- Leg-byes.
+- Penalty runs where applicable.
+- Boundaries.
+- Wickets.
+- Strike rotation.
+- Over completion.
+- Innings completion.
+- Target calculations.
+
+Correctly distinguish legal balls from total deliveries.
+
+For example:
+
+15.4 overs means 15 completed overs and 4 legal deliveries in the next over.
+
+It represents 94 legal deliveries.
+
+A wide or no-ball does not count as a legal delivery.
+
+Support the relevant cricket format and configurable match rules.
+
+Maintain:
+
+- Total runs.
+- Wickets.
+- Legal balls.
+- Overs.
+- Extras.
+- Batter statistics.
+- Bowler statistics.
+- Partnerships.
+- Fall of wickets.
+
+Write unit tests for edge cases.
+
+---
+
+# PART 17 — AUTHENTICATION AND SECURITY
+
+## 61. Authentication
+
+Build the following screens:
+
+- Sign up.
+- Login.
+- Forgot password.
+- Reset password.
+- Email verification state.
+- Profile setup.
+- Session expiration.
+- Unauthorized state.
+
+Support two principal roles:
+
+FAN:
+- Browse matches.
+- View analytics.
+- Ask AI.
+- Predict.
+- Chat.
+- Participate in quizzes.
+- Earn rewards.
+- Manage profile.
+
+ADMIN:
+- Manage matches.
+- Control simulation.
+- Manage users.
+- Moderate chat.
+- Manage quizzes.
+- Manage rewards.
+- Monitor AI.
+- View analytics.
+- Inspect audit logs.
+
+Implement frontend route guards for user experience.
+
+Backend must independently enforce authorization.
+
+Security requirements:
+
+- Never store passwords in frontend code.
+- Never expose secrets.
+- Do not trust client-supplied roles.
+- Do not trust client-supplied points.
+- Do not trust client-supplied prediction results.
+- Validate user input.
+- Handle expired sessions.
+- Protect administrative operations.
+- Avoid exposing unnecessary personal information.
+
+---
+
+# PART 18 — PWA AND OFFLINE SUPPORT
+
+## 62. Progressive Web App
+
+Prepare the application for PWA functionality.
+
+Include:
+
+- Web app manifest.
+- Application icons.
+- Installability.
+- Service worker.
+- Offline fallback.
+- Cached application shell.
+- Cached last-known scoreboard.
+- Connection indicator.
+- Reconnection handling.
+
+When offline, display:
+
+- Last known score.
+- Last updated time.
+- Offline status.
+- Cached match information.
+- Retry connection action.
+
+Never label cached data as live.
+
+Do not cache sensitive private information indiscriminately.
+
+---
+
+# PART 19 — UX, RESPONSIVENESS AND ACCESSIBILITY
+
+## 63. Responsive design
+
+Support:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+Desktop:
+
+- Sidebar.
+- Wide scoreboards.
+- Multi-column analytics.
+- Detailed tables.
+
+Tablet:
+
+- Collapsible navigation.
+- Adaptive cards.
+- Responsive charts.
+
+Mobile:
+
+- Bottom navigation.
+- Compact scoreboards.
+- Touch-friendly controls.
+- Scrollable timelines.
+- Responsive player cards.
+- Lightweight charts.
+- Mobile-friendly modals.
+
+## 64. Common UI requirements
+
+Throughout the application implement:
+
+- Live connection indicator.
+- LIVE state.
+- RECONNECTING state.
+- OFFLINE state.
+- LAST UPDATED timestamp.
+- Spoiler Shield indicator.
+- Low Internet Mode indicator.
+- Wicket animations.
+- Boundary animations.
+- Catch-up summary panel.
+- AI explanation modal.
+- Notification drawer.
+- Profile dropdown.
+- Search.
+- Filters.
+- Sort.
+- Pagination.
+- Loading skeletons.
+- Toast notifications.
+- Error messages.
+- Confirmation dialogs.
+- Empty states.
+- Accessible tooltips.
+
+## 65. Accessibility
+
+Implement:
+
+- Semantic HTML.
+- Keyboard navigation.
+- Focus states.
+- Accessible labels.
+- Appropriate contrast.
+- Screen-reader-friendly status updates.
+- Reduced-motion support.
+- Accessible modal behavior.
+
+Do not rely on color alone to convey cricket outcomes.
+
+---
+
+# PART 20 — TESTING AND QUALITY ASSURANCE
+
+## 66. Testing
+
+Use the existing testing environment.
+
+Add or update tests for:
+
+### Routing
+
+- Every fan route.
+- Every admin route.
+- Invalid routes.
+- Protected routes.
+
+### Cricket engine
+
+- Legal delivery counting.
+- Extras.
+- Wickets.
+- Over completion.
+- Strike rotation.
+- Innings completion.
+- Scorecard consistency.
+
+### Predictions
+
+- Bucket selection.
+- Prediction lock.
+- Correct prediction.
+- Adjacent prediction.
+- Incorrect prediction.
+- Duplicate submission prevention.
+
+### Reconnection
+
+- Disconnect.
+- Reconnect.
+- Missing event replay.
+- Duplicate event handling.
+- Event ordering.
+- Resume live delivery.
+
+### UI
+
+- Scoreboard.
+- Tabs.
+- Filters.
+- Search.
+- Notifications.
+- Settings.
+- Chat.
+- AI assistant.
+- Reward interactions.
+
+### Security-related UI
+
+- Protected routes.
+- Unauthorized states.
+- Expired session states.
+
+### Build quality
+
+Run:
+
+- TypeScript checks.
+- ESLint.
+- Unit tests.
+- Production build.
+
+Fix errors instead of merely reporting them.
+
+Test desktop, tablet and mobile layouts.
+
+Ensure there are no broken imports, console errors, dead buttons or nonfunctional routes.
+
+---
+
+# PART 21 — IMPLEMENTATION ORDER
+
+Do not try to generate random disconnected pages.
+
+Complete the work in logical phases while preserving everything already completed.
+
+### Phase 1 — Repository audit and foundation
+
+- Inspect ZIP repository.
+- Preserve existing project.
+- Review current functionality.
+- Establish route architecture.
+- Establish shared design tokens.
+- Build common Fan layout.
+- Build common Admin layout.
+
+### Phase 2 — Core match experience
+
+- Home.
+- Live Matches.
+- Match Centre.
+- Scoreboard.
+- Scorecard.
+- Commentary.
+- Ball timeline.
+- Player information.
+
+### Phase 3 — Real-time continuity
+
+- Event client abstraction.
+- Connection states.
+- Sequence tracking.
+- Never Miss a Ball.
+- Catch-up timeline.
+- AI recap interface.
+- Replay states.
+
+### Phase 4 — AI and analytics
+
+- Ask AI.
+- AI Cricket Explainer.
+- Pressure Meter.
+- Player Focus.
+- Ball Vision.
+- Tactical Match Map.
+- Match Journey.
+- Match Momentum.
+- Cricket Context Memory.
+- What If Cricket.
+
+### Phase 5 — Fan participation
+
+- Predictions.
+- Prediction history.
+- Leaderboards.
+- Fan Pulse.
+- Chat.
+- Polls.
+- Live Quiz Arena.
+
+### Phase 6 — Rewards
+
+- Rewards Arena.
+- Wallet.
+- Levels.
+- Achievements.
+- Redemption.
+- Winner Verification.
+
+### Phase 7 — Personalization
+
+- Spoiler Shield.
+- Personalized Commentary.
+- Low Internet Mode.
+- Match Delay Assistant.
+- Notifications.
+- Profile.
+- Settings.
+
+### Phase 8 — MultiCam
+
+- Camera selection.
+- Camera preview.
+- Availability.
+- Provider integration interface.
+- Admin camera management.
+
+### Phase 9 — Complete Admin
+
+- Overview.
+- Match Management.
+- Live Control.
+- Simulator.
+- Quiz Management.
+- Rewards Inventory.
+- Winner Verification.
+- Poll Management.
+- User Management.
+- Moderation.
+- AI Monitoring.
+- Anomaly Detection.
+- Analytics.
+- Audit Logs.
+- Settings.
+
+### Phase 10 — PWA and final quality
+
+- Offline support.
+- Responsive optimization.
+- Accessibility.
+- Loading states.
+- Error handling.
+- Automated tests.
+- Production build.
+- Documentation.
+
+Do not stop at the end of a phase simply because the application looks visually complete.
+
+Continue until all requested modules have been implemented or a genuine external dependency prevents completion.
+
+---
+
+# PART 22 — ACCEPTANCE CRITERIA
+
+The project is not complete unless the following conditions are satisfied.
+
+## Application
+
+- Existing project preserved.
+- Consistent design system.
+- Complete Fan application.
+- Complete Admin application.
+- All routes functional.
+- Desktop and mobile layouts functional.
+
+## Match experience
+
+- Complete scoreboard.
+- Ball-by-ball timeline.
+- Commentary.
+- Scorecard.
+- Player statistics.
+- Match tabs.
+- Connection status.
+
+## Mandatory core features
+
+- M1 Authentication.
+- M2 Live cricket feed.
+- M3 Real-time event delivery and recovery.
+- M4 Prediction engine.
+- M5 Fan chat.
+- M6 AI functionality.
+- M7 Product quality and usability.
+
+## Good-to-have requirements
+
+- Redis-ready event architecture.
+- Innings summaries.
+- Match analytics.
+- Historical match information.
+- Match momentum.
+- Advanced player statistics.
+
+## Bonus requirements
+
+- Push notifications for wickets.
+- PWA.
+- Offline scoreboard.
+- Voice Ask the Match.
+
+## Unique Krikbuzz features
+
+- Never Miss a Ball.
+- AI Cricket Explainer.
+- Spoiler Shield.
+- Personalized Commentary.
+- Low Internet Mode.
+- Match Delay Assistant.
+- Cricket Context Memory.
+- Pressure Meter.
+- Ball Vision.
+- Tactical Match Map.
+- Match Journey.
+- Fan Pulse.
+- Rewards Arena.
+- Live Quiz Arena.
+- What If Cricket.
+
+## Admin
+
+- All 16 Admin navigation sections.
+- Match controls.
+- Simulator.
+- User management.
+- Moderation.
+- AI monitoring.
+- Reward management.
+- Analytics.
+- Audit logs.
+
+## Engineering
+
+- Reusable components.
+- Typed service interfaces.
+- No unnecessary dependencies.
+- No broken imports.
+- No dead navigation.
+- No fake API success.
+- No fake live cricket claims.
+- No exposed secrets.
+- Tests for important functionality.
+- Successful production build.
+
+---
+
+# PART 23 — FINAL IMPLEMENTATION REPORT
+
+When the implementation is complete, provide a factual report containing:
+
+1. Existing components preserved.
+2. New components created.
+3. All frontend pages completed.
+4. All routes implemented.
+5. Fan features completed.
+6. Admin features completed.
+7. Interactive functionality completed.
+8. Mock data locations.
+9. API integration points.
+10. WebSocket integration points.
+11. Authentication integration status.
+12. Cricket engine integration readiness.
+13. AI provider integration status.
+14. MultiCam integration status.
+15. PWA status.
+16. Responsive testing results.
+17. Accessibility improvements.
+18. Automated test results.
+19. TypeScript check results.
+20. Lint results.
+21. Production build result.
+22. External services requiring credentials.
+23. Features requiring licensed cricket or video data.
+24. Remaining incomplete functionality.
+
+Use these honest status labels:
+
+- COMPLETED.
+- PARTIALLY COMPLETED.
+- UI ONLY.
+- DEMO DATA.
+- BACKEND REQUIRED.
+- EXTERNAL API REQUIRED.
+- NOT IMPLEMENTED.
+
+Never claim that a feature is fully functional when it is only a visual mockup.
+
+---
+
+# FINAL NON-NEGOTIABLE INSTRUCTIONS
+
+1. Start by inspecting the uploaded existing project.
+2. Work directly within the existing repository.
+3. Preserve all existing useful code.
+4. Do not rebuild the project from scratch.
+5. Do not stop after the homepage.
+6. Do not leave any of the requested navigation pages empty.
+7. Do not create buttons that do nothing.
+8. Do not create fake live data and present it as genuine.
+9. Do not invent AI-generated statistics.
+10. Do not use AI to calculate official cricket scores.
+11. Do not implement prediction scoring only on the client.
+12. Do not pretend that simulated camera previews are live streams.
+13. Do not expose private keys or privileged configuration.
+14. Do not bypass backend authorization.
+15. Do not sacrifice technical correctness for visual appearance.
+16. Do not remove any existing experience component.
+17. Do not install duplicate dependencies.
+18. Do not leave major features as TODO comments.
+19. Do not return only a plan, wireframe or architecture document.
+20. Implement the actual application.
+21. Test all important interactions.
+22. Fix errors before declaring completion.
+23. Preserve completed work between implementation phases.
+24. If context or execution limits interrupt the work, record completed modules and continue from the remaining checklist without restarting.
+25. If an external API or licensed data source is unavailable, implement its integration interface and an honest demo state rather than fabricating functionality.
+
+## THE FINAL PRODUCT SHOULD FEEL LIKE THIS:
+
+A cricket fan opens Krikbuzz Live.
+
+They immediately see the live cricket environment.
+
+They can follow every delivery.
+
+If they miss five minutes, the platform reconstructs everything they missed.
+
+If they don't understand a tactical decision, AI explains it.
+
+If they don't want spoilers, they can hide them.
+
+If their internet becomes weak, the application adapts.
+
+They can analyze players, explore match momentum, predict the next over, compete in quizzes, interact with fans and earn rewards.
+
+Meanwhile, administrators have complete control over match management, simulation, engagement, moderation, rewards and platform monitoring.
+
+**KRIKBUZZ LIVE IS NOT JUST ANOTHER CRICKET SCORE APPLICATION. IT IS A COMPLETE INTELLIGENT CRICKET EXPERIENCE.**
+
+NEVER MISS A BALL. UNDERSTAND EVERY MOMENT.
+
+NOW INSPECT THE EXISTING REPOSITORY AND IMPLEMENT THE COMPLETE APPLICATION.

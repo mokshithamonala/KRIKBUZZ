@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "KRIKBUZZ LIVE",
+  "short_name": "Krikbuzz",
+  "description": "Never Miss a Ball. Understand Every Moment. Intelligent cricket match centre, AI explanations, Spoiler Shield, and fan engagement.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#080D19",
+  "theme_color": "#080D19",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
