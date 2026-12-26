@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
+import { ApiError, hackathonApi, isBackendConfigured } from "@/lib/api";
 import { formatOvers, getDeliveryOutcome, type DeliveryInput } from "@/lib/cricket-engine";
 import { teams } from "@/lib/demo-data";
 import { cn } from "@/lib/utils";
@@ -24,15 +25,66 @@ export const Route = createFileRoute("/admin/simulator")({
   component: AdminSimulatorPage,
 });
 
-const PRESETS: { label: string; patch: Partial<DeliveryInput> }[] = [
-  { label: "Dot (0)", patch: { runsOffBat: 0, extras: 0, extraType: "none", isWicket: false, commentary: "Tight length ball, defended back to the bowler." } },
-  { label: "Single (1)", patch: { runsOffBat: 1, extras: 0, extraType: "none", isWicket: false, commentary: "Tapped into the gap for a brisk single." } },
-  { label: "Double (2)", patch: { runsOffBat: 2, extras: 0, extraType: "none", isWicket: false, commentary: "Driven deep into the outfield, batters sprint back for two." } },
-  { label: "FOUR (4)", patch: { runsOffBat: 4, extras: 0, extraType: "none", isWicket: false, commentary: "FOUR! Timed crisply through extra cover to the rope!" } },
-  { label: "SIX (6)", patch: { runsOffBat: 6, extras: 0, extraType: "none", isWicket: false, commentary: "SIX! Launched cleanly over deep midwicket into the crowd!" } },
-  { label: "Wicket (W)", patch: { runsOffBat: 0, extras: 0, extraType: "none", isWicket: true, dismissalType: "caught", commentary: "OUT! Lofted straight to long-on, massive breakthrough!" } },
-  { label: "Wide (WD)", patch: { runsOffBat: 0, extras: 1, extraType: "wide", isWicket: false, commentary: "Wide called — straying down the leg side." } },
-  { label: "No-ball (NB)", patch: { runsOffBat: 1, extras: 1, extraType: "no-ball", isWicket: false, commentary: "No-ball for overstepping! Batter tucks it away for a single, free hit next." } },
+const KEYPAD: {
+  key: string;
+  label: string;
+  tone: string;
+  patch: Partial<DeliveryInput>;
+}[] = [
+  {
+    key: "0",
+    label: "0",
+    tone: "border-border bg-surface-elevated text-foreground hover:border-primary",
+    patch: { runsOffBat: 0, extras: 0, extraType: "none", isWicket: false, commentary: "Tight length ball, defended back to the bowler." },
+  },
+  {
+    key: "1",
+    label: "1",
+    tone: "border-border bg-surface-elevated text-foreground hover:border-primary",
+    patch: { runsOffBat: 1, extras: 0, extraType: "none", isWicket: false, commentary: "Tapped into the gap for a brisk single." },
+  },
+  {
+    key: "2",
+    label: "2",
+    tone: "border-border bg-surface-elevated text-foreground hover:border-primary",
+    patch: { runsOffBat: 2, extras: 0, extraType: "none", isWicket: false, commentary: "Driven deep into the outfield, batters sprint back for two." },
+  },
+  {
+    key: "3",
+    label: "3",
+    tone: "border-border bg-surface-elevated text-foreground hover:border-primary",
+    patch: { runsOffBat: 3, extras: 0, extraType: "none", isWicket: false, commentary: "Timed well into the deep pocket, three runs taken." },
+  },
+  {
+    key: "4",
+    label: "4",
+    tone: "border-primary/60 bg-primary/15 text-primary-glow hover:bg-primary/25",
+    patch: { runsOffBat: 4, extras: 0, extraType: "none", isWicket: false, commentary: "FOUR! Timed crisply through extra cover to the rope!" },
+  },
+  {
+    key: "6",
+    label: "6",
+    tone: "border-pitch/60 bg-pitch/15 text-pitch hover:bg-pitch/25",
+    patch: { runsOffBat: 6, extras: 0, extraType: "none", isWicket: false, commentary: "SIX! Launched cleanly over deep midwicket into the crowd!" },
+  },
+  {
+    key: "W",
+    label: "W",
+    tone: "border-live/60 bg-live/15 text-live hover:bg-live/25",
+    patch: { runsOffBat: 0, extras: 0, extraType: "none", isWicket: true, dismissalType: "caught", commentary: "OUT! Lofted straight to long-on, massive breakthrough!" },
+  },
+  {
+    key: "WD",
+    label: "WD",
+    tone: "border-gold/50 bg-gold/12 text-gold hover:bg-gold/22",
+    patch: { runsOffBat: 0, extras: 1, extraType: "wide", isWicket: false, commentary: "Wide called — straying down the leg side." },
+  },
+  {
+    key: "NB",
+    label: "NB",
+    tone: "border-purple/50 bg-purple/12 text-purple hover:bg-purple/22",
+    patch: { runsOffBat: 1, extras: 1, extraType: "no-ball", isWicket: false, commentary: "No-ball for overstepping! Free hit coming up." },
+  },
 ];
 
 function AdminSimulatorPage() {
@@ -45,9 +97,9 @@ function AdminSimulatorPage() {
   const [dismissalType, setDismissalType] = useState<DismissalType>("caught");
   const [nextBatter, setNextBatter] = useState("Kiran Nair");
   const [commentary, setCommentary] = useState("FOUR! Driven cleanly past point for a boundary!");
-  const [speedKmh, setSpeedKmh] = useState(141);
   const [autoPlay, setAutoPlay] = useState(false);
-  const [speedMs, setSpeedMs] = useState(2600);
+  const [speedMs, setSpeedMs] = useState(3000);
+  const backendReady = isBackendConfigured();
 
   const previewOutcome = getDeliveryOutcome({
     runsOffBat,
@@ -56,7 +108,7 @@ function AdminSimulatorPage() {
     isWicket,
   });
 
-  const emitDelivery = () => {
+  const emitDelivery = async () => {
     const input: DeliveryInput = {
       runsOffBat,
       extras,
@@ -64,11 +116,30 @@ function AdminSimulatorPage() {
       isWicket,
       ...(isWicket ? { dismissalType, nextBatter: nextBatter.trim() || "New Batter" } : {}),
       commentary: commentary.trim() || `Delivery recorded: ${previewOutcome}`,
-      speedKmh,
       line: isWicket ? "off" : runsOffBat >= 4 ? "wide-off" : "middle",
       length: runsOffBat === 6 ? "full" : "good",
       timestamp: new Date().toISOString(),
     };
+    if (backendReady) {
+      try {
+        const remote = await hackathonApi.simulate("demo", {
+          runsOffBat,
+          extras,
+          extraType,
+          isWicket,
+          ...(isWicket ? { dismissalType } : {}),
+          ...(input.commentary ? { commentary: input.commentary } : {}),
+        });
+        applySimulatorDelivery(input);
+        toast.success(`Server broadcasted ${remote.overLabel} · ${remote.outcome} (Seq #${remote.seq})`);
+        return;
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          toast.error("Admin sign-in required to emit server deliveries (HTTP " + err.status + ").");
+          return;
+        }
+      }
+    }
     const emitted = applySimulatorDelivery(input);
     toast.success(`Broadcasted ${emitted.overLabel} · ${emitted.outcome.toUpperCase()} (Seq #${emitted.sequence})`);
   };
@@ -84,65 +155,76 @@ function AdminSimulatorPage() {
         { runsOffBat: 6, extras: 0, extraType: "none", isWicket: false, commentary: "SIX! High and handsome over cow corner!" },
       ];
       const pick = options[Math.floor(Math.random() * options.length)]!;
-      applySimulatorDelivery({ ...pick, speedKmh: 130 + Math.floor(Math.random() * 18), timestamp: new Date().toISOString() });
+      applySimulatorDelivery({ ...pick, timestamp: new Date().toISOString() });
     }, speedMs);
     return () => window.clearInterval(id);
   }, [applySimulatorDelivery, autoPlay, speedMs]);
 
   return (
     <div className="space-y-6">
-      <div className="glass rounded-3xl p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Live Match Header Bar */}
+      <div className="ott-panel rounded-2xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-[0.65rem] uppercase tracking-widest text-pitch">Real-time Cross-App Propagation</p>
-            <h2 className="font-display text-4xl font-bold uppercase tabular-nums leading-none">
+            <p className="text-xs font-semibold uppercase tracking-widest text-pitch">
+              Demo Match Broadcast Control
+            </p>
+            <h2 className="mt-1 font-score text-4xl font-bold leading-none tabular-nums sm:text-5xl">
               {teams[matchState.battingTeam].code} {matchState.totalRuns}/{matchState.wickets}{" "}
-              <span className="text-2xl text-muted-foreground">({formatOvers(matchState.legalBalls)})</span>
+              <span className="font-sans text-xl font-medium text-muted-foreground">
+                ({formatOvers(matchState.legalBalls)} ov)
+              </span>
             </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Striker: <strong className="text-foreground">{matchState.striker}</strong> · Non-striker: {matchState.nonStriker} · Bowler: <strong className="text-foreground">{matchState.currentBowler}</strong>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Striker: <strong className="text-foreground">{matchState.striker}</strong> · Non-striker:{" "}
+              {matchState.nonStriker} · Bowler:{" "}
+              <strong className="text-foreground">{matchState.currentBowler}</strong>
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+
+          <div className="flex flex-wrap items-center gap-2.5">
             <DemoBadge label={`Seq #${matchState.sequence}`} />
             <Button asChild variant="glass" size="sm">
               <Link to="/match-centre">
-                Watch Match Centre <ArrowRight className="size-3.5" />
+                Open Match Centre <ArrowRight className="size-4" />
               </Link>
             </Button>
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">This over:</span>
+        <div className="mt-5 flex flex-wrap items-center gap-2.5">
+          <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            Current Over
+          </span>
           {matchState.currentOverBalls.length === 0 ? (
-            <span className="text-xs text-muted-foreground">New over ready</span>
+            <span className="text-sm text-muted-foreground">New over ready</span>
           ) : (
             matchState.currentOverBalls.map((b, i) => <BallChip key={`${b}-${i}`} value={b} />)
           )}
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="glass space-y-5 rounded-3xl p-6 lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 font-display text-2xl font-bold uppercase">
-              <Gamepad2 className="size-5 text-primary-glow" /> Compose Delivery
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(22rem,1fr)]">
+        {/* Broadcast Scoring Keypad */}
+        <div className="ott-panel space-y-6 rounded-2xl p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="flex items-center gap-2 text-xl font-bold tracking-tight">
+              <Gamepad2 className="size-5 text-primary" /> Delivery Keypad
             </h3>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <Button
                 variant={autoPlay ? "destructive" : "glass"}
                 size="sm"
                 onClick={() => setAutoPlay((v) => !v)}
               >
-                {autoPlay ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+                {autoPlay ? <Pause className="size-4" /> : <Play className="size-4" />}
                 {autoPlay ? "Pause Auto-Play" : "Auto-Play"}
               </Button>
               <select
                 aria-label="Auto-play interval"
                 value={speedMs}
                 onChange={(e) => setSpeedMs(Number(e.target.value))}
-                className="rounded-lg border border-border bg-background px-2 py-1 text-xs"
+                className="h-9 rounded-lg border border-border bg-surface-elevated px-3 text-xs font-medium"
               >
                 <option value={1500}>Fast (1.5s)</option>
                 <option value={2600}>Normal (2.6s)</option>
@@ -151,27 +233,30 @@ function AdminSimulatorPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {PRESETS.map((p) => (
+          <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-9">
+            {KEYPAD.map((btn) => (
               <button
-                key={p.label}
+                key={btn.key}
                 type="button"
                 onClick={() => {
-                  if (p.patch.runsOffBat !== undefined) setRunsOffBat(p.patch.runsOffBat);
-                  if (p.patch.extras !== undefined) setExtras(p.patch.extras);
-                  if (p.patch.extraType) setExtraType(p.patch.extraType);
-                  if (p.patch.isWicket !== undefined) setIsWicket(p.patch.isWicket);
-                  if (p.patch.dismissalType) setDismissalType(p.patch.dismissalType);
-                  if (p.patch.commentary) setCommentary(p.patch.commentary);
+                  if (btn.patch.runsOffBat !== undefined) setRunsOffBat(btn.patch.runsOffBat);
+                  if (btn.patch.extras !== undefined) setExtras(btn.patch.extras);
+                  if (btn.patch.extraType) setExtraType(btn.patch.extraType);
+                  if (btn.patch.isWicket !== undefined) setIsWicket(btn.patch.isWicket);
+                  if (btn.patch.dismissalType) setDismissalType(btn.patch.dismissalType);
+                  if (btn.patch.commentary) setCommentary(btn.patch.commentary);
                 }}
-                className="rounded-full border border-border bg-background/50 px-3 py-1.5 text-xs font-semibold transition-colors hover:border-primary hover:bg-primary/15"
+                className={cn(
+                  "flex h-14 items-center justify-center rounded-xl border font-score text-2xl font-bold transition-colors",
+                  btn.tone,
+                )}
               >
-                {p.label}
+                {btn.label}
               </button>
             ))}
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="sim-runs">Runs off bat</Label>
               <Input
@@ -213,17 +298,6 @@ function AdminSimulatorPage() {
                 onChange={(e) => setExtras(Number(e.target.value) || 0)}
               />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="sim-speed">Speed (km/h)</Label>
-              <Input
-                id="sim-speed"
-                type="number"
-                min={70}
-                max={160}
-                value={speedKmh}
-                onChange={(e) => setSpeedKmh(Number(e.target.value) || 138)}
-              />
-            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-4">
@@ -242,7 +316,7 @@ function AdminSimulatorPage() {
                   aria-label="Dismissal type"
                   value={dismissalType}
                   onChange={(e) => setDismissalType(e.target.value as DismissalType)}
-                  className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm"
+                  className="h-9 rounded-lg border border-border bg-background px-3 text-sm"
                 >
                   <option value="caught">Caught</option>
                   <option value="bowled">Bowled</option>
@@ -269,30 +343,31 @@ function AdminSimulatorPage() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-5">
             <Button variant="ghost" onClick={resetDemoMatch}>
               <RotateCcw className="size-4" />
-              Reset Match
+              Reset Demo Match
             </Button>
-            <Button onClick={emitDelivery}>
+            <Button size="lg" onClick={emitDelivery}>
               <Send className="size-4" />
               Emit Delivery ({previewOutcome.toUpperCase()})
             </Button>
           </div>
         </div>
 
-        <div className="glass space-y-4 rounded-3xl p-6 lg:col-span-4">
-          <h3 className="font-display text-2xl font-bold uppercase">Live Event Preview</h3>
+        {/* Live Preview + Recent Sequence */}
+        <div className="ott-panel space-y-5 rounded-2xl p-6">
+          <h3 className="text-xl font-bold tracking-tight">Live Event Preview</h3>
           <div
             className={cn(
-              "rounded-2xl border p-4",
+              "rounded-2xl border p-5",
               isWicket
                 ? "border-live/50 bg-live/10"
                 : runsOffBat === 6
                   ? "border-pitch/50 bg-pitch/10"
                   : runsOffBat === 4
                     ? "border-primary/50 bg-primary/10"
-                    : "border-border bg-background/50",
+                    : "border-border bg-background/60",
             )}
           >
             <div className="flex items-center justify-between">
@@ -301,17 +376,36 @@ function AdminSimulatorPage() {
               </span>
               <BallChip value={previewOutcome === "dot" ? "0" : previewOutcome} />
             </div>
-            <p className="mt-3 text-sm font-semibold">
+            <p className="mt-3 text-base font-bold">
               {matchState.striker} vs {matchState.currentBowler}
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">{commentary}</p>
-            <p className="mt-3 text-[0.7rem] text-muted-foreground">
-              Total +{runsOffBat + extras} run(s) · {extraType === "wide" || extraType === "no-ball" ? "Illegal (re-bowl)" : "Legal ball"} · {speedKmh} km/h
+            <p className="mt-1.5 text-sm text-foreground/90">{commentary}</p>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Total +{runsOffBat + extras} run(s) ·{" "}
+              {extraType === "wide" || extraType === "no-ball" ? "Illegal (re-bowl)" : "Legal ball"}
             </p>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Emitting updates Match Centre, Home, Ball Vision, Highlight Banner, Notifications, and Admin Audit Logs instantly.
-          </p>
+
+          <div>
+            <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Recent Deliveries
+            </p>
+            <div className="divide-y divide-border/55">
+              {matchState.events.slice(0, 5).map((ev) => (
+                <div key={ev.eventId} className="flex items-center justify-between gap-2 py-2.5 text-sm">
+                  <div className="min-w-0 truncate">
+                    <span className="mr-2 font-mono text-xs font-semibold text-gold">
+                      {ev.overLabel}
+                    </span>
+                    <span className="text-foreground/90">{ev.batter}</span>
+                  </div>
+                  <span className="shrink-0 font-score text-lg font-bold text-foreground">
+                    {ev.outcome === "dot" ? "0" : ev.outcome.toUpperCase()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
     </div>

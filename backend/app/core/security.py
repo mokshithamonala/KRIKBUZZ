@@ -13,7 +13,7 @@ import hmac
 import json
 import time
 from enum import Enum
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping, Optional, Sequence
 
 
 class Role(str, Enum):
@@ -53,6 +53,17 @@ def _b64url_encode(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
+def peek_jwt_header(token: str) -> dict[str, Any]:
+    """Decode JWT header without trusting claims (used strictly to pick verification algorithm)."""
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise ValueError("Malformed JWT structure")
+    header = json.loads(_b64url_decode(parts[0]))
+    if not isinstance(header, dict):
+        raise ValueError("Malformed JWT header")
+    return header
+
+
 def sign_hs256_jwt(payload: Mapping[str, Any], secret: str) -> str:
     """Create an HS256 JWT (used strictly in automated tests & internal helpers)."""
     header = {"alg": "HS256", "typ": "JWT"}
@@ -64,12 +75,7 @@ def sign_hs256_jwt(payload: Mapping[str, Any], secret: str) -> str:
 
 
 def verify_hs256_jwt(token: str, secret: str, audience: str = "authenticated") -> dict[str, Any]:
-    """Verify an HS256 Supabase access token using constant-time HMAC comparison.
-
-    Uses PyJWT when available (supporting ES256/RS256 too via `verify_supabase_jwt`),
-    and falls back to strict stdlib HS256 verification so core tests run cleanly
-    even in minimal Python environments.
-    """
+    """Verify an HS256 Supabase access token using constant-time HMAC comparison."""
     if not token or not secret:
         raise ValueError("Missing token or signing secret")
 
@@ -117,8 +123,45 @@ def verify_hs256_jwt(token: str, secret: str, audience: str = "authenticated") -
     return payload
 
 
-def verify_supabase_jwt(token: str, jwt_secret: str, audience: str = "authenticated") -> dict[str, Any]:
-    """Verify a Supabase-issued JWT using PyJWT when installed, else strict HS256."""
+_jwks_clients: dict[str, Any] = {}
+
+
+def verify_supabase_jwt(
+    token: str,
+    jwt_secret: str,
+    audience: str = "authenticated",
+    supabase_url: Optional[str] = None,
+) -> dict[str, Any]:
+    """Verify Supabase JWTs supporting both legacy HS256 and modern asymmetric JWKS (ES256/RS256)."""
+    header = peek_jwt_header(token)
+    alg = str(header.get("alg") or "").upper()
+
+    if alg in ("ES256", "RS256"):
+        if not supabase_url:
+            raise ValueError("SUPABASE_URL is required to verify asymmetric JWTs via JWKS")
+        try:
+            import jwt  # type: ignore[import-not-found]
+            from jwt import PyJWKClient  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise ValueError("PyJWT[crypto] is required to verify ES256/RS256 tokens") from exc
+
+        jwks_url = f"{supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+        client = _jwks_clients.get(jwks_url)
+        if client is None:
+            client = PyJWKClient(jwks_url, cache_keys=True, lifespan=300)
+            _jwks_clients[jwks_url] = client
+        signing_key = client.get_signing_key_from_jwt(token)
+        return jwt.decode(
+            token,
+            signing_key.key,
+            algorithms=[alg],
+            audience=audience if audience else None,
+            options={"require": ["sub", "exp"]},
+        )
+
+    if alg != "HS256":
+        raise ValueError(f"Unsupported JWT algorithm: {alg or 'none'}")
+
     if not jwt_secret:
         raise ValueError("SUPABASE_JWT_SECRET is not configured")
 

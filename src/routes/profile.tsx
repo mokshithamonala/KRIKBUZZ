@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
 import { achievementBadges, FAN_LEVELS, playersCatalog } from "@/data/platform-data";
+import { ApiError, isBackendConfigured, usersApi } from "@/lib/api";
 import { teams, type TeamCode } from "@/lib/demo-data";
 import { cn } from "@/lib/utils";
 
@@ -70,26 +71,55 @@ function ProfilePage() {
 
   const unlockedBadges = achievementBadges.filter((b) => b.unlocked);
 
-  const handleSave = () => {
+  const backendReady = isBackendConfigured();
+
+  const handleSave = async () => {
     if (!displayName.trim() || !username.trim()) {
       toast.error("Display name and username are required.");
       return;
     }
-    updateProfile({
+    const patch = {
       displayName: displayName.trim(),
       username: username.trim(),
       bio: bio.trim(),
-    });
+    };
+    updateProfile(patch);
+    if (backendReady) {
+      try {
+        await usersApi.updateMe({
+          display_name: patch.displayName,
+          username: patch.username,
+          bio: patch.bio,
+        });
+        toast.success("Profile saved to backend database.");
+        return;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          toast.error("Updated locally — sign in to save changes to your account.");
+          return;
+        }
+      }
+    }
     toast.success("Profile updated locally (demo session).");
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-10 px-4 py-10 sm:px-6 lg:px-8">
+    <div className="shell space-y-10 py-8 sm:py-10">
       <SectionHeading
         eyebrow="Fan identity"
         title="Profile"
         text="Manage your supporter identity, favourite franchises and players, earned badges, and wallet summary."
-        action={<DemoBadge label={isAuthenticated ? `Demo ${user.role}` : "Signed out (demo)"} />}
+        action={
+          <DemoBadge
+            label={
+              backendReady && isAuthenticated
+                ? `Connected ${user.role}`
+                : isAuthenticated
+                  ? `Demo ${user.role}`
+                  : "Signed out"
+            }
+          />
+        }
       />
 
       <div className="grid gap-6 lg:grid-cols-12">

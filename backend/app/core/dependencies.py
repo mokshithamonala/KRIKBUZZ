@@ -44,7 +44,12 @@ def get_current_user(
     settings = get_settings()
     token = _extract_bearer(authorization)
     try:
-        claims = verify_supabase_jwt(token, settings.supabase_jwt_secret, audience=settings.supabase_jwt_audience)
+        claims = verify_supabase_jwt(
+            token,
+            settings.supabase_jwt_secret,
+            audience=settings.supabase_jwt_audience,
+            supabase_url=settings.supabase_url or None,
+        )
         user_id = uuid.UUID(str(claims["sub"]))
     except Exception as exc:
         raise UnauthorizedError(f"Invalid or expired access token") from exc

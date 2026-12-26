@@ -1,0 +1,1088 @@
+# KRIKBUZZ LIVE 2.0
+## Complete Premium Sports OTT Platform — Frontend Redesign, Animation, Integration and Final Implementation
+
+Act as an elite product designer, senior UI/UX architect, sports broadcasting specialist, creative frontend engineer and full-stack integration engineer.
+
+Your responsibility is to transform the existing KRIKBUZZ LIVE 2.0 application into an exceptionally polished, immersive, professional and fully functional cricket entertainment platform.
+
+The expected design quality should be comparable to premium products such as JioHotstar, JioCinema and leading international sports streaming platforms, while maintaining a completely original visual identity.
+
+## 1. Most important instructions
+
+Take sufficient time to understand the existing project, backend architecture, frontend implementation, available assets, environment variables, API contracts and existing functionality.
+
+Use sufficient reasoning, implementation effort and available tokens. Do not sacrifice quality to finish quickly or minimize token consumption.
+
+I prefer a carefully designed, thoroughly implemented and visually exceptional product over a rushed implementation.
+
+You have permission to completely redesign the frontend wherever necessary, including:
+
+- Page layouts.
+- Navigation.
+- Component hierarchy.
+- Typography.
+- Color system.
+- Cards.
+- Video player presentation.
+- Scoreboards.
+- Charts.
+- Interactive experiences.
+- Animations.
+- Responsive layouts.
+- Authentication screens.
+- Admin dashboard.
+
+Do not restrict yourself to the current UI simply because it already exists.
+
+Preserve existing working functionality, backend contracts, authentication, authorization, database architecture and project requirements.
+
+Do not unnecessarily rewrite the working backend.
+
+**Frontend transformation is the immediate priority.**
+
+Do not spend the entire task producing another audit, implementation roadmap, feature inventory or theoretical explanation.
+
+Actually implement the redesign.
+
+## 2. Current project situation
+
+The previous implementation completed initial audits, API contracts, navigation refinement and basic tests.
+
+However, the application still lacks the premium visual experience I expect.
+
+Known issues include:
+
+- Video player is incomplete or unavailable.
+- Scorecard is not prominently presented.
+- Goodies and rewards are not properly showcased.
+- Quiz experience lacks visual prominence.
+- Match Journey contains static fixtures.
+- Ball Vision is incomplete.
+- Several external integrations remain unverified.
+- The application still feels like a conventional dashboard rather than a professional cricket OTT platform.
+
+Treat these as implementation problems to solve.
+
+A successful compilation, HTTP 200 response or passing TypeScript test alone does not mean the application is complete.
+
+## 3. Product vision
+
+KRIKBUZZ LIVE should combine five experiences into one cohesive platform:
+
+1. Premium cricket streaming.
+2. Real-time cricket intelligence and statistics.
+3. AI-powered match understanding.
+4. Interactive fan engagement.
+5. Gamified digital rewards.
+
+A user entering the application should immediately understand which match is available, what is happening, where to watch, how to participate and how to explore match information.
+
+The experience should feel exciting, cinematic, intuitive and professionally designed.
+
+Do not create another generic admin-style dashboard.
+
+## 4. Reference design interpretation
+
+Use the attached reference images and visual inspiration from:
+
+- JioHotstar.
+- JioCinema.
+- Professional cricket broadcasts.
+- Premium OTT entertainment platforms.
+- Modern sports analytics products.
+- High-quality gaming reward interfaces.
+
+Extract their strongest design qualities:
+
+- Cinematic hero compositions.
+- Video-first layouts.
+- Compact navigation.
+- Strong typography hierarchy.
+- Professional broadcast score graphics.
+- Immersive match cards.
+- Seamless interaction patterns.
+- Well-organized statistics.
+- High-quality reward presentations.
+
+Do not directly clone competitor interfaces, branding, logos, proprietary artwork or page compositions.
+
+Create a unique and recognizable KRIKBUZZ design language.
+
+## 5. Global visual design system
+
+Build a unified design system before redesigning individual pages.
+
+Recommended visual direction:
+
+- Midnight navy and near-black backgrounds.
+- Sophisticated charcoal surfaces.
+- Electric cyan or blue as the primary interactive accent.
+- Restrained gold accents for achievements and rewards.
+- Red for actual live indicators and critical alerts.
+- Clean white and muted secondary typography.
+
+You may refine this palette if a better professional composition is possible.
+
+Preserve the existing `/assets/stadium-night.jpg` asset. Use it strategically as a cinematic backdrop, particularly in the homepage and relevant match experiences.
+
+Do not force the background to remain equally visible behind every component if doing so reduces readability.
+
+Use:
+
+- Consistent spacing tokens.
+- A clear typography scale.
+- Responsive container widths.
+- Consistent border radii.
+- Subtle borders and shadows.
+- Professional iconography.
+- Appropriate contrast.
+- High-quality skeleton loaders.
+- Polished loading and empty states.
+
+Use a professional sans-serif typography system.
+
+Avoid:
+
+- Excessive gradients.
+- Excessive glassmorphism.
+- Neon borders everywhere.
+- Oversized headings.
+- Repetitive rounded cards.
+- Unnecessary explanatory paragraphs.
+- Excessive badges.
+- Random decorative icons.
+- Emoji-based navigation.
+- Large unused spaces.
+- Inconsistent alignment.
+- Generic AI-generated dashboard patterns.
+
+Every visual element should have a purpose.
+
+## 6. Animation and motion design
+
+The application should feel alive, dynamic and premium.
+
+Use Framer Motion or an appropriate compatible animation library.
+
+Implement:
+
+- Smooth page transitions.
+- Cinematic hero entrances.
+- Staggered match card reveals.
+- Smooth carousel interactions.
+- Animated score changes.
+- Live indicator pulses.
+- Animated recent-ball sequences.
+- Wicket and boundary event transitions.
+- Smooth tab indicators.
+- Player spotlight transitions.
+- Match Journey timeline reveals.
+- Animated statistics charts.
+- Prediction submission feedback.
+- Quiz answer feedback.
+- XP progression.
+- Reward unlock animations.
+- Digital trophy celebrations.
+- Leaderboard rank transitions.
+- Subtle hover and press effects.
+- Smooth modal and drawer transitions.
+
+Animations should enhance usability rather than distract from cricket.
+
+Avoid continuous heavy animation, excessive bouncing, unnecessary movement and expensive rendering effects.
+
+Respect reduced-motion preferences and optimize for mobile performance.
+
+Never generate fake match events merely to trigger animations.
+
+## 7. Navigation and application shell
+
+Redesign the application shell into a premium OTT navigation experience.
+
+Desktop navigation should provide:
+
+- Original KRIKBUZZ branding.
+- Home.
+- Live Matches.
+- Experiences.
+- Leaderboard.
+- Search.
+- Notifications.
+- User profile.
+
+Use a compact top navigation bar or a refined OTT-style navigation rail if it produces a better overall design.
+
+Choose the layout based on visual quality and usability, not the existing implementation alone.
+
+Keep additional features accessible through contextual navigation and profile menus.
+
+Mobile navigation should prioritize:
+
+- Home.
+- Matches.
+- Experiences.
+- Profile.
+
+Make leaderboard, notifications and search easily accessible without overcrowding the mobile screen.
+
+Provide active navigation states, keyboard accessibility, smooth transitions and proper responsive behavior.
+
+## 8. Cinematic homepage
+
+Completely redesign the homepage as a cricket entertainment destination.
+
+### Featured match hero
+
+Create a visually impressive hero section containing:
+
+- Cinematic match or stadium imagery.
+- Team logos.
+- Tournament name.
+- Match title.
+- Actual match status.
+- Current score where available.
+- Compact match information.
+- Primary Watch Live or Watch Replay action when video is available.
+- Secondary Match Centre action.
+
+Use layered composition, appropriate image overlays and professional typography.
+
+The hero should feel like a premium OTT featured-content banner, not a rectangular dashboard card.
+
+### Homepage content sections
+
+Create visually distinct horizontal content sections for:
+
+- Live Now.
+- Upcoming Matches.
+- Featured Replays.
+- Recently Completed Matches.
+- Player Spotlight.
+- Play Along.
+- Quiz Arena.
+- Fan Rewards.
+- Leaderboard Highlights.
+
+Use attractive match thumbnails, authorized imagery, compact metadata and meaningful hover interactions.
+
+Avoid displaying all sections as identical cards.
+
+Each section should have a distinct visual composition while remaining consistent with the overall design system.
+
+Use concise headings and minimal text.
+
+## 9. Live Matches discovery page
+
+Create a premium match browsing experience.
+
+Include:
+
+- Live, Upcoming, Completed and Replay filters.
+- Tournament filters.
+- Team filters.
+- Search.
+- Match cards with logos and scores.
+- Match date and venue.
+- Actual match status.
+- Watch or View Match actions.
+
+Differentiate visually between:
+
+- Live or near-live provider matches.
+- Historical replays.
+- Completed matches.
+- Upcoming matches.
+- Simulated demo matches.
+
+Never label a historical replay or simulation as a genuine live broadcast.
+
+Use horizontal browsing sections or an organized responsive grid based on available match data.
+
+Provide meaningful loading, empty, stale-data and error states.
+
+## 10. Flagship Match Centre
+
+The Match Centre is the most important page in the entire application.
+
+Design it as an immersive professional cricket broadcast experience.
+
+### Desktop composition
+
+Use a video-first layout:
+
+- Compact broadcast scoreboard across the top.
+- Large responsive 16:9 video player occupying approximately 70% of the main viewing area.
+- Interactive Play Along panel occupying approximately 30%.
+- Detailed match information below.
+- Accessible contextual tabs.
+
+Avoid shrinking the video player to accommodate unnecessary cards.
+
+### Mobile composition
+
+Use:
+
+- Video player first.
+- Compact scoreboard.
+- Horizontally scrollable match tabs.
+- Accessible Play Along interactions.
+- Expandable scorecard and statistics.
+- Fullscreen playback support where available.
+
+### Broadcast scoreboard
+
+Display available actual data:
+
+- Team names and logos.
+- Runs and wickets.
+- Overs.
+- Current innings.
+- Current run rate.
+- Required run rate.
+- Target.
+- Match status.
+- Striker.
+- Non-striker.
+- Current bowler.
+- Recent deliveries.
+
+Animate score updates smoothly.
+
+Use professional broadcast-style typography and compact score graphics.
+
+### Match Centre tabs
+
+Provide functional tabs for:
+
+- Scorecard.
+- Commentary.
+- Match Journey.
+- Ball Vision.
+- Statistics.
+- Ask AI.
+
+Ensure all major features are discoverable without navigating through multiple unnecessary screens.
+
+## 11. Real video player — mandatory implementation
+
+The current video implementation is incomplete.
+
+Implement actual video playback using the configured authorized provider.
+
+Existing configuration:
+
+VIDEO_PROVIDER=youtube
+
+AUTHORIZED_STREAM_URL=https://www.youtube.com/embed/Ov7tofbFSi8
+
+Read the configuration through the appropriate backend interface rather than hardcoding it throughout frontend components.
+
+### YouTube support
+
+Implement:
+
+- Responsive YouTube iframe player.
+- YouTube IFrame Player API where necessary.
+- Supported playback controls.
+- Fullscreen support.
+- Loading state.
+- Playback state.
+- Error detection.
+- Correct referrer configuration.
+- Appropriate Content Security Policy and iframe permissions.
+
+Investigate the previously observed video player configuration error, including possible missing referrer information, iframe restrictions and provider embedding limitations.
+
+Use strict-origin-when-cross-origin where appropriate.
+
+Provide a functional Watch on YouTube fallback using:
+
+https://www.youtube.com/watch?v=Ov7tofbFSi8
+
+If embedding is restricted by the broadcaster, display a professional unavailable state with the fallback action.
+
+Do not attempt to bypass provider restrictions.
+
+### HLS support
+
+Implement support for authorized HLS streams using hls.js or native browser playback where supported.
+
+Do not pass YouTube embed URLs into hls.js.
+
+### MultiCam
+
+Support genuine multiple camera feeds when authorized stream URLs are available.
+
+Provide camera selection, smooth switching and clear camera labels.
+
+If only one authorized feed exists, show one feed.
+
+Do not create fake camera feeds, duplicate videos pretending to be different cameras or misleading thumbnails.
+
+### Video synchronization
+
+Verify the video match identity against the selected Cricsheet dataset.
+
+Use match metadata and a verified delivery-to-video timestamp mapping before claiming synchronization.
+
+If the mapping is unavailable, clearly present video and score replay as independent experiences.
+
+External YouTube playback must not be represented as synchronized.
+
+For historical replays, support synchronized playback controls only when reliable timestamp mappings exist.
+
+## 12. Complete professional scorecard
+
+The scorecard must be implemented properly and prominently.
+
+Include innings switching and structured broadcast-style tables.
+
+### Batting scorecard
+
+Display:
+
+- Batter name.
+- Dismissal information.
+- Runs.
+- Balls.
+- Fours.
+- Sixes.
+- Strike rate.
+- Not-out status.
+
+### Bowling scorecard
+
+Display:
+
+- Bowler name.
+- Overs.
+- Maidens.
+- Runs conceded.
+- Wickets.
+- Economy.
+- Extras where available.
+
+### Additional match details
+
+Include:
+
+- Extras.
+- Total score.
+- Fall of wickets.
+- Partnerships.
+- Yet to bat.
+- Toss.
+- Venue.
+- Match result.
+- Player of the match when available.
+
+Highlight active batters and bowlers.
+
+Use real API data or correctly calculated Cricsheet-derived statistics.
+
+Handle cricket-specific calculations correctly, including legal deliveries, wides, no-balls and over notation.
+
+Do not display fabricated values when information is unavailable.
+
+## 13. Play Along interactive experience
+
+Create a premium interactive panel beside the video player.
+
+Provide four clearly visible experiences:
+
+### Predictions
+
+Implement the existing next-over prediction system:
+
+- 0–5 runs.
+- 6–10 runs.
+- 11+ runs.
+- Prediction countdown.
+- Submission confirmation.
+- Locked state when the over begins.
+- Result feedback.
+- Earned points.
+- Prediction history.
+
+Preserve backend scoring:
+
+- Correct bucket: 10 points.
+- Adjacent bucket: 3 points.
+- Incorrect bucket: 0 points.
+
+Enforce one prediction per user per over.
+
+All prediction locks and scoring must be server-authoritative.
+
+### Quiz Arena
+
+Create a visually exciting cricket quiz interface.
+
+Include:
+
+- Question presentation.
+- Answer options.
+- Timer.
+- Question progress.
+- Correct and incorrect feedback.
+- Earned XP.
+- Quiz completion summary.
+- Match-related trivia.
+
+Connect existing quiz APIs.
+
+Prevent duplicate reward claims.
+
+### Fan Pulse
+
+Include:
+
+- Team support polls.
+- Match-related voting.
+- Animated vote percentages.
+- Fan engagement summaries.
+- Vote confirmation.
+
+Use actual recorded votes.
+
+### Live Chat
+
+Include:
+
+- Real-time messages.
+- User avatars.
+- Usernames.
+- Timestamps.
+- Message composer.
+- Moderation feedback.
+- Rate-limit feedback.
+- Reconnect status.
+- Accessible scrolling behavior.
+
+Preserve the five-messages-per-ten-seconds rate limit and moderation response handling.
+
+## 14. Match Journey and Player Journey
+
+Replace static fixtures with a dynamic match storytelling experience.
+
+Create a visually beautiful connected timeline containing:
+
+- Dotted paths.
+- Connected event nodes.
+- Player photographs.
+- Player names.
+- Event timestamps or over numbers.
+- Boundaries.
+- Wickets.
+- Partnerships.
+- Milestones.
+- Innings transitions.
+- Important match events.
+
+Use animated timeline reveals and expandable event details.
+
+Provide a player-focused journey showing available batting or bowling progression within the selected match.
+
+Use authorized player imagery where available and polished neutral placeholders otherwise.
+
+Do not invent player career history or unsupported statistics.
+
+Every event must be derived from the selected match's actual event history.
+
+## 15. Ball Vision and cricket intelligence
+
+Create a sophisticated visual cricket analysis experience.
+
+Include:
+
+- Over-by-over scoring progression.
+- Recent-ball timeline.
+- Run-rate comparison.
+- Partnership progression.
+- Boundary distribution.
+- Wicket distribution.
+- Batter performance.
+- Bowler performance.
+- Match momentum indicators with clearly defined calculations.
+- Innings comparison.
+
+Use professional charts with animated transitions, accessible labels and informative tooltips.
+
+A cricket ground visualization may be included where appropriate data exists.
+
+Do not fabricate:
+
+- Shot coordinates.
+- Ball trajectories.
+- Player tracking.
+- Hawk-Eye data.
+- Wagon-wheel locations.
+- Camera angles.
+- Predictive probabilities presented as verified facts.
+
+If tracking data is unavailable, prioritize accurate event-based visualizations.
+
+## 16. AI-powered cricket experience
+
+Integrate the existing Gemini configuration through the server-side backend.
+
+Use AI to enhance the viewing experience through:
+
+- Ball-by-ball commentary.
+- Concise match insights.
+- Important event explanations.
+- Innings summaries.
+- Match summaries.
+- Contextual cricket Q&A.
+- Catch-up summaries.
+- Match-related quiz generation where appropriate.
+
+Ground AI responses in the actual selected match data.
+
+The Ask AI interface should be visually compact, professional and easy to access.
+
+Provide suggested questions relevant to the selected match.
+
+Never invent scores, player statistics or match events.
+
+Keep deterministic grounded fallback behavior when Gemini is unavailable.
+
+AI generation must never block WebSocket broadcasting, score updates or ball processing.
+
+## 17. Experiences and Goodies
+
+Create a dedicated premium fan entertainment page.
+
+This must not be a collection of plain buttons.
+
+Design visually engaging sections for:
+
+- Quiz Arena.
+- Prediction challenges.
+- Fan polls.
+- Cricket trivia.
+- Available daily challenges.
+- XP progression.
+- Digital trophies.
+- Achievement badges.
+- Unlockable profile cosmetics.
+- Virtual goodies.
+- Reward history.
+
+Create original cricket-themed reward artwork and collectible designs.
+
+Use polished visual compositions, achievement progress rings, locked and unlocked states, reward previews and subtle celebration animations.
+
+Make the goodies section visually attractive and easily discoverable from both the homepage and Experiences page.
+
+Rewards must be virtual, non-monetary and connected to actual recorded achievements.
+
+Do not imply real merchandise, cash prizes, physical rewards or redemption availability unless genuinely implemented.
+
+Do not introduce betting, paid predictions or gambling mechanics.
+
+## 18. Leaderboard
+
+Transform the leaderboard into a visually impressive sports competition experience.
+
+Include:
+
+- Animated top-three podium.
+- Gold, silver and bronze visual distinctions.
+- Player avatars.
+- Rank.
+- Username.
+- Prediction points.
+- Quiz XP where supported.
+- Earned achievements.
+- Current user's highlighted position.
+- Match-specific and overall rankings where available.
+
+Provide smooth rank transitions when actual leaderboard data changes.
+
+Use backend rankings.
+
+Do not populate the leaderboard with fabricated users or scores presented as real.
+
+If there are few participants, design an attractive layout that still works without fake entries.
+
+## 19. User profile and authentication
+
+Redesign signup, login and profile screens to match the premium sports identity.
+
+Include:
+
+- Clean authentication forms.
+- Appropriate validation.
+- Password visibility control.
+- Accessible error messages.
+- Profile avatar.
+- User statistics.
+- Prediction history.
+- Quiz progress.
+- Earned achievements.
+- Digital goodies collection.
+- Account settings.
+
+Preserve existing authentication and authorization behavior.
+
+Do not expose credentials, tokens or sensitive configuration.
+
+## 20. Professional admin control centre
+
+Redesign the existing admin dashboard as a sports broadcast operations centre.
+
+It should have a distinct operational layout while maintaining the KRIKBUZZ visual identity.
+
+Include:
+
+- Match management.
+- Selected match details.
+- Simulator controls.
+- Start, pause and reset controls where supported.
+- Manual ball simulation.
+- Current sequence number.
+- Connected clients where measurable.
+- Dataset selection.
+- Authorized video configuration.
+- Quiz management where supported.
+- Poll management where supported.
+- Chat moderation.
+- API connectivity.
+- Service health.
+- Event logs.
+- Error states.
+
+Make important operational controls clear and accessible.
+
+Require appropriate authorization for admin actions.
+
+Do not create decorative controls that perform no action.
+
+## 21. Backend and API integration
+
+Use the existing architecture and environment configuration.
+
+Configured or planned services include:
+
+- Supabase PostgreSQL.
+- Supabase authentication and authorization.
+- Upstash Redis.
+- Gemini AI.
+- CricketData API.
+- Cricsheet historical JSON.
+- Authorized YouTube/HLS video.
+
+Inspect the actual repository to determine which integrations are configured, available and working.
+
+Preserve existing:
+
+- /api/* routes.
+- /api/v1/* routes.
+- /ws WebSocket contract.
+- Authentication.
+- RBAC.
+- Existing data models.
+- Existing database schema where compatible.
+
+Do not invent replacement endpoints without checking existing implementations.
+
+Use typed frontend API clients.
+
+Handle loading, timeout, authentication, validation and connectivity errors.
+
+Never expose service-role keys, database passwords, Redis credentials or AI API keys in frontend code.
+
+If environment files are unavailable in the current execution environment, implement the integration correctly and report the exact local verification steps.
+
+Never claim external integration success without testing it.
+
+## 22. Unified match state architecture
+
+Use a single authoritative selected-match state across:
+
+- Video metadata.
+- Scoreboard.
+- Scorecard.
+- Commentary.
+- Predictions.
+- Quiz.
+- Match Journey.
+- Ball Vision.
+- Statistics.
+- AI responses.
+
+Prevent different components from displaying unrelated match information.
+
+Implement correct match switching, request cancellation where necessary, stale-response protection and state reset.
+
+Distinguish data modes:
+
+- Provider near-live.
+- Historical replay.
+- Simulated demo.
+
+Display source and freshness information concisely.
+
+Do not mix data from different matches.
+
+## 23. CricketData and Cricsheet
+
+Use CricketData for available current matches, schedules and provider-supported score information.
+
+Respect the free-tier request quota.
+
+Centralize provider polling and caching on the backend.
+
+Do not issue provider requests independently from every connected browser.
+
+Use Cricsheet JSON for historical ball-by-ball replay.
+
+Inspect the available datasets and match metadata.
+
+Verify the selected historical match before associating it with an authorized video.
+
+Do not assume the selected YouTube video corresponds to a particular JSON filename without checking.
+
+Keep historical replay independent from current provider availability.
+
+## 24. Mandatory hackathon functionality
+
+Preserve and verify all mandatory project requirements.
+
+These include:
+
+- Health endpoint.
+- Signup and login.
+- Fan and admin roles.
+- Match listing.
+- Ordered ball-event retrieval.
+- Sequence-based catch-up.
+- WebSocket replay.
+- WebSocket reconnection.
+- Real-time event broadcasting.
+- Demo match ID: demo.
+- Demo ball generation approximately every three seconds.
+- Over predictions.
+- Prediction locking.
+- 10/3/0 scoring.
+- Leaderboard.
+- Fan chat.
+- Moderation with HTTP 422.
+- Rate limiting with HTTP 429.
+- Grounded AI commentary.
+- Grounded match Q&A.
+- Admin-only simulator.
+- Responsive mobile experience.
+- Accessibility.
+
+The demo must remain operational without paid services or external cricket feeds.
+
+Do not sacrifice mandatory hackathon functionality for visual redesign.
+
+## 25. Performance and accessibility
+
+Optimize the application for desktop, tablet and mobile.
+
+Test representative widths including:
+
+- 360px.
+- 390px.
+- 768px.
+- 1024px.
+- 1440px.
+- 1920px.
+
+Ensure:
+
+- No horizontal page overflow.
+- No overlapping components.
+- No clipped text.
+- No inconsistent alignment.
+- No broken responsive grids.
+- No inaccessible controls.
+- No unnecessary layout shifts.
+- No excessive animation overhead.
+
+Use lazy loading, appropriate image sizing, efficient rendering and route-level code splitting where beneficial.
+
+Provide keyboard navigation, accessible labels, visible focus states, sufficient contrast and reduced-motion support.
+
+Keep the experience fast and responsive.
+
+## 26. Implementation sequence
+
+Execute the following stages continuously where possible.
+
+### Stage A — Visual foundation
+
+Inspect the current frontend and establish the new global design system.
+
+Implement reusable typography, spacing, color, layout, animation and component primitives.
+
+### Stage B — Major frontend transformation
+
+Completely redesign:
+
+- Application shell.
+- Homepage.
+- Live Matches.
+- Match Centre.
+- Video player.
+- Scorecard.
+
+These are the highest visual priorities.
+
+### Stage C — Interactive experiences
+
+Implement and redesign:
+
+- Predictions.
+- Quiz Arena.
+- Fan Pulse.
+- Live Chat.
+- Match Journey.
+- Ball Vision.
+- AI experiences.
+
+### Stage D — Fan ecosystem
+
+Redesign:
+
+- Experiences.
+- Goodies.
+- Rewards.
+- Leaderboard.
+- Profile.
+- Authentication.
+
+### Stage E — Operations
+
+Redesign and connect the admin control centre.
+
+### Stage F — Integration
+
+Connect all available backend APIs, configured services, dataset replay and WebSocket state.
+
+### Stage G — Visual quality assurance
+
+Open the actual rendered application in a browser where available.
+
+Inspect every major page.
+
+Check desktop and mobile screenshots.
+
+Identify and fix visual issues, alignment problems, unnecessary text, broken interactions and inconsistent components.
+
+Do not consider the first implementation automatically acceptable.
+
+Perform additional refinement passes until the interface is cohesive and professional.
+
+## 27. Testing and verification
+
+Run available:
+
+- TypeScript checks.
+- Frontend unit tests.
+- Backend tests.
+- Production build.
+- API integration tests.
+- Authentication tests.
+- Admin authorization tests.
+- WebSocket reconnect tests.
+- Sequence replay tests.
+- Prediction lifecycle tests.
+- Chat moderation tests.
+- Rate-limit tests.
+- Video playback tests.
+- Responsive layout tests.
+
+Execute the mandatory 50-client WebSocket load test where the runtime permits it.
+
+Verify ordered event delivery and the required fan-out latency target.
+
+Do not report the load test as passed if it could not be executed.
+
+Test YouTube playback inside the actual application, not merely by opening the embed URL directly.
+
+Test HLS only with a valid authorized stream.
+
+Verify all visible buttons and important interactions.
+
+## 28. Zero-budget constraint
+
+The application must remain suitable for a zero-budget student hackathon project.
+
+Use existing free-tier services and open-source libraries.
+
+Do not introduce mandatory paid APIs, premium component subscriptions, paid streaming services or unnecessary infrastructure costs.
+
+Do not enable paid billing or upgrade service plans.
+
+Provide honest fallbacks when free-tier limitations prevent external functionality.
+
+## 29. Strict completion criteria
+
+The implementation is not complete until:
+
+- The frontend has undergone a substantial visual transformation.
+- The homepage feels like a premium sports OTT destination.
+- The Match Centre is video-first and professionally composed.
+- The video player supports actual configured playback and honest fallbacks.
+- The scorecard is complete and easily accessible.
+- Quiz, predictions, chat and Fan Pulse are visibly integrated.
+- Match Journey uses real event history.
+- Ball Vision uses supported match data.
+- Goodies and rewards have a dedicated polished experience.
+- Leaderboard is visually impressive and data-connected.
+- Admin is a functional broadcast control centre.
+- All pages share a consistent design system.
+- Animations are polished and purposeful.
+- Mobile and desktop layouts are responsive.
+- Existing working backend functionality is preserved.
+- Missing external functionality is honestly identified.
+- No fake videos, fabricated statistics or misleading live indicators are presented.
+
+## 30. Final delivery report
+
+After implementation, provide a concise report containing:
+
+1. Pages completely redesigned.
+2. Features implemented.
+3. Major components created or modified.
+4. API integrations verified.
+5. Video playback verification result.
+6. Dataset matching and synchronization status.
+7. Test results.
+8. Remaining genuine external blockers.
+9. Exact local execution instructions if required.
+
+Do not produce another long theoretical audit instead of implementation.
+
+Do not repeatedly ask for approval on minor visual decisions.
+
+Make professional design decisions independently while respecting the existing functionality and zero-budget constraint.
+
+If an external dependency blocks one feature, continue implementing all other available features.
+
+If execution limits prevent completion, clearly identify the unfinished work and preserve the implemented changes.
+
+# FINAL DIRECTIVE
+
+Take your time.
+
+Use sufficient reasoning, tokens, implementation effort and visual refinement.
+
+Quality is more important than speed.
+
+You have permission to completely replace the existing frontend layouts and visual components wherever necessary.
+
+Do not settle for minor styling improvements.
+
+Do not deliver another generic dashboard.
+
+Build a distinctive, cinematic, immersive, animated, professional cricket entertainment platform that feels comparable in visual quality to JioHotstar while providing its own innovative AI-powered fan experiences.
+
+The final application should look like a carefully designed real-world product suitable for a professional hackathon demonstration.
+
+Start implementing the complete frontend transformation now.

@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Flame, Search, Trophy } from "lucide-react";
-import { useMemo, useState } from "react";
+import { motion } from "framer-motion";
+import { Crown, Flame, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
-import { DemoBadge, SectionHeading } from "@/components/site/primitives";
 import { Input } from "@/components/ui/input";
 import { leaderboardData } from "@/data/platform-data";
+import { hackathonApi, isBackendConfigured } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { LeaderboardEntry } from "@/types/cricket";
 
@@ -12,118 +13,249 @@ export const Route = createFileRoute("/leaderboard")({
   head: () => ({
     meta: [
       { title: "Leaderboard | KRIKBUZZ LIVE" },
-      { name: "description", content: "Global, friends, match, weekly, monthly, and all-time prediction rankings." },
+      { name: "description", content: "Prediction rankings, streaks, and fan standings." },
     ],
   }),
   component: LeaderboardPage,
 });
 
-const SCOPES: LeaderboardEntry["scope"][] = ["global", "friends", "match", "weekly", "monthly", "all-time"];
+const SCOPES: LeaderboardEntry["scope"][] = [
+  "global",
+  "match",
+  "weekly",
+  "monthly",
+  "all-time",
+];
 
 function LeaderboardPage() {
   const [scope, setScope] = useState<LeaderboardEntry["scope"]>("global");
   const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
-  const perPage = 6;
+  const [liveRows, setLiveRows] = useState<LeaderboardEntry[] | null>(null);
+  const [sourceLabel, setSourceLabel] = useState<"backend" | "demo">("demo");
+
+  useEffect(() => {
+    if (!isBackendConfigured()) return;
+    let cancelled = false;
+    hackathonApi
+      .leaderboard("demo")
+      .then((rows) => {
+        if (cancelled) return;
+        setLiveRows(
+          rows.map((r, i) => ({
+            rank: r.rank || i + 1,
+            userId: r.userId,
+            username: r.name,
+            initials: r.name.slice(0, 2).toUpperCase(),
+            badge: "Contender",
+            accuracy: 0,
+            streak: 0,
+            points: r.points,
+            scope: "match" as const,
+            isCurrentUser: false,
+          })),
+        );
+        setSourceLabel("backend");
+      })
+      .catch(() => {
+        // Stay on clearly-labeled demo standings when backend is unreachable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const filtered = useMemo(() => {
-    const base = scope === "global" || scope === "all-time"
-      ? leaderboardData
-      : leaderboardData.filter((l) => l.scope === scope || l.isCurrentUser || l.rank <= 3);
+    const base =
+      sourceLabel === "backend" && liveRows !== null
+        ? liveRows
+        : scope === "global" || scope === "all-time"
+          ? leaderboardData
+          : leaderboardData.filter((l) => l.scope === scope || l.isCurrentUser || l.rank <= 3);
     const q = query.trim().toLowerCase();
     return q ? base.filter((l) => l.username.toLowerCase().includes(q)) : base;
-  }, [query, scope]);
+  }, [liveRows, query, scope, sourceLabel]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
-  const slice = filtered.slice((page - 1) * perPage, page * perPage);
-  const podium = filtered.slice(0, 3);
+  const first = filtered[0];
+  const second = filtered[1];
+  const third = filtered[2];
 
   return (
-    <div className="shell py-10 sm:py-14 space-y-6">
-      <SectionHeading
-        eyebrow="Fan Rankings"
-        title="Prediction Leaderboard"
-        text="Compare points, accuracy, and streaks across Global, Friends, Match, Weekly, Monthly, and All-Time boards."
-        action={<DemoBadge label="Sample standings" />}
-      />
+    <div className="shell py-8 sm:py-10 space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-sans text-3xl font-extrabold tracking-tight sm:text-4xl">
+            Leaderboard
+          </h1>
+          <p className="mt-1.5 text-base text-muted-foreground">
+            {sourceLabel === "backend"
+              ? "Live standings from backend match rankings."
+              : "Demo prediction standings — connect backend for live multi-user rankings."}
+          </p>
+        </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="relative w-full sm:w-72">
+          <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search player..."
+            className="h-10 pl-10 text-sm"
+            aria-label="Search leaderboard"
+          />
+        </div>
+      </div>
+
+      {/* Scope Tabs */}
+      {sourceLabel !== "backend" ? (
+        <div className="no-scrollbar flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1">
           {SCOPES.map((s) => (
             <button
               key={s}
               type="button"
-              onClick={() => { setScope(s); setPage(1); }}
+              onClick={() => setScope(s)}
               className={cn(
-                "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold capitalize transition-colors",
-                scope === s ? "border-primary bg-primary/20 text-foreground" : "text-muted-foreground hover:text-foreground",
+                "shrink-0 rounded-lg px-4 py-2 text-sm font-semibold capitalize transition-colors",
+                scope === s
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {s}
             </button>
           ))}
         </div>
-        <div className="relative max-w-xs">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder="Search fan..." className="pl-9" />
-        </div>
-      </div>
+      ) : null}
 
-      <div className="grid gap-4 md:grid-cols-3">
-        {podium.map((p, idx) => (
-          <div
-            key={p.userId}
-            className={cn(
-              "glass flex flex-col items-center rounded-3xl p-5 text-center",
-              idx === 0 && "border-gold/50 bg-gold/10",
-            )}
+      {/* Top 3 Animated Sports Podium (2nd | 1st | 3rd) */}
+      {first ? (
+        <div className="grid items-end gap-5 sm:grid-cols-3">
+          {second ? (
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.08 }}
+              className="ott-panel order-2 flex flex-col items-center rounded-2xl border-silver/40 p-6 text-center sm:order-1"
+            >
+              <span className="inline-flex size-16 items-center justify-center rounded-full border-2 border-silver/60 bg-silver/15 font-score text-2xl font-bold text-silver">
+                {second.initials}
+              </span>
+              <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-silver">
+                2nd Place
+              </p>
+              <p className="mt-1 text-xl font-bold">{second.username}</p>
+              <p className="mt-2 font-score text-4xl font-bold tabular-nums text-foreground">
+                {second.points.toLocaleString("en-US")}
+              </p>
+              <p className="text-xs text-muted-foreground">{second.badge}</p>
+            </motion.div>
+          ) : (
+            <div className="hidden sm:block sm:order-1" />
+          )}
+
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="ott-panel order-1 flex flex-col items-center rounded-2xl border-gold/55 bg-gold/6 p-7 text-center sm:order-2 sm:py-9"
           >
-            <span className="inline-flex size-12 items-center justify-center rounded-full bg-brand font-display text-xl font-bold text-primary-foreground">
-              {p.initials}
+            <Crown className="mb-2 size-7 text-gold" />
+            <span className="inline-flex size-20 items-center justify-center rounded-full border-2 border-gold bg-gold/15 font-score text-3xl font-bold text-gold">
+              {first.initials}
             </span>
-            <p className="mt-3 flex items-center gap-1.5 font-display text-2xl font-bold">
-              {idx === 0 ? <Trophy className="size-5 text-gold" /> : null}
-              #{idx + 1} {p.username}
+            <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-gold">
+              Champion · #1
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">{p.badge} · {p.accuracy}% accuracy</p>
-            <p className="mt-2 font-display text-4xl font-bold tabular-nums text-primary-glow">{p.points.toLocaleString("en-US")}</p>
-          </div>
-        ))}
-      </div>
+            <p className="mt-1 text-2xl font-extrabold">{first.username}</p>
+            <p className="mt-2 font-score text-5xl font-bold tabular-nums text-gold">
+              {first.points.toLocaleString("en-US")}
+            </p>
+            <p className="text-sm text-muted-foreground">{first.badge}</p>
+          </motion.div>
 
-      <div className="glass overflow-x-auto rounded-3xl p-5">
-        <table className="w-full min-w-[32rem] text-sm">
-          <thead>
-            <tr className="text-left text-xs text-muted-foreground">
-              <th className="pb-2">Rank</th>
-              <th className="pb-2">Fan</th>
-              <th className="pb-2">Badge</th>
-              <th className="pb-2 text-right">Accuracy</th>
-              <th className="pb-2 text-right">Streak</th>
-              <th className="pb-2 text-right">Points</th>
-            </tr>
-          </thead>
-          <tbody>
-            {slice.map((row) => (
-              <tr key={row.userId} className={cn("border-t", row.isCurrentUser && "bg-primary/10")}>
-                <td className="py-3 font-display text-xl font-bold">{row.rank}</td>
-                <td className="py-3 font-semibold">{row.username}</td>
-                <td className="py-3"><span className="rounded-full bg-secondary px-2 py-0.5 text-xs">{row.badge}</span></td>
-                <td className="py-3 text-right tabular-nums">{row.accuracy}%</td>
-                <td className="py-3 text-right tabular-nums"><span className="inline-flex items-center gap-1 text-gold"><Flame className="size-3.5" />{row.streak}</span></td>
-                <td className="py-3 text-right font-display text-xl font-bold tabular-nums">{row.points.toLocaleString("en-US")}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
-          <span>Page {page} of {totalPages}</span>
-          <div className="flex gap-2">
-            <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded-lg border px-3 py-1 disabled:opacity-40">Prev</button>
-            <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} className="rounded-lg border px-3 py-1 disabled:opacity-40">Next</button>
-          </div>
+          {third ? (
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.14 }}
+              className="ott-panel order-3 flex flex-col items-center rounded-2xl border-bronze/40 p-6 text-center"
+            >
+              <span className="inline-flex size-16 items-center justify-center rounded-full border-2 border-bronze/60 bg-bronze/15 font-score text-2xl font-bold text-bronze">
+                {third.initials}
+              </span>
+              <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-bronze">
+                3rd Place
+              </p>
+              <p className="mt-1 text-xl font-bold">{third.username}</p>
+              <p className="mt-2 font-score text-4xl font-bold tabular-nums text-foreground">
+                {third.points.toLocaleString("en-US")}
+              </p>
+              <p className="text-xs text-muted-foreground">{third.badge}</p>
+            </motion.div>
+          ) : (
+            <div className="hidden sm:block sm:order-3" />
+          )}
         </div>
-      </div>
+      ) : (
+        <div className="ott-panel rounded-2xl p-10 text-center text-base text-muted-foreground">
+          {sourceLabel === "backend"
+            ? "No players have scored predictions in this match yet."
+            : "No players match your search."}
+        </div>
+      )}
+
+      {/* Full Rankings Table */}
+      {filtered.length > 0 ? (
+        <div className="ott-panel overflow-x-auto rounded-2xl">
+          <table className="w-full min-w-[34rem] text-[0.9375rem]">
+            <thead>
+              <tr className="border-b border-border/70 bg-surface-elevated text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <th className="px-5 py-3.5">Rank</th>
+                <th className="px-5 py-3.5">Player</th>
+                <th className="px-5 py-3.5">Tier</th>
+                <th className="px-5 py-3.5 text-right">Streak</th>
+                <th className="px-5 py-3.5 text-right">Points</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((row) => (
+                <tr
+                  key={row.userId}
+                  className={cn(
+                    "border-b border-border/45 last:border-b-0 transition-colors hover:bg-surface-elevated/50",
+                    row.isCurrentUser && "bg-primary/10",
+                  )}
+                >
+                  <td className="px-5 py-4 font-score text-2xl font-bold tabular-nums">
+                    {row.rank}
+                  </td>
+                  <td className="px-5 py-4">
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex size-9 items-center justify-center rounded-full bg-surface-elevated text-xs font-bold">
+                        {row.initials}
+                      </span>
+                      <span className="font-semibold">
+                        {row.username}
+                        {row.isCurrentUser ? (
+                          <span className="ml-2 text-xs font-semibold text-primary">(You)</span>
+                        ) : null}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="px-5 py-4 text-sm text-muted-foreground">{row.badge}</td>
+                  <td className="px-5 py-4 text-right tabular-nums">
+                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-gold">
+                      <Flame className="size-4" />
+                      {row.streak}
+                    </span>
+                  </td>
+                  <td className="px-5 py-4 text-right font-score text-2xl font-bold tabular-nums">
+                    {row.points.toLocaleString("en-US")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { DemoBadge, SectionHeading } from "@/components/site/primitives";
 import { Button } from "@/components/ui/button";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
+import { ApiError, hackathonApi, isBackendConfigured } from "@/lib/api";
 import { formatOvers, PREDICTION_BUCKETS } from "@/lib/cricket-engine";
 import { cn } from "@/lib/utils";
 import type { PredictionBucket } from "@/types/cricket";
@@ -33,8 +34,37 @@ function PredictionsPage() {
 
   const currentPick = predictions.find((p) => p.matchId === "m1" && p.over === nextOver);
 
-  function handleLock() {
+  const backendReady = isBackendConfigured();
+
+  async function handleLock() {
     if (!selected) return;
+    if (backendReady) {
+      try {
+        await hackathonApi.predict("demo", {
+          innings: matchState.innings,
+          over: nextOver,
+          bucket: selected,
+        });
+        const local = submitPrediction(nextOver, selected);
+        setFeedback(`Locked on server: ${selected} runs for Over ${nextOver}. (${local.message})`);
+        return;
+      } catch (err) {
+        if (err instanceof ApiError) {
+          if (err.status === 401) {
+            setFeedback("Sign in first to lock a server-verified prediction.");
+            return;
+          }
+          if (err.status === 409) {
+            setFeedback("You already locked a prediction for this over on the server.");
+            return;
+          }
+          if (err.status === 422) {
+            setFeedback(`Server rejected prediction: ${err.message}`);
+            return;
+          }
+        }
+      }
+    }
     const res = submitPrediction(nextOver, selected);
     setFeedback(res.message);
   }
@@ -45,7 +75,11 @@ function PredictionsPage() {
         eyebrow="Prediction Engine"
         title="Predict the Next Over"
         text="Pick exactly one bucket before the over starts: 0–5 runs, 6–10 runs, or 11+ runs. Exact = 10 pts, Adjacent = 3 pts, Incorrect = 0 pts."
-        action={<DemoBadge label="Demo scoring engine" />}
+        action={
+          <DemoBadge
+            label={backendReady ? "Backend-connected scoring" : "Demo scoring engine"}
+          />
+        }
       />
 
       <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">

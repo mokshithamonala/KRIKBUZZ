@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
 import { commentaryLanguageLabels, cricketGlossary } from "@/data/platform-data";
+import { hackathonApi, isBackendConfigured } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { demoAIService } from "@/services/platform-services";
 import type { AIResponse, CommentaryLanguage, ExplanationLevel } from "@/types/cricket";
@@ -80,17 +81,39 @@ function AskAiPage() {
       ),
     );
     setThinking(true);
-    await new Promise((r) => setTimeout(r, 380));
-    const resp = await demoAIService.ask(
-      {
-        question: q,
-        matchId: selectedMatchId,
-        level: preferences.explanationLevel,
-        language: preferences.commentaryLanguage,
-        actionType,
-      },
-      matchState,
-    );
+    let resp: AIResponse | null = null;
+    if (isBackendConfigured()) {
+      const start = performance.now();
+      try {
+        const remote = await hackathonApi.ask("demo", q);
+        resp = {
+          id: `ai-${Date.now()}`,
+          answer: remote.answer,
+          verifiedFacts: [`Source: ${remote.source ?? "backend-grounded"}`],
+          tacticalInterpretation: "Answered from verified backend match state.",
+          followUps: [],
+          grounded: Boolean(remote.grounded),
+          sourceLabel: `Backend grounded engine (${remote.source ?? "api"})`,
+          latencyMs: Math.round(performance.now() - start),
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        };
+      } catch {
+        resp = null;
+      }
+    }
+    if (!resp) {
+      await new Promise((r) => setTimeout(r, 220));
+      resp = await demoAIService.ask(
+        {
+          question: q,
+          matchId: selectedMatchId,
+          level: preferences.explanationLevel,
+          language: preferences.commentaryLanguage,
+          actionType,
+        },
+        matchState,
+      );
+    }
     setConversations((list) =>
       list.map((c) =>
         c.id === activeConv.id ? { ...c, turns: [...c.turns, { id: resp.id, role: "ai", text: resp.answer, resp }] } : c,
@@ -105,7 +128,7 @@ function AskAiPage() {
       latencyMs: resp.latencyMs,
       tokensUsed: 240,
       timestamp: resp.timestamp,
-      model: "demo-grounded-engine",
+      model: isBackendConfigured() ? "backend-grounded-engine" : "demo-grounded-engine",
     });
     setThinking(false);
   }

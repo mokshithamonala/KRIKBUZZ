@@ -1,8 +1,35 @@
+from __future__ import annotations
+
+import re
 from functools import lru_cache
 from typing import List
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def normalize_database_url(raw: str) -> str:
+    """Strip accidental leading `=` typos (e.g. `DATABASE_URL==postgresql://...`)."""
+    cleaned = raw.strip()
+    while cleaned.startswith("="):
+        cleaned = cleaned[1:].strip()
+    return cleaned
+
+
+def normalize_redis_url(raw: str) -> str:
+    """Extract pure redis:// or rediss:// URI even if user pasted a `redis-cli --tls -u ...` snippet."""
+    cleaned = raw.strip()
+    if not cleaned:
+        return ""
+    if cleaned.startswith(("redis://", "rediss://")):
+        return cleaned
+    m = re.search(r"(rediss?://\S+)", cleaned)
+    if m:
+        uri = m.group(1)
+        if "--tls" in cleaned and uri.startswith("redis://"):
+            uri = "rediss://" + uri[len("redis://") :]
+        return uri
+    return cleaned
 
 
 class Settings(BaseSettings):
@@ -22,6 +49,10 @@ class Settings(BaseSettings):
     cors_origins: str = Field(default="http://localhost:3000,http://127.0.0.1:3000")
     log_level: str = Field(default="INFO")
     request_max_body_bytes: int = Field(default=1_048_576, ge=1024, le=10_485_760)
+
+    # Optional local hackathon demo admin bootstrap
+    demo_admin_email: str = Field(default="")
+    demo_admin_password: str = Field(default="")
 
     # Mandatory for full persistence
     database_url: str = Field(default="")
@@ -43,21 +74,49 @@ class Settings(BaseSettings):
     llm_base_url: str = Field(default="")
     llm_timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
 
-    # Optional external cricket data feed
+    # Optional external cricket data feed (supports both CRICKET_DATA_PROVIDER & CRICKET_API_PROVIDER)
     cricket_api_provider: str = Field(default="")
+    cricket_data_provider: str = Field(default="")
     cricket_api_key: str = Field(default="")
     cricket_api_base_url: str = Field(default="")
+    cricket_poll_interval_seconds: int = Field(default=900, ge=60, le=86_400)
+    cricket_daily_budget: int = Field(default=80, ge=1, le=100_000)
+
+    # Match-specific authorized video configuration
+    video_provider: str = Field(default="none")
+    authorized_stream_url: str = Field(default="")
+    authorized_video_match_id: str = Field(default="ecn-2024-finals")
+    authorized_video_title: str = Field(default="ECN Continental Cup T20I 2024 Finals Day")
+    authorized_video_attribution: str = Field(
+        default="Authorized external YouTube broadcast (independent of Demo scoring)"
+    )
 
     # Rate limits (requests per minute)
     rate_limit_default_rpm: int = Field(default=120, ge=10, le=5000)
     rate_limit_ai_rpm: int = Field(default=20, ge=2, le=500)
     rate_limit_auth_rpm: int = Field(default=30, ge=5, le=500)
 
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _clean_db_url(cls, value: object) -> str:
+        return normalize_database_url(str(value or ""))
+
+    @field_validator("redis_url", mode="before")
+    @classmethod
+    def _clean_redis_url(cls, value: object) -> str:
+        return normalize_redis_url(str(value or ""))
+
+    @property
+    def effective_cricket_provider(self) -> str:
+        return (self.cricket_data_provider or self.cricket_api_provider or "cricapi").strip().lower()
+
     @property
     def parsed_cors_origins(self) -> List[str]:
-        raw = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
-        if self.frontend_url and self.frontend_url not in raw:
-            raw.append(self.frontend_url)
+        raw = [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
+        if self.frontend_url:
+            clean_fe = self.frontend_url.strip().rstrip("/")
+            if clean_fe and clean_fe not in raw:
+                raw.append(clean_fe)
         # Never allow wildcard CORS when credentials/auth are enabled
         return [o for o in raw if o != "*"]
 
@@ -67,23 +126,42 @@ class Settings(BaseSettings):
 
     @property
     def db_configured(self) -> bool:
-        return bool(self.database_url.strip())
+        u = self.database_url.strip()
+        return bool(u and "YOUR_DB_PASSWORD" not in u and u.startswith(("postgresql://", "postgres://", "postgresql+")))
 
     @property
     def supabase_configured(self) -> bool:
-        return bool(self.supabase_url.strip() and self.supabase_anon_key.strip())
+        u = self.supabase_url.strip()
+        k = self.supabase_anon_key.strip()
+        return bool(u and k and "YOUR_PROJECT_REF" not in u and "YOUR_SUPABASE" not in k)
+
+    @property
+    def supabase_keys_misconfigured(self) -> bool:
+        """Detect accidentally swapped anon/publishable and service_role/secret keys without logging values."""
+        return (
+            self.supabase_anon_key.startswith("sb_secret_")
+            or self.supabase_service_role_key.startswith("sb_publishable_")
+        )
 
     @property
     def redis_configured(self) -> bool:
-        return bool(self.redis_url.strip())
+        u = self.redis_url.strip()
+        return bool(u and "YOUR_REDIS_" not in u and u.startswith(("redis://", "rediss://")))
 
     @property
     def llm_configured(self) -> bool:
-        return bool(self.llm_api_key.strip() and self.llm_provider.strip())
+        k = self.llm_api_key.strip()
+        return bool(k and "YOUR_" not in k and self.llm_provider.strip())
 
     @property
     def cricket_api_configured(self) -> bool:
-        return bool(self.cricket_api_key.strip() and self.cricket_api_base_url.strip())
+        k = self.cricket_api_key.strip()
+        b = self.cricket_api_base_url.strip()
+        return bool(k and b and "YOUR_" not in k)
+
+    @property
+    def video_configured(self) -> bool:
+        return bool(self.video_provider.strip().lower() != "none" and self.authorized_stream_url.strip())
 
 
 @lru_cache

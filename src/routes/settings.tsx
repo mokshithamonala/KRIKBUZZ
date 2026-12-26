@@ -69,7 +69,7 @@ function SettingsPage() {
   } = useKrikbuzz();
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
+    <div className="shell-reading space-y-8 py-8 sm:py-10">
       <SectionHeading
         eyebrow="Personalize your experience"
         title="Settings"

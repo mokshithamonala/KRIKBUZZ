@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { DemoBadge, Reveal, SectionHeading } from "@/components/site/primitives";
 import { Button } from "@/components/ui/button";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
+import { ApiError, isBackendConfigured, pollsApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/polls")({
@@ -16,6 +17,8 @@ export const Route = createFileRoute("/polls")({
 function PollsPage() {
   const { polls, pollVotes, votePoll } = useKrikbuzz();
   const [countdown, setCountdown] = useState(28);
+  const [sourceMode, setSourceMode] = useState<"backend" | "demo">("demo");
+  const backendReady = isBackendConfigured();
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -23,6 +26,46 @@ function PollsPage() {
     }, 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (!backendReady) return;
+    let cancelled = false;
+    pollsApi
+      .list()
+      .then((rows) => {
+        if (!cancelled && Array.isArray(rows) && rows.length > 0) {
+          setSourceMode("backend");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSourceMode("demo");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [backendReady]);
+
+  async function handleVote(pollId: string, optionId: string, optionLabel: string) {
+    if (sourceMode === "backend") {
+      try {
+        await pollsApi.vote(pollId, optionId);
+        votePoll(pollId, optionId);
+        toast.success(`Vote saved to server: ${optionLabel}`);
+        return;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          toast.error("Please sign in to submit a verified server vote.");
+          return;
+        }
+        if (err instanceof ApiError && err.status === 409) {
+          toast.error("You have already voted in this poll.");
+          return;
+        }
+      }
+    }
+    const ok = votePoll(pollId, optionId);
+    if (ok) toast.success(`Vote locked: ${optionLabel}`);
+  }
 
   const openCount = polls.filter((p) => p.status === "open").length;
   const votedCount = Object.keys(pollVotes).length;
@@ -33,7 +76,11 @@ function PollsPage() {
         eyebrow="Live opinion polls"
         title="Match Polls"
         text="Cast one locked vote per poll and watch crowd splits update immediately. Admins can publish or close polls from the Command Centre."
-        action={<DemoBadge label="One vote per poll (demo)" />}
+        action={
+          <DemoBadge
+            label={sourceMode === "backend" ? "Backend-connected polls" : "One vote per poll (demo)"}
+          />
+        }
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -90,10 +137,7 @@ function PollsPage() {
                         key={option.id}
                         type="button"
                         disabled={Boolean(pickedOptionId) || isClosed}
-                        onClick={() => {
-                          const ok = votePoll(poll.id, option.id);
-                          if (ok) toast.success(`Vote locked: ${option.label}`);
-                        }}
+                        onClick={() => void handleVote(poll.id, option.id, option.label)}
                         className={cn(
                           "relative w-full overflow-hidden rounded-2xl border p-3.5 text-left transition-all",
                           chosen

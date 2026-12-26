@@ -1,18 +1,16 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   CheckCircle2,
-  Clock,
-  KeyRound,
+  Eye,
+  EyeOff,
   LogOut,
-  Mail,
   ShieldAlert,
   ShieldCheck,
-  UserPlus,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { DemoBadge, Reveal, SectionHeading } from "@/components/site/primitives";
+import { Logo } from "@/components/site/Logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,27 +20,16 @@ import { cn } from "@/lib/utils";
 import type { Role } from "@/types/cricket";
 
 export const Route = createFileRoute("/auth")({
+  head: () => ({
+    meta: [
+      { title: "Account | KRIKBUZZ LIVE" },
+      { name: "description", content: "Sign in or create your KRIKBUZZ LIVE fan account." },
+    ],
+  }),
   component: AuthPage,
 });
 
-type AuthView =
-  | "login"
-  | "signup"
-  | "forgot"
-  | "reset"
-  | "verify"
-  | "unauthorized"
-  | "expired";
-
-const VIEW_TABS: { key: AuthView; label: string }[] = [
-  { key: "login", label: "Login" },
-  { key: "signup", label: "Sign Up" },
-  { key: "forgot", label: "Forgot" },
-  { key: "reset", label: "Reset" },
-  { key: "verify", label: "Verify Email" },
-  { key: "unauthorized", label: "Unauthorized" },
-  { key: "expired", label: "Session Expired" },
-];
+type AuthView = "login" | "signup" | "forgot" | "verify";
 
 function AuthPage() {
   const {
@@ -61,6 +48,7 @@ function AuthPage() {
   const [view, setView] = useState<AuthView>("login");
   const [email, setEmail] = useState(isLiveApi ? "" : user.email);
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState<Role>("FAN");
@@ -68,7 +56,7 @@ function AuthPage() {
 
   const submitLogin = async () => {
     if (!email.trim()) {
-      toast.error("Enter an email address.");
+      toast.error("Enter your email address.");
       return;
     }
     if (!isLiveApi) {
@@ -86,7 +74,9 @@ function AuthPage() {
     try {
       const authed = await loginWithBackend(email.trim(), password);
       setPassword("");
-      const isAdmin = authed.roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN" || r === "MODERATOR");
+      const isAdmin = authed.roles.some(
+        (r) => r === "ADMIN" || r === "SUPER_ADMIN" || r === "MODERATOR",
+      );
       toast.success(`Signed in as ${authed.display_name}`);
       void navigate({ to: isAdmin ? "/admin" : "/" });
     } catch (err) {
@@ -98,12 +88,16 @@ function AuthPage() {
 
   const submitSignup = async () => {
     if (!isLiveApi) {
+      if (!email.trim() || !displayName.trim()) {
+        toast.error("Enter your name and email.");
+        return;
+      }
       setView("verify");
-      toast.success("Previewing verification step (no email sent).");
+      toast.success("Verification step previewed (demo mode).");
       return;
     }
     if (!email.trim() || password.length < 8 || !username.trim() || !displayName.trim()) {
-      toast.error("Fill in name, username, email, and a password of at least 8 characters.");
+      toast.error("Enter name, username, email, and a password of at least 8 characters.");
       return;
     }
     setBusy(true);
@@ -119,7 +113,7 @@ function AuthPage() {
         toast.success(res.message ?? "Check your email to verify your account.");
         setView("verify");
       } else {
-        toast.success("Account created and signed in.");
+        toast.success("Account created.");
         void navigate({ to: "/" });
       }
     } catch (err) {
@@ -130,249 +124,300 @@ function AuthPage() {
   };
 
   const submitForgot = async () => {
-    if (!isLiveApi) {
-      setView("reset");
-      return;
-    }
     if (!email.trim()) {
       toast.error("Enter your email address.");
+      return;
+    }
+    if (!isLiveApi) {
+      setView("verify");
       return;
     }
     setBusy(true);
     try {
       await authApi.passwordReset(email.trim());
-      toast.success("If the email is registered, a password reset link has been sent.");
+      toast.success("Password reset instructions sent if the email is registered.");
       setView("verify");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Unable to request password reset.");
+      toast.error(err instanceof Error ? err.message : "Unable to request reset.");
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
-      <SectionHeading
-        eyebrow={isLiveApi ? "Supabase Auth · FastAPI" : "Account & access states"}
-        title="Auth Flows"
-        text={
-          isLiveApi
-            ? "Connected to the FastAPI + Supabase Auth backend. Access tokens stay strictly in memory and roles are resolved server-side."
-            : "Complete frontend UX showcase for authentication states. Configure VITE_API_URL to switch to live Supabase Auth."
-        }
-        action={<DemoBadge label={isLiveApi ? "Live Backend Connected" : "Demo UX · Set VITE_API_URL for live auth"} />}
-      />
-
-      {!isLiveApi ? (
-        <div className="rounded-2xl border border-gold/40 bg-gold/10 px-4 py-3 text-xs text-gold">
-          <span className="inline-flex items-center gap-2 font-medium">
-            <ShieldAlert className="size-4 shrink-0" />
-            Security notice: Client-side role selection is for Demo Mode only. In production, roles come strictly from PostgreSQL `user_roles` via the FastAPI backend.
-          </span>
+    <div className="shell flex min-h-[calc(100vh-8rem)] items-center justify-center py-10">
+      <div className="ott-panel grid w-full max-w-5xl overflow-hidden rounded-2xl border border-border lg:grid-cols-[1.05fr_1.15fr]">
+        {/* Left Visual Brand Panel */}
+        <div className="relative hidden flex-col justify-between overflow-hidden bg-surface-elevated p-10 lg:flex">
+          <img
+            src="/assets/cricket-crowd.jpg"
+            alt="Night cricket stadium crowd"
+            className="absolute inset-0 size-full object-cover opacity-35"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-background via-background/75 to-background/55" />
+          <div className="relative z-10">
+            <Logo />
+          </div>
+          <div className="relative z-10 space-y-3">
+            <h1 className="font-sans text-4xl font-extrabold leading-tight tracking-tight text-foreground">
+              Every Ball. Every Insight.
+            </h1>
+            <p className="text-base leading-relaxed text-foreground/85">
+              Sign in to lock predictions, join live quizzes, track your XP, collect virtual goodies, and customize Spoiler Shield.
+            </p>
+            <p className="pt-2 text-xs text-muted-foreground">
+              {isLiveApi
+                ? "Connected to FastAPI + Supabase Auth"
+                : "Demo session active — configure VITE_API_BASE_URL for backend auth"}
+            </p>
+          </div>
         </div>
-      ) : null}
 
-      <div className="flex flex-wrap gap-2">
-        {VIEW_TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setView(t.key)}
-            className={cn(
-              "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
-              view === t.key
-                ? "border-primary bg-primary/20 text-primary-glow"
-                : "border-border bg-background/40 text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+        {/* Right Form Panel */}
+        <div className="space-y-6 p-7 sm:p-10">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex rounded-lg border border-border bg-background/55 p-1">
+              {(
+                [
+                  ["login", "Sign In"],
+                  ["signup", "Sign Up"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setView(key)}
+                  className={cn(
+                    "rounded-md px-4 py-1.5 text-xs font-semibold transition-colors",
+                    view === key
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[0.7rem] text-muted-foreground">
+              {isLiveApi ? "Live Auth" : "Demo Mode"}
+            </span>
+          </div>
 
-      <Reveal className="glass mx-auto max-w-lg rounded-3xl p-7">
-        {view === "login" ? (
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submitLogin();
-            }}
-          >
-            <h3 className="font-display text-3xl font-bold uppercase">
-              {isLiveApi ? "Sign In" : "Demo Sign In"}
-            </h3>
-            <div className="space-y-1.5">
-              <Label htmlFor="login-email">Email</Label>
-              <Input id="login-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="login-pass">{isLiveApi ? "Password" : "Password (ignored in demo)"}</Label>
-              <Input
-                id="login-pass"
-                type="password"
-                placeholder={isLiveApi ? "Enter your password" : "Not stored or validated"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            {!isLiveApi ? (
+          {!isLiveApi ? (
+            <p className="flex items-center gap-2 rounded-lg border border-gold/30 bg-gold/10 px-3 py-2 text-[0.72rem] text-gold">
+              <ShieldAlert className="size-3.5 shrink-0" />
+              Role selector is for Demo Mode only. Backend always enforces roles server-side.
+            </p>
+          ) : null}
+
+          {view === "login" ? (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitLogin();
+              }}
+            >
               <div className="space-y-1.5">
-                <Label>Preview Role</Label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(["FAN", "ADMIN"] as const).map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => setRole(r)}
-                      className={cn(
-                        "rounded-xl border py-2 text-sm font-semibold transition-colors",
-                        role === r
-                          ? "border-primary bg-primary/20 text-primary-glow"
-                          : "border-border bg-background/40 text-muted-foreground",
-                      )}
-                    >
-                      {r}
-                    </button>
-                  ))}
+                <Label htmlFor="login-email">Email</Label>
+                <Input
+                  id="login-email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="fan@krikbuzz.live"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="login-pass">Password</Label>
+                  <button
+                    type="button"
+                    onClick={() => setView("forgot")}
+                    className="text-xs text-primary hover:underline"
+                  >
+                    Forgot?
+                  </button>
+                </div>
+                <div className="relative">
+                  <Input
+                    id="login-pass"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={isLiveApi ? "Enter password" : "Optional in demo"}
+                    className="pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
                 </div>
               </div>
-            ) : null}
-            <Button type="submit" className="w-full" disabled={busy}>
-              <ShieldCheck className="size-4" />
-              {busy ? "Signing in..." : isLiveApi ? "Sign In" : "Enter Demo Session"}
-            </Button>
-            {isAuthenticated ? (
-              <Button
-                type="button"
-                variant="glass"
-                className="w-full"
-                onClick={() => {
-                  if (isLiveApi) {
-                    void logoutSession().then(() => toast.success("Signed out"));
-                  } else {
-                    logoutDemo();
-                    toast.success("Signed out of demo session");
-                  }
-                }}
-              >
-                <LogOut className="size-4" />
-                {isLiveApi ? "Sign Out" : "Sign Out Current Demo Session"}
-              </Button>
-            ) : null}
-          </form>
-        ) : null}
 
-        {view === "signup" ? (
-          <div className="space-y-4">
-            <h3 className="flex items-center gap-2 font-display text-3xl font-bold uppercase">
-              <UserPlus className="size-6 text-pitch" /> {isLiveApi ? "Create Account" : "Create Demo Account"}
-            </h3>
-            <p className="text-sm text-muted-foreground">
-              {isLiveApi
-                ? "Creates a real Supabase Auth user with default USER role assigned server-side."
-                : "Production sign-up requires backend user creation, hashed passwords (or OAuth), and email verification tokens."}
-            </p>
-            {isLiveApi ? (
-              <>
+              {!isLiveApi ? (
                 <div className="space-y-1.5">
-                  <Label htmlFor="su-name">Display Name</Label>
-                  <Input id="su-name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+                  <Label>Demo Role</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(["FAN", "ADMIN"] as const).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => setRole(r)}
+                        className={cn(
+                          "rounded-lg border py-2 text-xs font-semibold transition-colors",
+                          role === r
+                            ? "border-primary bg-primary/15 text-foreground"
+                            : "border-border bg-background/45 text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
                 </div>
+              ) : null}
+
+              <Button type="submit" className="w-full" disabled={busy}>
+                <ShieldCheck className="size-4" />
+                {busy ? "Signing in..." : isLiveApi ? "Sign In" : "Continue"}
+              </Button>
+
+              {isAuthenticated ? (
+                <Button
+                  type="button"
+                  variant="glass"
+                  className="w-full"
+                  onClick={() => {
+                    if (isLiveApi) {
+                      void logoutSession().then(() => toast.success("Signed out"));
+                    } else {
+                      logoutDemo();
+                      toast.success("Signed out of demo session");
+                    }
+                  }}
+                >
+                  <LogOut className="size-4" />
+                  Sign Out
+                </Button>
+              ) : null}
+            </form>
+          ) : view === "signup" ? (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitSignup();
+              }}
+            >
+              <div className="space-y-1.5">
+                <Label htmlFor="su-name">Full Name</Label>
+                <Input
+                  id="su-name"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Aarav Sharma"
+                />
+              </div>
+              {isLiveApi ? (
                 <div className="space-y-1.5">
                   <Label htmlFor="su-user">Username</Label>
-                  <Input id="su-user" value={username} onChange={(e) => setUsername(e.target.value)} />
+                  <Input
+                    id="su-user"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="aarav_cricket"
+                  />
                 </div>
-              </>
-            ) : null}
-            <div className="space-y-1.5">
-              <Label htmlFor="su-email">Email</Label>
-              <Input id="su-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
-            {isLiveApi ? (
+              ) : null}
               <div className="space-y-1.5">
-                <Label htmlFor="su-pass">Password (8+ characters)</Label>
-                <Input id="su-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <Label htmlFor="su-email">Email</Label>
+                <Input
+                  id="su-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
               </div>
-            ) : null}
-            <Button className="w-full" disabled={busy} onClick={() => void submitSignup()}>
-              {busy ? "Creating account..." : isLiveApi ? "Create Account" : "Continue to Verification Preview"}
-            </Button>
-          </div>
-        ) : null}
+              <div className="space-y-1.5">
+                <Label htmlFor="su-pass">Password</Label>
+                <div className="relative">
+                  <Input
+                    id="su-pass"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    className="pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+              </div>
+              <Button type="submit" className="w-full" disabled={busy}>
+                {busy ? "Creating account..." : "Create Fan Account"}
+              </Button>
+            </form>
+          ) : view === "forgot" ? (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitForgot();
+              }}
+            >
+              <h2 className="font-display text-2xl font-bold">Reset Password</h2>
+              <p className="text-xs text-muted-foreground">
+                Enter your registered email to receive reset instructions.
+              </p>
+              <Input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="fan@krikbuzz.live"
+              />
+              <div className="flex gap-2">
+                <Button type="button" variant="glass" className="flex-1" onClick={() => setView("login")}>
+                  Back
+                </Button>
+                <Button type="submit" className="flex-1" disabled={busy}>
+                  Send Link
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <div className="space-y-4 py-4 text-center">
+              <CheckCircle2 className="mx-auto size-10 text-pitch" />
+              <h2 className="font-display text-2xl font-bold">Check Your Email</h2>
+              <p className="text-xs text-muted-foreground">
+                Next step instructions were prepared for <strong className="text-foreground">{email}</strong>.
+              </p>
+              <Button className="w-full" onClick={() => setView("login")}>
+                Back to Sign In
+              </Button>
+            </div>
+          )}
 
-        {view === "forgot" ? (
-          <div className="space-y-4">
-            <h3 className="flex items-center gap-2 font-display text-3xl font-bold uppercase">
-              <Mail className="size-6 text-primary-glow" /> Forgot Password
-            </h3>
-            <p className="text-sm text-muted-foreground">
-              {isLiveApi
-                ? "Enter your email to receive a secure password reset link via Supabase Auth."
-                : "Enter your email to preview the reset confirmation state (no email provider connected)."}
-            </p>
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <Button className="w-full" disabled={busy} onClick={() => void submitForgot()}>
-              {busy ? "Sending..." : isLiveApi ? "Send Reset Link" : "Preview Reset Link Screen"}
-            </Button>
-          </div>
-        ) : null}
-
-        {view === "reset" ? (
-          <div className="space-y-4">
-            <h3 className="flex items-center gap-2 font-display text-3xl font-bold uppercase">
-              <KeyRound className="size-6 text-gold" /> Reset Password
-            </h3>
-            <p className="text-sm text-muted-foreground">
-              Set a new password once a valid single-use server token is verified.
-            </p>
-            <Input type="password" placeholder="New password (demo only)" />
-            <Input type="password" placeholder="Confirm password (demo only)" />
-            <Button className="w-full" onClick={() => setView("login")}>
-              Return to Login
-            </Button>
-          </div>
-        ) : null}
-
-        {view === "verify" ? (
-          <div className="space-y-4 text-center">
-            <CheckCircle2 className="mx-auto size-12 text-pitch" />
-            <h3 className="font-display text-3xl font-bold uppercase">Verify Your Email</h3>
-            <p className="text-sm text-muted-foreground">
-              In production, a verification email would be sent to <strong className="text-foreground">{email}</strong>.
-            </p>
-            <Button onClick={() => setView("login")} className="w-full">
-              Back to Sign In
-            </Button>
-          </div>
-        ) : null}
-
-        {view === "unauthorized" ? (
-          <div className="space-y-4 text-center">
-            <ShieldAlert className="mx-auto size-12 text-live" />
-            <h3 className="font-display text-3xl font-bold uppercase">Access Denied (403)</h3>
-            <p className="text-sm text-muted-foreground">
-              Your current session does not hold server-verified permissions for this protected resource.
-            </p>
-            <Button asChild variant="glass" className="w-full">
-              <Link to="/">Return to Fan Home</Link>
-            </Button>
-          </div>
-        ) : null}
-
-        {view === "expired" ? (
-          <div className="space-y-4 text-center">
-            <Clock className="mx-auto size-12 text-gold" />
-            <h3 className="font-display text-3xl font-bold uppercase">Session Expired</h3>
-            <p className="text-sm text-muted-foreground">
-              Your demo access token timed out. Sign back in to resume live match predictions and saved preferences.
-            </p>
-            <Button onClick={() => setView("login")} className="w-full">
-              Sign In Again
-            </Button>
-          </div>
-        ) : null}
-      </Reveal>
+          <p className="text-center text-xs text-muted-foreground">
+            <Link to="/" className="hover:text-foreground hover:underline">
+              Return to KRIKBUZZ LIVE
+            </Link>
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

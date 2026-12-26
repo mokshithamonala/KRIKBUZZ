@@ -29,6 +29,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
 import { chatRooms } from "@/data/platform-data";
+import { ApiError, communityApi, hackathonApi, isBackendConfigured } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { ChatMessage } from "@/types/cricket";
 
@@ -80,7 +81,38 @@ function CommunityPage() {
     [activeRoomId, blockedUserIds, chatMessages],
   );
 
-  const handleSend = () => {
+  const backendReady = isBackendConfigured();
+
+  const handleSend = async () => {
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+    if (backendReady) {
+      try {
+        await hackathonApi.sendChat("demo", trimmed);
+        const res = postChatMessage(activeRoomId, trimmed, replyTo ?? undefined);
+        if (res.ok) {
+          setDraft("");
+          setReplyTo(null);
+        }
+        toast.success("Message sent to live match room");
+        return;
+      } catch (err) {
+        if (err instanceof ApiError) {
+          if (err.status === 422) {
+            toast.error(`Moderation blocked: ${err.message}`);
+            return;
+          }
+          if (err.status === 429) {
+            toast.error("Rate limit reached (max 5 messages per 10s). Please wait.");
+            return;
+          }
+          if (err.status === 401) {
+            toast.error("Sign in first to post in live moderated chat.");
+            return;
+          }
+        }
+      }
+    }
     const res = postChatMessage(activeRoomId, draft, replyTo ?? undefined);
     if (!res.ok) {
       toast.error(res.reason ?? "Could not send message");
@@ -91,8 +123,15 @@ function CommunityPage() {
     toast.success("Message posted to demo room");
   };
 
-  const confirmReport = () => {
+  const confirmReport = async () => {
     if (!reportTarget) return;
+    if (backendReady) {
+      try {
+        await communityApi.report(reportTarget.id, reportReason);
+      } catch {
+        // Fallback to local moderation queue when UUID/auth not active
+      }
+    }
     reportChatMessage(reportTarget.id, reportReason);
     toast.success("Report queued in Admin Moderation");
     setReportTarget(null);
@@ -103,8 +142,12 @@ function CommunityPage() {
       <SectionHeading
         eyebrow="Community rooms"
         title="Fan Chat"
-        text="Switch between match, team, player, and general cricket lounges. Automated keyword checks queue flagged posts for Admin review."
-        action={<DemoBadge label="Local demo chat · No backend" />}
+        text="Switch between match, team, player, and general cricket lounges. Automated moderation checks (HTTP 422) and 5 msg/10s rate limits (HTTP 429) are enforced on the backend."
+        action={
+          <DemoBadge
+            label={backendReady ? "Backend moderated chat" : "Local demo chat · No backend"}
+          />
+        }
       />
 
       <div className="grid gap-6 lg:grid-cols-12">
@@ -375,7 +418,7 @@ function CommunityPage() {
               className="flex gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                handleSend();
+                void handleSend();
               }}
             >
               <Input

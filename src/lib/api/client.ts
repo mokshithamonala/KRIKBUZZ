@@ -7,10 +7,16 @@
  * - Never fabricates mock responses when a configured backend fails.
  */
 
-const rawBaseUrl = (import.meta.env["VITE_API_URL"] as string | undefined) ?? "";
+const rawBaseUrl =
+  (import.meta.env["VITE_API_BASE_URL"] as string | undefined) ??
+  (import.meta.env["VITE_API_URL"] as string | undefined) ??
+  "";
 export const API_BASE_URL = rawBaseUrl.replace(/\/+$/, "");
 
-const rawWsUrl = (import.meta.env["VITE_WS_URL"] as string | undefined) ?? "";
+const rawWsUrl =
+  (import.meta.env["VITE_WS_BASE_URL"] as string | undefined) ??
+  (import.meta.env["VITE_WS_URL"] as string | undefined) ??
+  "";
 export const WS_BASE_URL = rawWsUrl
   ? rawWsUrl.replace(/\/+$/, "")
   : API_BASE_URL

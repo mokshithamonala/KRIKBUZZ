@@ -53,23 +53,25 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
 
   const currentItem =
-    adminNavItems.find((i) => (i.to === "/admin" ? pathname === "/admin" : pathname.startsWith(i.to))) ??
-    adminNavItems[0];
+    adminNavItems.find((i) =>
+      i.to === "/admin" ? pathname === "/admin" : pathname.startsWith(i.to),
+    ) ?? adminNavItems[0];
 
   const navList = (onClick?: () => void) => (
-    <nav className="space-y-0.5 p-3" aria-label="Admin navigation">
+    <nav className="space-y-1 p-3" aria-label="Admin navigation">
       {adminNavItems.map((item) => {
-        const active = item.to === "/admin" ? pathname === "/admin" : pathname.startsWith(item.to);
+        const active =
+          item.to === "/admin" ? pathname === "/admin" : pathname.startsWith(item.to);
         return (
           <Link
             key={item.to}
             to={item.to}
             onClick={onClick}
             className={cn(
-              "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+              "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
               active
-                ? "bg-primary/20 text-primary-glow ring-1 ring-primary/40"
-                : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground",
+                ? "bg-primary/15 text-primary-glow ring-1 ring-primary/35"
+                : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground",
             )}
           >
             <item.icon className="size-4 shrink-0" />
@@ -81,15 +83,15 @@ export function AdminShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen bg-transparent">
-      <aside className="hidden w-64 shrink-0 flex-col border-r bg-surface/65 backdrop-blur-xl lg:flex">
-        <div className="flex h-16 items-center justify-between border-b px-4">
+    <div className="flex min-h-screen bg-background">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-sidebar lg:flex">
+        <div className="flex h-[4.25rem] items-center justify-between border-b border-border px-4">
           <Link to="/admin" aria-label="Krikbuzz Admin home">
             <Logo />
           </Link>
         </div>
         <div className="flex-1 overflow-y-auto">{navList()}</div>
-        <div className="border-t p-3">
+        <div className="border-t border-border p-3">
           <Button asChild variant="glass" size="sm" className="w-full justify-start">
             <Link to="/">
               <ArrowLeft className="size-4" />
@@ -100,7 +102,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="glass-strong sticky top-0 z-40 flex h-16 items-center justify-between gap-3 border-b px-4 lg:px-6">
+        <header className="sticky top-0 z-40 flex h-[4.25rem] items-center justify-between gap-4 border-b border-border bg-surface/95 px-5 backdrop-blur-md lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <Sheet open={open} onOpenChange={setOpen}>
               <SheetTrigger asChild>
@@ -108,40 +110,43 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   <Menu className="size-5" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="glass-strong w-72 border-r p-0">
-                <SheetTitle className="flex h-16 items-center border-b px-4">
+              <SheetContent side="left" className="w-72 border-r border-border bg-sidebar p-0">
+                <SheetTitle className="flex h-[4.25rem] items-center border-b border-border px-4">
                   <Logo />
                 </SheetTitle>
-                <div className="max-h-[calc(100vh-8rem)] overflow-y-auto">{navList(() => setOpen(false))}</div>
+                <div className="max-h-[calc(100vh-8rem)] overflow-y-auto">
+                  {navList(() => setOpen(false))}
+                </div>
               </SheetContent>
             </Sheet>
             <div className="min-w-0">
-              <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">
-                Admin / {currentItem.label}
+              <p className="text-xs font-medium text-muted-foreground">
+                Broadcast Operations / {currentItem.label}
               </p>
-              <h1 className="truncate font-display text-2xl font-bold uppercase leading-none">
+              <h1 className="truncate font-sans text-xl font-bold tracking-tight text-foreground sm:text-2xl">
                 {currentItem.label}
               </h1>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <DemoBadge label="Demo UI · Auth required on backend" className="hidden sm:inline-flex" />
-            <Button asChild variant="ghost" size="sm" className="lg:hidden">
+          <div className="flex shrink-0 items-center gap-2.5">
+            <DemoBadge label="Demo UI · Backend RBAC required" className="hidden sm:inline-flex" />
+            <Button asChild variant="glass" size="sm" className="lg:hidden">
               <Link to="/">Fan App</Link>
             </Button>
           </div>
         </header>
 
-        <div className="border-b border-gold/25 bg-gold/5 px-4 py-2 text-xs text-gold lg:px-6">
-          <span className="inline-flex items-center gap-1.5">
-            <ShieldAlert className="size-3.5 shrink-0" />
-            Demo Admin Command Centre: All metrics and controls run on local frontend fixtures. Production privileges must be enforced server-side.
+        <div className="border-b border-gold/25 bg-gold/6 px-5 py-2.5 text-xs font-medium text-gold lg:px-8">
+          <span className="inline-flex items-center gap-2">
+            <ShieldAlert className="size-4 shrink-0" />
+            Demo Admin Command Centre: local frontend fixtures are shown until backend auth is connected. Server-side RBAC is enforced in production.
           </span>
         </div>
 
-        <main className="flex-1 p-4 lg:p-6">
-          <div className="mx-auto max-w-7xl space-y-6">{children}</div>
+        {/* Full-width workspace filling 100% beside sidebar */}
+        <main className="flex-1 px-5 py-6 lg:px-8 lg:py-8">
+          <div className="w-full space-y-6">{children}</div>
         </main>
       </div>
     </div>
@@ -167,15 +172,15 @@ export function AdminKpiCard({
     purple: "text-purple",
   }[tone];
   return (
-    <div className="glass rounded-2xl p-4">
-      <p className="flex items-center justify-between text-[0.65rem] uppercase tracking-widest text-muted-foreground">
+    <div className="ott-panel rounded-2xl p-5">
+      <p className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {label}
-        <Activity className={cn("size-3.5", toneText)} />
+        <Activity className={cn("size-4", toneText)} />
       </p>
-      <p className={cn("mt-2 font-display text-4xl font-bold leading-none tabular-nums", toneText)}>
+      <p className={cn("mt-2.5 font-score text-4xl font-bold leading-none tabular-nums", toneText)}>
         {value}
       </p>
-      {sub ? <p className="mt-1.5 text-xs text-muted-foreground">{sub}</p> : null}
+      {sub ? <p className="mt-2 text-xs text-muted-foreground">{sub}</p> : null}
     </div>
   );
 }

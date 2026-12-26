@@ -1,0 +1,2165 @@
+# KRIKBUZZ LIVE 2.0
+## Premium AI-Powered Interactive Cricket Streaming, Intelligence & Fan Engagement Platform
+
+## 1. Project vision
+
+Develop KRIKBUZZ LIVE 2.0 into a complete, professional, production-oriented full-stack cricket entertainment platform.
+
+The platform must combine:
+
+- JioCinema-inspired premium sports viewing.
+- Real-time cricket match intelligence.
+- Authorized video streaming.
+- Interactive cricket visualizations.
+- AI-powered commentary and assistance.
+- Live fan engagement.
+- Over predictions.
+- Cricket quizzes.
+- Virtual goodies and collectibles.
+- Competitive leaderboards.
+- Professional broadcast administration.
+
+The application should feel like a genuine sports OTT product, not a generic college project, static dashboard or collection of disconnected pages.
+
+The objective is to create a memorable, technically impressive and reliable hackathon demonstration.
+
+Take sufficient time, reasoning, implementation effort and tokens. Prioritize quality over speed.
+
+---
+
+# 2. Existing project instructions
+
+This is an existing project, not a new project.
+
+Before making changes:
+
+1. Inspect the complete repository.
+2. Understand the existing frontend and backend architecture.
+3. Inspect all routes, components, API clients, database schemas, migrations and integrations.
+4. Review the existing implementation reports.
+5. Identify disconnected frontend functionality.
+6. Identify duplicate components and inconsistent match states.
+7. Inspect existing environment configuration securely.
+8. Preserve working features.
+9. Correct incomplete or broken implementations.
+10. Refactor wherever necessary without unnecessarily rebuilding working functionality.
+
+Do not create another parallel application.
+
+Do not remove existing features.
+
+Do not simply generate an implementation plan. Execute the implementation.
+
+---
+
+# 3. Technology architecture
+
+## Frontend
+
+Retain and improve the existing frontend stack:
+
+- React.
+- TypeScript.
+- Vite.
+- Existing routing architecture.
+- Tailwind CSS or existing styling system.
+- Framer Motion or an equivalent lightweight animation library.
+- Recharts.
+- Lucide icons.
+- hls.js.
+- YouTube IFrame Player API.
+- REST API integration.
+- WebSocket client.
+- Responsive and accessible component architecture.
+
+Reuse existing dependencies where possible.
+
+## Backend
+
+- Python.
+- FastAPI.
+- Uvicorn.
+- Pydantic.
+- REST APIs.
+- WebSocket communication.
+- Asynchronous processing.
+- Cricket simulation engine.
+- Authentication and authorization.
+- External provider integrations.
+- Database repositories.
+- Business logic services.
+- Structured logging.
+- Automated testing.
+
+## Database and external services
+
+- Supabase PostgreSQL.
+- Supabase Authentication.
+- Upstash Redis.
+- CricketData API.
+- Google Gemini API.
+- Cricsheet historical cricket datasets.
+- Authorized YouTube and HLS video sources.
+
+Use existing free-tier services and open-source technologies.
+
+Do not introduce paid dependencies without my approval.
+
+---
+
+# 4. Complete visual design system
+
+Use JioCinema and JioHotstar as references for professional sports OTT presentation, while creating an original KRIKBUZZ identity.
+
+Do not directly copy their branding, logos, proprietary assets or exact layouts.
+
+## Visual identity
+
+Primary background: Midnight navy and near-black.
+
+Suggested design tokens:
+
+- Main background: #050811
+- Secondary background: #0B1220
+- Elevated surfaces: #101A2B
+- Primary accent: #00C8F0
+- Secondary accent: #84F55A
+- Primary text: #F5F7FA
+- Secondary text: #9CA9BC
+- Live indicator: #FF405C
+- Reward gold: #F5C451
+
+Refine these colors if necessary to achieve better contrast and visual consistency.
+
+## Typography
+
+- Use Manrope, Inter or an equivalent professional font.
+- Use bold display typography for cinematic headlines.
+- Use condensed numeric typography for scores.
+- Maintain readable body text.
+- Use consistent heading sizes.
+- Avoid excessively small labels.
+
+## Layout
+
+- Use fluid, responsive widescreen layouts.
+- Maintain consistent horizontal page gutters.
+- Avoid excessive empty space.
+- Align all cards, buttons, headings and controls.
+- Use balanced content widths rather than unnecessarily narrow or stretched layouts.
+- Maintain consistent vertical spacing.
+- Use purposeful visual hierarchy.
+- Avoid placing every section inside a generic bordered card.
+
+## Background imagery
+
+Use the stadium-night image primarily for cinematic hero sections.
+
+Do not repeat the same stadium image behind every page.
+
+Use high-quality cricket imagery, subtle gradients, dark overlays and clean surfaces.
+
+Use original, licensed or appropriately permitted assets.
+
+## Animations
+
+Implement meaningful, smooth animations:
+
+- Hero image transitions.
+- Carousel transitions.
+- Animated score changes.
+- Boundary celebrations.
+- Wicket celebrations.
+- Player milestones.
+- Interactive pitch visualization.
+- Match Journey progression.
+- Chart animations.
+- Quiz countdown.
+- Correct and incorrect answer feedback.
+- Collectible unlock animations.
+- XP progression.
+- Leaderboard rank transitions.
+- Smooth tab transitions.
+- Skeleton loading states.
+- Subtle hover interactions.
+
+Animations should feel premium rather than excessive.
+
+Support reduced-motion preferences and avoid unnecessary performance costs.
+
+---
+
+# 5. Global navigation
+
+Create a professional sticky navigation header.
+
+Desktop navigation:
+
+- KRIKBUZZ logo.
+- Home.
+- Live Matches.
+- Experiences.
+- Leaderboard.
+- Search.
+- Notifications.
+- Profile avatar.
+
+Display a LIVE indicator only when appropriate.
+
+Profile dropdown:
+
+- My Profile.
+- My Goodies.
+- Match Preferences.
+- Spoiler Shield.
+- Settings.
+- Admin Panel, only for authorized administrators.
+- Logout.
+
+Mobile navigation:
+
+- Home.
+- Live.
+- Experiences.
+- Profile.
+
+Maintain accessible navigation, clear active states and smooth transitions.
+
+Do not overcrowd the header.
+
+---
+
+# 6. Homepage — Premium sports OTT experience
+
+The homepage must immediately communicate that KRIKBUZZ is a premium cricket entertainment platform.
+
+## Cinematic hero
+
+Create an immersive featured-match hero with:
+
+- High-quality cricket artwork.
+- Team identities.
+- Match title.
+- Tournament name.
+- Match status.
+- Current score.
+- Overs.
+- Match situation.
+- Recent delivery outcomes.
+- Primary Watch Now or Open Match CTA.
+- Secondary Match Centre CTA.
+- Carousel controls when multiple featured matches exist.
+
+Use cinematic image blending and gradients instead of placing a disconnected rectangular image beside a large empty area.
+
+Ensure the hero is visually balanced.
+
+## Homepage sections
+
+Arrange sections professionally:
+
+1. Featured match.
+2. Live Now.
+3. Featured Replays.
+4. Upcoming Matches.
+5. Player Spotlight.
+6. Match Highlights.
+7. Play Along.
+8. Quiz Arena.
+9. Fan Rewards.
+10. Leaderboard Highlights.
+11. Recently Completed Matches.
+
+Use horizontal OTT-style content rails where appropriate.
+
+Each content card must contain meaningful information and navigate to the correct destination.
+
+Do not use fake replay durations or fake playable videos.
+
+Only display a play icon when playable content exists.
+
+---
+
+# 7. Live Matches page
+
+Develop a professional cricket discovery experience.
+
+Provide:
+
+- Live matches.
+- Upcoming matches.
+- Completed matches.
+- Historical replays.
+- Simulated matches.
+
+Filters:
+
+- Match status.
+- Tournament.
+- Team.
+- Match format.
+- Search.
+
+Each match card should include available:
+
+- Team names and logos.
+- Scores.
+- Overs.
+- Match status.
+- Tournament.
+- Venue.
+- Match timing.
+- Result or current match situation.
+- Appropriate action button.
+
+Clearly distinguish:
+
+- Real-world near-live cricket.
+- Historical cricket.
+- Simulated demo cricket.
+
+Never present fictional matches as real-world live matches.
+
+Implement loading, empty, unavailable and retry states.
+
+---
+
+# 8. Match Centre — Flagship feature
+
+The Match Centre is the most important page in the entire application.
+
+Design it as a professional sports broadcast experience.
+
+## Desktop structure
+
+Top:
+
+- Match title.
+- Tournament and venue.
+- Match status.
+- Compact match scoreboard.
+- Match mode selector.
+
+Main area:
+
+- Approximately 70–75% viewing area.
+- Approximately 25–30% interactive fan panel.
+
+Below:
+
+- Scorecard.
+- Commentary.
+- Match Journey.
+- Ball Vision.
+- Statistics.
+- Ask AI.
+
+On mobile, prioritize the viewing experience, scoreboard and accessible Play Along controls.
+
+## Match modes
+
+Maintain three clearly separated modes:
+
+### Demo Live
+
+- Backend-driven simulated cricket match.
+- Mandatory match ID: demo.
+- Automatic ball generation.
+- Animated cricket pitch.
+- Real-time scoreboard.
+- Commentary.
+- Predictions.
+- Quiz.
+- Fan chat.
+- Polls.
+- Analytics.
+- Admin-controlled simulation.
+
+### Historical Replay
+
+- Real historical cricket data from Cricsheet.
+- Authorized historical video when available.
+- Historical scorecards.
+- Replay controls.
+- Player statistics.
+- Match Journey.
+- Historical analytics.
+
+### Live Cricket
+
+- Real-world cricket information from CricketData.
+- Provider-supplied scores and match details.
+- Last updated timestamp.
+- Honest data availability indicators.
+- Authorized video only if a corresponding feed exists.
+
+Do not mix unrelated data between these modes.
+
+---
+
+# 9. Authorized video streaming
+
+Currently, I have provided only one YouTube video:
+
+https://www.youtube.com/embed/Ov7tofbFSi8
+
+This video is associated with the ECN Continental Cup T20I 2024 Finals Day replay experience.
+
+Use the designated match/replay ID:
+
+ecn-2024-finals
+
+## Mandatory video restrictions
+
+- Associate this video with only one designated viewing experience.
+- Never use the same video for every match.
+- Never use unrelated fictional scores alongside this footage as if they are synchronized.
+- Never fabricate additional video feeds.
+- Never display a static image as a functioning video.
+- Do not claim live broadcasting rights that have not been established.
+
+If this video is accessible and permitted for embedding, use the official YouTube player.
+
+## Video player capabilities
+
+- Play and pause.
+- Fullscreen.
+- Volume and mute.
+- Loading indicator.
+- Playback error handling.
+- Responsive 16:9 layout.
+- External YouTube fallback.
+- HLS support for genuine configured HLS streams.
+- Keyboard accessibility.
+
+Handle YouTube embed errors, including error 153, appropriately.
+
+Inspect referrer policy, player origin, iframe permissions and hosted-preview restrictions.
+
+Do not bypass provider embedding restrictions.
+
+If the video cannot play inside the application, show a professional unavailable state with the original authorized external viewing link.
+
+## Video synchronization
+
+If a verified matching Cricsheet file and delivery-to-video timestamps are available, implement synchronized replay.
+
+Otherwise, explicitly label the video and score replay as independent.
+
+Do not fabricate synchronization.
+
+---
+
+# 10. MultiCam experience
+
+Create a premium MultiCam interface inspired by professional sports broadcasts.
+
+Support genuine configured feeds such as:
+
+- Main broadcast.
+- Batter camera.
+- Bowler camera.
+- Stadium camera.
+- Field camera.
+
+Only display feeds that actually exist and are authorized.
+
+Since only one video is currently provided, display one available feed.
+
+Do not generate fake camera feeds or reuse the same video under different camera names.
+
+Support feed selection, fullscreen and clear unavailable states.
+
+Keep the architecture extensible for future authorized feeds.
+
+---
+
+# 11. Animated cricket pitch
+
+For matches without video, provide an immersive animated cricket visualization.
+
+Create an original SVG or Canvas cricket stadium and pitch.
+
+Include:
+
+- Pitch.
+- Crease.
+- Stumps.
+- Batter.
+- Non-striker.
+- Bowler.
+- Fielding positions.
+- Score overlay.
+- Current over.
+- Last delivery.
+- Current batter and bowler.
+- Match situation.
+
+Animations should respond to actual ball events:
+
+- Dot ball.
+- Single.
+- Double.
+- Triple.
+- Four.
+- Six.
+- Wicket.
+- Wide.
+- No-ball.
+
+Clearly label the visualization as an event-based representation.
+
+Do not claim that illustrative ball trajectories represent real optical tracking data.
+
+Make this feature visually distinctive and suitable for the hackathon demonstration.
+
+---
+
+# 12. Real-time scoreboard
+
+Create a professional broadcast scoreboard containing:
+
+- Batting team.
+- Bowling team.
+- Team logos.
+- Current score.
+- Wickets.
+- Overs.
+- Innings.
+- Target.
+- Current run rate.
+- Required run rate.
+- Runs required.
+- Balls remaining.
+- Current batters.
+- Current bowler.
+- Recent deliveries.
+- Match status.
+
+Update automatically from the authoritative match state.
+
+Animate score changes without refreshing the entire page.
+
+Handle innings changes, completed matches and match resets correctly.
+
+Never display impossible overs or invalid prediction windows.
+
+---
+
+# 13. Complete scorecard
+
+Develop a comprehensive professional scorecard.
+
+## Batting table
+
+- Player name.
+- Player photo where legitimately available.
+- Dismissal information.
+- Runs.
+- Balls faced.
+- Fours.
+- Sixes.
+- Strike rate.
+- Not-out indicator.
+- Current striker indicator.
+
+## Bowling table
+
+- Bowler name.
+- Overs.
+- Maidens.
+- Runs conceded.
+- Wickets.
+- Economy.
+- Wides and no-balls where available.
+
+## Additional information
+
+- Extras.
+- Total score.
+- Fall of wickets.
+- Partnerships.
+- Yet to bat.
+- Playing XI.
+- Toss.
+- Venue.
+- Innings selector.
+- Match result.
+
+Calculate statistics correctly using cricket rules.
+
+Do not fabricate unavailable statistics.
+
+Maintain readable tables on desktop and mobile.
+
+---
+
+# 14. AI-powered ball-by-ball commentary
+
+Generate meaningful commentary for each delivery using actual event data.
+
+Display:
+
+- Over and delivery number.
+- Delivery outcome.
+- Batter.
+- Bowler.
+- Commentary.
+- Score after delivery.
+- Timestamp when available.
+
+Use visual distinctions for boundaries, wickets and extras.
+
+Support over-separated commentary and newest-first or chronological ordering.
+
+Integrate Gemini for grounded commentary generation.
+
+Requirements:
+
+- AI must only use available match information.
+- Do not invent shot direction, delivery speed, player actions or fielding details.
+- Use deterministic commentary when Gemini is unavailable.
+- Label the actual commentary source.
+- AI processing must not delay ball broadcasting.
+- Use asynchronous generation and bounded timeouts.
+- Cache generated commentary where appropriate.
+
+Support commentary language preferences where the implementation genuinely supports them.
+
+Optional: Browser-based text-to-speech with accessible playback controls.
+
+---
+
+# 15. Match Journey
+
+Create a unique, visually impressive cricket storytelling experience.
+
+Do not make it another plain commentary table.
+
+Use:
+
+- Vertical dotted timeline.
+- Animated milestone nodes.
+- Player portraits where available.
+- Player names and statistics.
+- Over markers.
+- Partnership milestones.
+- Boundary events.
+- Wickets.
+- Fifty and century milestones.
+- Innings transitions.
+- Match turning points.
+
+Each timeline event should include meaningful match context.
+
+Allow filters:
+
+- All events.
+- Wickets.
+- Boundaries.
+- Milestones.
+- Selected player.
+- Selected innings.
+
+Provide expandable player journey cards.
+
+Example player journey:
+
+- Entered the crease.
+- First boundary.
+- Partnership milestone.
+- Reached fifty.
+- Final innings performance.
+
+All journey information must be derived from actual recorded or simulated events.
+
+Update the timeline automatically when a new ball arrives.
+
+---
+
+# 16. Ball Vision — Cricket intelligence
+
+Create a premium, interactive analytics experience.
+
+Include:
+
+## Manhattan chart
+
+Runs scored per over with wicket indicators.
+
+## Worm chart
+
+Cumulative innings score progression.
+
+## Run rate comparison
+
+Current and required run rates where applicable.
+
+## Delivery outcome distribution
+
+- Dot balls.
+- Singles.
+- Doubles.
+- Triples.
+- Fours.
+- Sixes.
+- Extras.
+- Wickets.
+
+Clearly define categories to avoid misleading double counting.
+
+## Partnership analysis
+
+- Partnership runs.
+- Balls.
+- Contribution of each batter.
+
+## Player performance
+
+- Top batters.
+- Top bowlers.
+- Strike rates.
+- Economy.
+- Boundary percentage.
+- Dot-ball percentage.
+
+## Pressure and momentum
+
+Implement explainable indicators derived from available data, such as:
+
+- Required run rate.
+- Recent scoring rate.
+- Wickets remaining.
+- Recent delivery outcomes.
+- Match phase.
+
+Clearly label heuristic indicators.
+
+Do not present them as scientifically validated predictions unless they have been validated.
+
+## Advanced visualizations
+
+Where actual data supports them:
+
+- Wagon wheel.
+- Pitch map.
+- Delivery speed.
+- Ball trajectory.
+
+If tracking coordinates are unavailable, omit those visualizations or clearly identify them as illustrative.
+
+Never fabricate Hawk-Eye or optical tracking data.
+
+---
+
+# 17. Ask Match AI
+
+Create an integrated cricket AI assistant powered by Gemini.
+
+The assistant must understand the currently selected match.
+
+Example questions:
+
+- How many runs are required to win?
+- Who is the highest scorer?
+- Which bowler has the best economy?
+- What happened in the previous over?
+- What was the biggest partnership?
+- Why is the required run rate increasing?
+- Summarize the current innings.
+- Explain the important turning points.
+
+Ground responses in:
+
+- Current match state.
+- Scorecard.
+- Sequenced delivery history.
+- Historical match information.
+- Derived statistics.
+
+Do not hallucinate facts.
+
+If information is unavailable, say so clearly.
+
+Provide suggested questions, conversation history, loading indicators and error states.
+
+Use deterministic grounded fallback when Gemini is unavailable.
+
+Do not expose Gemini API credentials in the frontend.
+
+---
+
+# 18. Live over predictions
+
+Create a free, skill-based fan engagement experience using non-monetary points only.
+
+Users predict the number of runs scored in the next eligible over.
+
+Prediction buckets:
+
+- 0–5 runs.
+- 6–10 runs.
+- 11+ runs.
+
+Scoring:
+
+- Exact bucket: 10 points.
+- Adjacent bucket: 3 points.
+- Incorrect bucket: 0 points.
+
+Mandatory rules:
+
+- One prediction per authenticated user per match, innings and over.
+- Lock predictions when the target over begins.
+- Enforce locking on the backend.
+- Reject duplicate submissions.
+- Reject late submissions.
+- Calculate results automatically when the over completes.
+- Update leaderboard and points ledger.
+- Prevent duplicate point awards.
+- Persist prediction history.
+- Handle innings completion and abandoned prediction windows correctly.
+
+Display:
+
+- Upcoming over.
+- Prediction choices.
+- Countdown or eligibility status.
+- Locked prediction.
+- Result.
+- Earned points.
+- Prediction history.
+- Accuracy statistics.
+
+No money, betting, deposits, withdrawals or cash prizes.
+
+---
+
+# 19. Quiz Arena
+
+Create a visually engaging cricket quiz experience.
+
+Quiz categories:
+
+- Cricket knowledge.
+- Cricket rules.
+- Player knowledge.
+- Historical matches.
+- Match-specific questions.
+- Current match statistics.
+
+Quiz features:
+
+- Multiple-choice questions.
+- Timed questions.
+- Animated progress bar.
+- Question counter.
+- Correct and incorrect answer feedback.
+- Explanations.
+- Final score.
+- XP earned.
+- Quiz history.
+- Difficulty levels.
+- Daily or match-specific challenges.
+
+Backend responsibilities:
+
+- Store quiz questions.
+- Validate answers.
+- Enforce attempt rules.
+- Prevent duplicate reward claims.
+- Persist results.
+- Award XP.
+- Update relevant standings.
+
+Use grounded AI-generated questions only when their answers can be validated.
+
+Do not expose correct answers before submission.
+
+---
+
+# 20. Fan Pulse and polls
+
+Create interactive match-related fan polls.
+
+Examples:
+
+- Which team has the momentum?
+- Who is the player of the match?
+- Which bowler performed best?
+- What was the turning point?
+
+Display:
+
+- Poll options.
+- Vote confirmation.
+- Animated percentage bars.
+- Total votes.
+- Poll closing status.
+- Final results.
+
+Allow one valid vote per user per poll unless explicitly configured otherwise.
+
+Persist votes in the database.
+
+Synchronize results across connected clients.
+
+Do not fabricate vote counts.
+
+---
+
+# 21. Community and live fan chat
+
+Create a real-time match-specific fan community.
+
+Include:
+
+- User avatars.
+- Display names.
+- Message timestamps.
+- Match room.
+- Live message updates.
+- Message input.
+- Emoji support.
+- Moderation feedback.
+- Report functionality.
+- Connection status.
+
+Mandatory rate limit:
+
+Maximum five messages per user per ten seconds.
+
+Backend behavior:
+
+- Reject moderated messages with HTTP 422.
+- Reject rate-limited messages with HTTP 429.
+- Prevent spam.
+- Filter abusive content.
+- Protect personal information.
+- Validate message length.
+- Require authentication.
+- Broadcast accepted messages through WebSocket.
+- Persist appropriate message records.
+
+Use AI-assisted moderation with deterministic safeguards and bounded processing time.
+
+Provide admin moderation controls.
+
+---
+
+# 22. Virtual goodies and collectibles
+
+Create a premium digital collectible experience.
+
+Do not use plain generic icons as the entire rewards experience.
+
+Create original cricket-themed artwork using SVG, CSS or appropriately licensed images.
+
+Collectibles can include:
+
+- Rookie jersey.
+- Captain jersey.
+- Golden cricket bat.
+- Championship trophy.
+- Legendary cricket ball.
+- Boundary Master badge.
+- Prediction Expert badge.
+- Quiz Champion badge.
+- Cricket Analyst badge.
+- Stadium Explorer badge.
+- Matchday Hero badge.
+
+Use rarity tiers:
+
+- Common.
+- Rare.
+- Epic.
+- Legendary.
+
+Each collectible should display:
+
+- Original artwork.
+- Name.
+- Rarity.
+- Unlock condition.
+- Progress.
+- Locked or unlocked state.
+- Earned date when available.
+
+Implement:
+
+- Collectible gallery.
+- Goodies wallet.
+- XP progress.
+- Achievement tracking.
+- Unlock animation.
+- Achievement history.
+- User profile showcase.
+
+All collectibles must be virtual, non-transferable and non-monetary.
+
+Do not implement paid mystery boxes, gambling or cash redemption.
+
+Persist earned collectibles and XP in Supabase.
+
+Prevent duplicate unlocks.
+
+---
+
+# 23. Leaderboard
+
+Create a professional animated competitive leaderboard.
+
+Top section:
+
+- Second place.
+- First place.
+- Third place.
+- Gold, silver and bronze presentation.
+- User avatars.
+- Points.
+- Rank.
+
+Standings table:
+
+- Rank.
+- User.
+- Prediction points.
+- Quiz XP where applicable.
+- Accuracy.
+- Achievements.
+- Rank movement.
+
+Provide relevant filters:
+
+- Match leaderboard.
+- Prediction leaderboard.
+- Quiz leaderboard.
+- Overall leaderboard.
+
+Clearly distinguish different point systems.
+
+Do not combine prediction points and XP without an explicitly defined scoring policy.
+
+Use real persisted data.
+
+Update automatically when eligible scores change.
+
+Do not display fabricated users as real participants.
+
+---
+
+# 24. Experiences page
+
+Create a premium fan activity hub.
+
+Include:
+
+- User XP overview.
+- Achievement progress.
+- Predictions.
+- Quiz Arena.
+- Fan Pulse.
+- Community.
+- Ask AI.
+- Match Journey.
+- Ball Vision.
+- MultiCam.
+- Virtual goodies.
+
+Use distinctive visual artwork and meaningful card layouts.
+
+Avoid a collection of identical rectangular dashboard cards.
+
+Display actual user progress and relevant recommended activities.
+
+---
+
+# 25. Authentication and user profile
+
+Integrate Supabase Authentication securely.
+
+Support:
+
+- Signup.
+- Login.
+- Logout.
+- Session persistence.
+- Password reset where configured.
+- Form validation.
+- Authentication errors.
+- Protected routes.
+
+User roles:
+
+- Fan.
+- Administrator.
+
+Enforce roles on the backend, not only in the frontend.
+
+Never allow users to assign themselves administrator privileges.
+
+User profile:
+
+- Display name.
+- Avatar.
+- Favorite team.
+- XP.
+- Prediction statistics.
+- Quiz history.
+- Earned collectibles.
+- Achievement showcase.
+- Notification preferences.
+
+Persist user information securely.
+
+Use row-level security where appropriate.
+
+---
+
+# 26. Notifications and Catch-Up
+
+Create a notification centre.
+
+Support relevant notifications:
+
+- Match starting.
+- Important match event.
+- Prediction opening.
+- Prediction result.
+- Quiz completion.
+- Collectible unlocked.
+- Achievement earned.
+- Leaderboard milestone.
+
+Provide:
+
+- Read and unread states.
+- Notification timestamps.
+- Mark as read.
+- Mark all as read.
+- Relevant navigation.
+
+Implement Catch-Up functionality:
+
+- Recent deliveries.
+- Important wickets.
+- Boundaries.
+- Score progression.
+- Missed milestones.
+- Current match summary.
+
+Catch-Up must be grounded in actual event history.
+
+---
+
+# 27. Spoiler Shield
+
+Implement a functional Spoiler Shield.
+
+When enabled:
+
+- Hide completed match results.
+- Hide relevant final scores.
+- Hide winner information.
+- Avoid spoiler-revealing notifications and thumbnails.
+- Allow deliberate reveal.
+
+Persist the user's preference.
+
+Apply it consistently across relevant pages.
+
+---
+
+# 28. Admin Operations Centre
+
+Design the admin interface as a professional sports broadcast control room.
+
+Use a distinct but consistent design.
+
+Admin navigation:
+
+1. Overview.
+2. Match Management.
+3. Live Match Control.
+4. Ball Simulator.
+5. Video and MultiCam Management.
+6. Quiz Management.
+7. Rewards Inventory.
+8. Achievement Management.
+9. Poll Management.
+10. User Management.
+11. Chat Moderation.
+12. AI Monitoring.
+13. Analytics.
+14. Audit Logs.
+15. Settings.
+
+## Admin overview
+
+Display actual available:
+
+- Active matches.
+- Connected users.
+- WebSocket clients.
+- Recent deliveries.
+- Predictions.
+- Quiz participation.
+- Moderation queue.
+- Service health.
+- API failures.
+- AI request status.
+- Recent administrative activity.
+
+Clearly label simulated metrics.
+
+## Match management
+
+Allow authorized administrators to:
+
+- Create simulated matches.
+- Configure teams and players.
+- Configure innings.
+- Set match status.
+- Configure replay metadata.
+- Associate authorized video with a specific match.
+- Start, pause and reset simulations.
+
+## Ball simulator
+
+Create a professional broadcast delivery keypad.
+
+Controls:
+
+- Dot ball.
+- Single.
+- Double.
+- Triple.
+- Four.
+- Six.
+- Wicket.
+- Wide.
+- No-ball.
+
+Include:
+
+- Runs off bat.
+- Extra type.
+- Extra runs.
+- Wicket information.
+- Commentary.
+- Event preview.
+- Sequence number.
+- Automatic simulation.
+- Pause.
+- Resume.
+- Reset confirmation.
+
+Default automatic simulation interval: three seconds.
+
+Validate cricket rules and administrative permissions.
+
+Every emitted event must propagate to connected fan clients.
+
+## Admin moderation
+
+- Review flagged messages.
+- Remove inappropriate messages.
+- Restrict abusive users where appropriate.
+- Review reports.
+- Maintain audit logs.
+
+## Service health
+
+Display actual connectivity status for:
+
+- FastAPI.
+- Supabase.
+- Redis.
+- WebSocket.
+- CricketData.
+- Gemini.
+- Video configuration.
+
+Distinguish configured, connected, degraded, unavailable and untested states.
+
+Never display fake green service indicators.
+
+---
+
+# 29. Cricket simulation engine
+
+The mandatory demo match must remain reliable even when external APIs are unavailable.
+
+Implement an authoritative backend cricket engine.
+
+Track:
+
+- Match ID.
+- Teams.
+- Players.
+- Innings.
+- Batters.
+- Bowler.
+- Runs.
+- Wickets.
+- Legal deliveries.
+- Overs.
+- Extras.
+- Partnerships.
+- Target.
+- Match status.
+- Delivery sequence.
+
+Correctly implement relevant cricket rules:
+
+- Six legal deliveries per over.
+- Wides and no-balls do not count as legal deliveries.
+- Strike rotation.
+- End-of-over rotation.
+- Wicket handling.
+- Innings completion.
+- Target completion.
+- Match result.
+- Reset and replay behavior.
+
+Mandatory demo match:
+
+matchId = demo
+
+Generate one ball event every three seconds during automatic operation.
+
+Ensure loop/reset behavior is consistent with the mandatory hackathon requirements.
+
+The demo engine must be server-driven, not dependent on a browser timer.
+
+---
+
+# 30. Single authoritative match state
+
+This is a critical architectural requirement.
+
+Do not maintain separate inconsistent match states across pages.
+
+Use one authoritative backend match state per match.
+
+Frontend components must consume the selected match ID and normalized match state.
+
+When a delivery occurs:
+
+1. Backend validates the event.
+2. Backend updates match state.
+3. Backend assigns the sequence number.
+4. Backend persists the event where persistence is configured.
+5. Backend evaluates relevant completed predictions.
+6. Backend broadcasts the event.
+7. Frontend receives the event.
+8. Scoreboard updates.
+9. Scorecard updates.
+10. Commentary updates.
+11. Match Journey updates.
+12. Ball Vision updates.
+13. Player statistics update.
+14. Prediction status updates.
+15. Leaderboard updates where necessary.
+16. Notifications update where relevant.
+
+Avoid duplicate events and cross-match state contamination.
+
+---
+
+# 31. Mandatory REST API contract
+
+Preserve the official hackathon API contract.
+
+At minimum, support:
+
+GET /api/health
+
+POST /api/auth/signup
+
+POST /api/auth/login
+
+GET /api/matches
+
+GET /api/matches/{matchId}
+
+GET /api/matches/{matchId}/balls?since={seq}
+
+POST /api/matches/{matchId}/predictions
+
+GET /api/matches/{matchId}/leaderboard
+
+POST /api/matches/{matchId}/chat
+
+POST /api/matches/{matchId}/ask
+
+POST /api/matches/{matchId}/simulate
+
+GET /api/live/cricket
+
+GET /api/video-config?matchId={matchId}
+
+GET /api/health/services
+
+Inspect the official specification and preserve its exact required request and response schemas.
+
+Implement additional endpoints where necessary for:
+
+- User profile.
+- Quizzes.
+- Quiz attempts.
+- Polls.
+- Votes.
+- Rewards.
+- Collectibles.
+- Achievements.
+- Notifications.
+- Admin operations.
+- Match management.
+- Moderation.
+- Audit logs.
+
+Avoid duplicate competing API implementations.
+
+Keep existing compatible routes working.
+
+Generate accurate OpenAPI documentation.
+
+---
+
+# 32. WebSocket and real-time communication
+
+Mandatory WebSocket connection:
+
+/ws?matchId={matchId}&since={seq}
+
+Requirements:
+
+- Match-specific subscriptions.
+- Sequenced ball events.
+- Ordered delivery.
+- Catch-up replay.
+- Automatic reconnection.
+- Duplicate-event prevention.
+- Heartbeat handling.
+- Connection status.
+- Authorized access where required.
+- Safe subscription cleanup.
+
+When a client reconnects, replay missed events in order before continuing live delivery.
+
+Handle concurrent events during replay without losing or duplicating events.
+
+Broadcast relevant updates:
+
+- Ball events.
+- Match state.
+- Commentary updates.
+- Prediction results.
+- Leaderboard changes.
+- Chat messages.
+- Poll results.
+- Notifications where appropriate.
+
+Mandatory performance target:
+
+Support 50 simultaneous connected clients with ball-event fan-out under one second under the required test conditions.
+
+Run a real load test before claiming this requirement is satisfied.
+
+Use Redis Pub/Sub for multi-instance scaling where configured.
+
+---
+
+# 33. Supabase database architecture
+
+Inspect existing migrations and reuse compatible tables.
+
+Do not create duplicate schemas unnecessarily.
+
+Maintain normalized tables or equivalent existing structures for:
+
+- User profiles.
+- User roles.
+- Teams.
+- Players.
+- Matches.
+- Innings.
+- Ball events.
+- Predictions.
+- Prediction results.
+- Points ledger.
+- Leaderboard records.
+- Chat messages.
+- Moderation reports.
+- Quizzes.
+- Quiz questions.
+- Quiz attempts.
+- Quiz answers.
+- Polls.
+- Poll votes.
+- Collectibles.
+- User collectibles.
+- Achievements.
+- User achievements.
+- Notifications.
+- Video feeds.
+- Audit logs.
+
+Implement:
+
+- Primary keys.
+- Foreign keys.
+- Unique constraints.
+- Appropriate indexes.
+- Timestamps.
+- Transactional updates.
+- Idempotent reward operations.
+- Row-level security.
+- Role-based access.
+
+Use database constraints to prevent duplicate predictions, votes and reward claims.
+
+Do not claim persistence simply because SQL migration files exist.
+
+Actually connect, write, read and verify records.
+
+---
+
+# 34. Upstash Redis integration
+
+Use the configured Redis connection for appropriate functions:
+
+- Pub/Sub.
+- Rate limiting.
+- Shared caching.
+- Temporary state where necessary.
+- Duplicate-event protection where appropriate.
+
+Use a valid Redis connection URL.
+
+Do not store permanent user records exclusively in Redis.
+
+Provide an honest single-instance in-memory fallback if Redis is unavailable and the architecture supports it.
+
+Clearly distinguish fallback mode from distributed production mode.
+
+---
+
+# 35. CricketData API integration
+
+Use the provided CricketData credentials securely.
+
+Provider base URL:
+
+https://api.cricapi.com/v1
+
+Inspect the actual provider documentation and supported endpoints.
+
+Use available data for:
+
+- Current matches.
+- Upcoming matches.
+- Match information.
+- Scores.
+- Squads.
+- Scorecards where supported.
+
+Important:
+
+The provider's free plan has limited requests.
+
+Implement:
+
+- Centralized backend fetching.
+- Shared caching.
+- Request deduplication.
+- Configurable polling intervals.
+- Daily request-budget awareness.
+- Rate-limit handling.
+- Stale-data indicators.
+- Graceful provider failures.
+
+Do not fetch external cricket data independently for every connected fan.
+
+Do not use a fixed 60-second polling interval continuously without considering the actual daily quota.
+
+Do not fabricate live ball-by-ball data when the provider does not supply it.
+
+---
+
+# 36. Cricsheet historical data
+
+Inspect the existing historical datasets.
+
+Use Cricsheet JSON files for genuine historical cricket events.
+
+Implement:
+
+- Dataset discovery.
+- Match metadata parsing.
+- Team and player extraction.
+- Innings parsing.
+- Delivery parsing.
+- Extras.
+- Wickets.
+- Partnerships.
+- Scorecard reconstruction.
+- Historical analytics.
+- Replay sequencing.
+
+Validate cricket calculations against the dataset.
+
+Maintain original dataset attribution and license requirements.
+
+Use controlled local or approved storage.
+
+Do not unnecessarily upload large raw datasets to Supabase.
+
+Only associate a historical video with a dataset after verifying the actual match identity.
+
+---
+
+# 37. Gemini integration
+
+Use the existing Gemini API configuration.
+
+Inspect whether the backend uses the native Gemini SDK or an OpenAI-compatible endpoint.
+
+Select a model that is actually available to the configured API account.
+
+Do not assume that the model used by the development tool is the same model exposed by the backend API.
+
+Gemini responsibilities:
+
+- Grounded commentary.
+- Match Q&A.
+- Catch-Up summaries.
+- Validated quiz generation.
+- AI-assisted moderation where appropriate.
+
+Implement:
+
+- Server-side API calls.
+- Grounded context.
+- Timeouts.
+- Error handling.
+- Request budgeting.
+- Caching.
+- Deterministic fallback.
+- Non-blocking processing.
+
+Never expose API credentials.
+
+Never invent match facts.
+
+---
+
+# 38. Environment configuration
+
+I have previously supplied intended service credentials.
+
+Inspect the existing environment securely.
+
+Required backend configuration may include:
+
+ENVIRONMENT=development
+
+FRONTEND_URL=http://localhost:3000
+
+CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+
+DEMO_ADMIN_EMAIL=
+
+DEMO_ADMIN_PASSWORD=
+
+DATABASE_URL=
+
+SUPABASE_URL=
+
+SUPABASE_ANON_KEY=
+
+SUPABASE_SERVICE_ROLE_KEY=
+
+SUPABASE_JWT_SECRET=
+
+SUPABASE_JWT_AUDIENCE=authenticated
+
+REDIS_URL=
+
+LLM_PROVIDER=gemini
+
+LLM_API_KEY=
+
+LLM_MODEL=
+
+LLM_BASE_URL=
+
+LLM_TIMEOUT_SECONDS=20
+
+CRICKET_DATA_PROVIDER=cricapi
+
+CRICKET_API_KEY=
+
+CRICKET_API_BASE_URL=https://api.cricapi.com/v1
+
+VIDEO_PROVIDER=youtube
+
+AUTHORIZED_STREAM_URL=https://www.youtube.com/embed/Ov7tofbFSi8
+
+AUTHORIZED_VIDEO_MATCH_ID=ecn-2024-finals
+
+Frontend configuration:
+
+VITE_API_BASE_URL=http://localhost:8000
+
+VITE_WS_BASE_URL=ws://localhost:8000
+
+Adapt these values to the actual existing application configuration and deployment environment.
+
+Do not introduce unused environment variables.
+
+Verify the actual Supabase JWT signing configuration, including JWKS when applicable.
+
+Important:
+
+- Keep real credentials in secure environment files or secret managers.
+- Never place real credentials in .env.example.
+- Never expose service-role keys in browser code.
+- Never expose database passwords.
+- Never expose Redis credentials.
+- Never expose Gemini or CricketData keys.
+- Rotate previously exposed credentials.
+- Ensure secret files are ignored by Git.
+
+If credentials are missing, ask me only for the specific missing configuration and explain how to configure it securely.
+
+Do not request that I paste secret values into a public prompt.
+
+---
+
+# 39. Frontend–backend connectivity
+
+Resolve the previously reported connectivity problems.
+
+Check:
+
+- Python runtime.
+- Installed backend dependencies.
+- FastAPI startup.
+- Environment file loading.
+- Frontend API base URL.
+- WebSocket base URL.
+- CORS.
+- Authentication tokens.
+- JWT validation.
+- Request payloads.
+- Response schemas.
+- Database connectivity.
+- Redis connectivity.
+- Hosted preview networking.
+
+Previously reported issues include:
+
+- Missing actual .env files.
+- Incorrect DATABASE_URL formatting.
+- Swapped Supabase anon and service-role keys.
+- Invalid Redis command prefix.
+- Chat text/message payload mismatch.
+- WebSocket heartbeat mismatch.
+- Leaderboard userId/user_id mismatch.
+- Global video fallback applied to unrelated matches.
+
+Verify that these issues are actually resolved.
+
+Do not merely repeat the previous report.
+
+Use centralized typed API clients.
+
+Ensure every frontend feature uses its intended backend endpoint.
+
+Remove disconnected frontend-only implementations where working backend services exist.
+
+---
+
+# 40. Security and reliability
+
+Implement:
+
+- Secure authentication.
+- Backend role enforcement.
+- Input validation.
+- Safe URL validation.
+- Parameterized database operations.
+- Rate limiting.
+- Secret protection.
+- Appropriate CORS restrictions.
+- JWT signature verification.
+- Authorization checks.
+- Safe error responses.
+- Audit logging.
+- Duplicate-request protection.
+- Transactional scoring.
+
+Do not expose sensitive information through service-health endpoints or logs.
+
+Do not allow ordinary fans to access admin-only operations.
+
+Use safe content moderation and privacy-conscious community features.
+
+---
+
+# 41. Accessibility and responsiveness
+
+Verify desktop, tablet and mobile layouts.
+
+Target representative widths:
+
+- 1920px.
+- 1440px.
+- 1280px.
+- 1024px.
+- 768px.
+- 390px.
+
+Ensure:
+
+- No unintended horizontal overflow.
+- Readable typography.
+- Accessible contrast.
+- Keyboard navigation.
+- Visible focus indicators.
+- Accessible labels.
+- Responsive scorecards.
+- Responsive video player.
+- Touch-friendly controls.
+- Reduced-motion support.
+- Accessible charts and data summaries.
+
+Do not hide essential functionality on mobile.
+
+---
+
+# 42. Performance optimization
+
+Optimize:
+
+- Image sizes.
+- Lazy loading.
+- Route-level code splitting.
+- Chart rendering.
+- Animation performance.
+- WebSocket event processing.
+- API caching.
+- Re-render frequency.
+- Database queries.
+- External API requests.
+- Gemini calls.
+
+Do not repeatedly reload the entire Match Centre when a ball arrives.
+
+Use efficient incremental updates.
+
+Prevent duplicate WebSocket connections.
+
+Keep the application practical for free-tier infrastructure.
+
+---
+
+# 43. Optional advanced features
+
+Implement these after all mandatory features work:
+
+- Installable PWA.
+- Offline historical match viewing.
+- Browser notifications with user permission.
+- Voice commentary.
+- Multilingual commentary.
+- AI innings summaries.
+- Personalized match discovery.
+- Redis-backed multi-instance scaling.
+- Shareable achievement cards.
+- Replay speed controls.
+
+Do not sacrifice mandatory hackathon requirements to implement optional features.
+
+---
+
+# 44. Mandatory testing
+
+Successful compilation is not sufficient.
+
+## Frontend testing
+
+Verify:
+
+- All routes.
+- Navigation.
+- Buttons.
+- Forms.
+- Filters.
+- Tabs.
+- Modals.
+- Video playback.
+- Scorecards.
+- Charts.
+- Animations.
+- Responsive layouts.
+- Loading states.
+- Error states.
+
+## Backend testing
+
+Verify:
+
+- Health endpoint.
+- Signup.
+- Login.
+- Authentication.
+- Fan/admin permissions.
+- Match listing.
+- Ball history.
+- Cricket rules.
+- Simulation.
+- Predictions.
+- Prediction locking.
+- Prediction scoring.
+- Leaderboard.
+- Chat moderation.
+- Chat rate limiting.
+- Grounded AI responses.
+- Database operations.
+
+## Integration testing
+
+Verify actual frontend-to-backend communication.
+
+Test:
+
+- User signup and login.
+- Opening a match.
+- Receiving real-time balls.
+- Submitting a prediction.
+- Prediction result calculation.
+- Leaderboard update.
+- Quiz completion.
+- Reward unlock.
+- Poll voting.
+- Chat submission.
+- Admin simulation.
+- Match state propagation.
+- Historical replay.
+- Authorized video playback.
+- AI questions.
+- Notification updates.
+
+## Real-time load testing
+
+Connect 50 simultaneous WebSocket clients.
+
+Verify:
+
+- All clients receive events.
+- Event order is correct.
+- No missing events.
+- No duplicate events.
+- Reconnection works.
+- Catch-up works.
+- Fan-out meets the required under-one-second target.
+
+Measure and report actual results.
+
+## Persistence testing
+
+Verify that relevant records survive:
+
+- Browser refresh.
+- User logout and login.
+- Backend restart where persistence is expected.
+
+Do not claim successful persistence without testing.
+
+---
+
+# 45. Local execution and deployment
+
+The previous development environment reportedly lacked Python dependencies and live environment files.
+
+If the current environment can run the backend, install the necessary dependencies and execute it.
+
+If not, provide exact Windows-compatible instructions for local execution.
+
+Expected local architecture:
+
+Frontend: localhost:3000
+
+Backend: localhost:8000
+
+Backend documentation: localhost:8000/docs
+
+Verify actual configured ports.
+
+Provide instructions for:
+
+- Installing dependencies.
+- Creating a Python virtual environment.
+- Configuring environment files.
+- Running database migrations.
+- Starting FastAPI.
+- Starting React.
+- Testing API connectivity.
+- Testing WebSocket connectivity.
+- Running automated tests.
+- Running the 50-client load test.
+
+For deployment, identify genuinely available free-tier options at implementation time.
+
+Do not assume that a hosting provider still offers a free plan.
+
+Configure production HTTPS, WSS, CORS and environment variables correctly.
+
+---
+
+# 46. Implementation execution order
+
+Execute in this order:
+
+Phase 1: Repository audit and architecture verification.
+
+Phase 2: Environment configuration and backend startup.
+
+Phase 3: Supabase, Redis and authentication integration.
+
+Phase 4: API contract alignment and authoritative match state.
+
+Phase 5: Real-time simulation and WebSocket verification.
+
+Phase 6: CricketData and Cricsheet integration.
+
+Phase 7: Authorized video and replay integration.
+
+Phase 8: Premium frontend design refinement.
+
+Phase 9: Scorecard, commentary, Match Journey and Ball Vision.
+
+Phase 10: Gemini and grounded AI.
+
+Phase 11: Predictions and leaderboard.
+
+Phase 12: Quiz, polls, community and virtual goodies.
+
+Phase 13: Complete admin operations.
+
+Phase 14: Responsive design, accessibility and performance.
+
+Phase 15: End-to-end integration testing.
+
+Phase 16: 50-client WebSocket performance testing.
+
+Phase 17: Deployment readiness and final documentation.
+
+Do not stop after the audit.
+
+Do not repeatedly redesign the frontend while leaving backend functionality incomplete.
+
+---
+
+# 47. Final acceptance criteria
+
+The project is complete only when:
+
+- The frontend looks professional and cohesive.
+- All major features are connected correctly.
+- FastAPI runs successfully.
+- Database persistence is verified.
+- Authentication works.
+- Admin permissions are enforced.
+- Demo match runs automatically.
+- WebSocket events propagate correctly.
+- Predictions are correctly locked and scored.
+- Quiz attempts are persisted.
+- Goodies unlock correctly.
+- Leaderboard updates.
+- Polls and community work.
+- Chat moderation works.
+- Gemini integration works or has an honest fallback.
+- CricketData integration is verified or clearly unavailable.
+- Historical replay works.
+- The single provided video is restricted to its designated experience.
+- Actual video playback is tested.
+- All pages are responsive.
+- The required load test is executed.
+- No secrets are exposed.
+
+If an external dependency prevents a requirement from being completed, explicitly identify it.
+
+Never mark an untested feature as verified.
+
+---
+
+# 48. Final implementation report
+
+After implementing and testing, provide a concise but complete report containing:
+
+1. Features implemented.
+2. Files created and modified.
+3. Frontend–backend integration status.
+4. API endpoints tested.
+5. Database tables and persistence verified.
+6. External services connected.
+7. Actual video playback results.
+8. WebSocket load-test measurements.
+9. Screenshots of major pages, if browser tools are available.
+10. Remaining bugs.
+11. External blockers.
+12. Missing configuration variable names.
+13. Exact startup commands.
+14. Deployment instructions.
+15. Final hackathon demonstration workflow.
+
+Classify every major feature as:
+
+- VERIFIED WORKING.
+- IMPLEMENTED BUT NOT RUNTIME-TESTED.
+- PARTIALLY IMPLEMENTED.
+- EXTERNAL CONFIGURATION REQUIRED.
+- NOT IMPLEMENTED.
+
+Do not hide incomplete functionality behind a successful build report.
+
+---
+
+# FINAL DIRECTIVE
+
+I want KRIKBUZZ LIVE 2.0 to become a complete, original, premium sports entertainment platform.
+
+The final experience should combine the professional viewing quality of JioCinema and JioHotstar with innovative cricket intelligence, AI assistance, interactive fan experiences, virtual collectibles and real-time broadcast administration.
+
+Every page should look intentional.
+
+Every component should be properly aligned.
+
+Every functional control should work.
+
+Every backend-dependent feature should communicate with the correct backend service.
+
+Every match should display its own correct data.
+
+Every animation should have a purpose.
+
+Every service status should be truthful.
+
+Take sufficient time and implementation effort.
+
+Do not rush.
+
+Do not skip features.
+
+Do not fabricate data, playback, service connectivity or test results.
+
+Do not stop after producing another report.
+
+Inspect, implement, integrate, execute, test, correct and refine the existing application.
+
+Start implementation now.

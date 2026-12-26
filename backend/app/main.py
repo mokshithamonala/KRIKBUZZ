@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -11,20 +12,42 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.hackathon import hackathon_router
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.database.connection import check_db_health
 from app.integrations.redis import redis_manager
+from app.realtime.connection_manager import connection_manager
 from app.schemas.common import HealthDependency, HealthResponse
+from app.services.hackathon_runtime import hackathon_runtime
+
+
+async def _demo_simulator_loop(stop_event: asyncio.Event) -> None:
+    """Always-running mandatory `demo` simulator emitting >= 1 delivery every 3 seconds."""
+    while not stop_event.is_set():
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=3.0)
+            break
+        except asyncio.TimeoutError:
+            event = await hackathon_runtime.simulate_delivery()
+            await connection_manager.broadcast_match("demo", event)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     await redis_manager.connect()
+    stop_event = asyncio.Event()
+    sim_task = asyncio.create_task(_demo_simulator_loop(stop_event))
     try:
         yield
     finally:
+        stop_event.set()
+        sim_task.cancel()
+        try:
+            await sim_task
+        except asyncio.CancelledError:
+            pass
         await redis_manager.close()
 
 
@@ -125,4 +148,5 @@ async def health():
     )
 
 
+app.include_router(hackathon_router)
 app.include_router(api_v1_router)

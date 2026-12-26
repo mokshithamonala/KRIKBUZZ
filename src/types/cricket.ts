@@ -460,7 +460,7 @@ export interface AIResponse {
   tacticalInterpretation: string;
   followUps: string[];
   grounded: boolean;
-  sourceLabel: "Demo grounded engine (no LLM API connected)";
+  sourceLabel: string;
   latencyMs: number;
   timestamp: string;
 }

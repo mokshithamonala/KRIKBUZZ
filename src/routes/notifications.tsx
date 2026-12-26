@@ -12,6 +12,7 @@ import { useMemo, useState } from "react";
 import { DemoBadge, Reveal, SectionHeading } from "@/components/site/primitives";
 import { Button } from "@/components/ui/button";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
+import { isBackendConfigured, notificationsApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { NotificationCategory } from "@/types/cricket";
 
@@ -56,6 +57,19 @@ function NotificationsPage() {
   );
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const backendReady = isBackendConfigured();
+
+  const handleMarkRead = async (id: string) => {
+    markNotificationRead(id);
+    if (backendReady) {
+      try {
+        await notificationsApi.markRead(id);
+      } catch {
+        // Keep local UI state updated even when demo notification id isn't a DB UUID
+      }
+    }
+  };
 
   const toggleReveal = (id: string) => {
     setRevealedIds((prev) => {
@@ -183,7 +197,7 @@ function NotificationsPage() {
                     </Button>
                   ) : null}
                   {!n.read ? (
-                    <Button variant="ghost" size="sm" onClick={() => markNotificationRead(n.id)}>
+                    <Button variant="ghost" size="sm" onClick={() => void handleMarkRead(n.id)}>
                       Mark read
                     </Button>
                   ) : null}

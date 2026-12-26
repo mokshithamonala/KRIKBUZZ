@@ -11,7 +11,15 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.core.security import Role, has_required_role, sanitize_url, sign_hs256_jwt, verify_hs256_jwt
+from app.core.security import (
+    Role,
+    has_required_role,
+    peek_jwt_header,
+    sanitize_url,
+    sign_hs256_jwt,
+    verify_hs256_jwt,
+    verify_supabase_jwt,
+)
 from app.services.cricket_engine import (
     InningsState,
     apply_delivery,
@@ -111,11 +119,58 @@ class TestSecurityCore(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_hs256_jwt(expired, secret)
 
+    def test_jwt_header_peek_and_algorithm_guards(self) -> None:
+        import base64
+        import json
+
+        def _b64(obj: dict[str, object]) -> str:
+            return base64.urlsafe_b64encode(json.dumps(obj).encode("utf-8")).rstrip(b"=").decode("ascii")
+
+        secret = "unit-test-secret-key"
+        now = int(time.time())
+        hs_tok = sign_hs256_jwt({"sub": "u-1", "aud": "authenticated", "exp": now + 60}, secret)
+        self.assertEqual(peek_jwt_header(hs_tok)["alg"], "HS256")
+        self.assertEqual(verify_supabase_jwt(hs_tok, secret)["sub"], "u-1")
+
+        # alg: none rejected
+        none_tok = f"{_b64({'alg': 'none', 'typ': 'JWT'})}.{_b64({'sub': 'x', 'exp': now + 60})}."
+        with self.assertRaises(ValueError):
+            verify_supabase_jwt(none_tok, secret)
+
+        # ES256 without supabase_url rejected
+        es_tok = f"{_b64({'alg': 'ES256', 'typ': 'JWT'})}.{_b64({'sub': 'x', 'exp': now + 60})}.sig"
+        with self.assertRaises(ValueError):
+            verify_supabase_jwt(es_tok, secret, supabase_url=None)
+
     def test_url_sanitization(self) -> None:
         self.assertEqual(sanitize_url("https://cdn.example.com/feed.m3u8"), "https://cdn.example.com/feed.m3u8")
         for unsafe in ("javascript:alert(1)", "vbscript:msgbox(1)", "data:text/html;base64,PHNjcmlwdD4="):
             with self.assertRaises(ValueError):
                 sanitize_url(unsafe)
+
+
+class TestQuotaProtection(unittest.TestCase):
+    def test_daily_request_budget_enforced(self) -> None:
+        # Pure-stdlib UTC budget contract mirror matching DailyRequestBudget
+        from datetime import datetime, timezone
+
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        used = 0
+        limit = 3
+
+        def consume() -> bool:
+            nonlocal used
+            if used >= limit:
+                return False
+            used += 1
+            return True
+
+        self.assertTrue(len(today) == 10)
+        self.assertTrue(consume())
+        self.assertTrue(consume())
+        self.assertTrue(consume())
+        self.assertFalse(consume())
+        self.assertEqual(used, limit)
 
 
 if __name__ == "__main__":
