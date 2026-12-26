@@ -34,15 +34,22 @@ export const Route = createFileRoute("/match-centre")({
   component: MatchCentre,
 });
 
+const LEGACY_TAB_MAP: Record<string, string> = {
+  journey: "moments",
+  "ball-vision": "analytics",
+  statistics: "analytics",
+};
+
 function MatchCentre() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const active = MATCH_CENTRE_TABS.find((t) => t.id === search.tab)?.id ?? "scorecard";
+  const normalizedTab = search.tab ? (LEGACY_TAB_MAP[search.tab] ?? search.tab) : undefined;
+  const active = MATCH_CENTRE_TABS.find((t) => t.id === normalizedTab)?.id ?? "live";
   const mode: MatchExperienceMode = search.mode ?? "demo";
 
   return (
     <MatchCentreView
-      matchId="m1"
+      matchId="demo"
       mode={mode}
       onModeChange={(nextMode) =>
         navigate({ to: ".", search: { tab: active, mode: nextMode }, replace: true, resetScroll: false })

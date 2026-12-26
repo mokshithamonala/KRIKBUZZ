@@ -15,6 +15,7 @@ export const Route = createFileRoute("/match-centre/$matchId")({
 
 function MatchDetail() {
   const { matchId } = Route.useParams();
-  const [tab, setTab] = useState("scorecard");
-  return <MatchCentreView matchId={matchId} activeTab={tab} onTabChange={setTab} />;
+  const [tab, setTab] = useState("live");
+  const resolvedMatchId = matchId === "m1" ? "demo" : matchId;
+  return <MatchCentreView matchId={resolvedMatchId} activeTab={tab} onTabChange={setTab} />;
 }

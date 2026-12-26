@@ -1,0 +1,235 @@
+import { useMemo, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+
+import { calculateRunRate } from "@/lib/cricket-engine";
+import type { TeamCode } from "@/lib/demo-data";
+import type { DeliveryEvent, EngineMatchState } from "@/types/cricket";
+
+interface OverGroup {
+  innings: 1 | 2;
+  team: TeamCode;
+  overNumber: number; // 1-based display number
+  deliveries: DeliveryEvent[]; // chronological inside over
+  bowler: string;
+  batters: string[];
+  runs: number;
+  wickets: number;
+  endScore: number;
+  endWickets: number;
+  crr: number;
+}
+
+function buildOverGroups(state: EngineMatchState | null): OverGroup[] {
+  if (!state || state.events.length === 0) return [];
+  const chronological = [...state.events].sort((a, b) => a.sequence - b.sequence);
+  const groups = new Map<number, DeliveryEvent[]>();
+  for (const e of chronological) {
+    const ovNum = e.over + 1;
+    const list = groups.get(ovNum) ?? [];
+    list.push(e);
+    groups.set(ovNum, list);
+  }
+
+  let runningRuns = 0;
+  let runningWickets = 0;
+  let runningLegal = 0;
+  const out: OverGroup[] = [];
+
+  Array.from(groups.keys())
+    .sort((a, b) => a - b)
+    .forEach((ovNum) => {
+      const deliveries = groups.get(ovNum)!;
+      const runs = deliveries.reduce((s, d) => s + d.runsOffBat + d.extras, 0);
+      const wickets = deliveries.filter((d) => d.isWicket).length;
+      const legalInOver = deliveries.filter((d) => d.isLegal).length;
+      runningRuns += runs;
+      runningWickets += wickets;
+      runningLegal += legalInOver;
+      const battersSet = new Set<string>();
+      deliveries.forEach((d) => {
+        battersSet.add(d.batter);
+        battersSet.add(d.nonStriker);
+      });
+      out.push({
+        innings: state.innings,
+        team: state.battingTeam,
+        overNumber: ovNum,
+        deliveries,
+        bowler: deliveries[0]?.bowler ?? "",
+        batters: Array.from(battersSet),
+        runs,
+        wickets,
+        endScore: runningRuns,
+        endWickets: runningWickets,
+        crr: calculateRunRate(runningRuns, runningLegal),
+      });
+    });
+
+  return out;
+}
+
+function tokenStyle(outcome: DeliveryEvent["outcome"]): string {
+  if (outcome === "W") return "bg-[#C83C49] text-white border-[#C83C49]";
+  if (outcome === "6") return "bg-[#173D32] text-[#F5D67B] border-[#173D32]";
+  if (outcome === "4") return "bg-[#087F5B] text-white border-[#087F5B]";
+  if (outcome === "WD" || outcome === "NB" || outcome === "B" || outcome === "LB") {
+    return "bg-[#D4A72C]/15 text-[#7A5B0B] border-[#D4A72C]/40";
+  }
+  return "bg-[#F4F7F5] text-[#18231F] border-[#E1E7E3]";
+}
+
+export function OverTrackerTab({
+  matchState,
+  innings1State,
+}: {
+  matchState: EngineMatchState;
+  innings1State: EngineMatchState | null;
+}) {
+  const [newestFirst, setNewestFirst] = useState(true);
+  const [inningsFilter, setInningsFilter] = useState<"all" | 1 | 2>("all");
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
+
+  const allGroups = useMemo(() => {
+    const g1 = buildOverGroups(matchState.innings === 1 ? matchState : innings1State);
+    const g2 = matchState.innings === 2 ? buildOverGroups(matchState) : [];
+    const combined =
+      inningsFilter === 1 ? g1 : inningsFilter === 2 ? g2 : [...g1, ...g2];
+    return newestFirst ? [...combined].reverse() : combined;
+  }, [innings1State, inningsFilter, matchState, newestFirst]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E1E7E3] bg-white px-4 py-3 shadow-[var(--shadow-card)]">
+        <div>
+          <div className="text-sm font-bold text-[#18231F]">Over Tracker</div>
+          <div className="text-xs text-[#68756F]">
+            Only completed and live released overs appear here ({allGroups.length} over{allGroups.length === 1 ? "" : "s"}).
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-[#E1E7E3] bg-[#F4F7F5] p-0.5 text-xs">
+            {(["all", 1, 2] as const).map((f) => (
+              <button
+                key={String(f)}
+                type="button"
+                onClick={() => setInningsFilter(f)}
+                className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                  inningsFilter === f
+                    ? "bg-[#087F5B] text-white"
+                    : "text-[#68756F] hover:text-[#18231F]"
+                }`}
+              >
+                {f === "all" ? "All" : `Inn ${f}`}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setNewestFirst((v) => !v)}
+            className="rounded-lg border border-[#E1E7E3] bg-white px-3 py-1.5 text-xs font-semibold text-[#18231F] hover:bg-[#F4F7F5]"
+          >
+            {newestFirst ? "Newest first" : "Chronological"}
+          </button>
+        </div>
+      </div>
+
+      {allGroups.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#E1E7E3] bg-white p-10 text-center">
+          <div className="text-sm font-bold text-[#18231F]">Match starting at 0/0 (0.0 overs)</div>
+          <p className="mt-1 text-xs text-[#68756F]">
+            Overs will appear here automatically as each delivery is bowled.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {allGroups.map((ov, idx) => {
+            const key = `${ov.innings}-${ov.overNumber}`;
+            const isOpen = expandedKey ? expandedKey === key : idx === 0;
+            return (
+              <div
+                key={key}
+                className="rounded-xl border border-[#E1E7E3] bg-white shadow-[var(--shadow-card)] overflow-hidden"
+              >
+                <button
+                  type="button"
+                  onClick={() => setExpandedKey(isOpen ? "__none__" : key)}
+                  className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[#F4F7F5]/60 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-lg bg-[#173D32] text-white">
+                      <span className="text-[9px] font-semibold uppercase leading-none opacity-80">OV</span>
+                      <span className="text-sm font-extrabold tabular-nums leading-tight">{ov.overNumber}</span>
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-[#18231F]">
+                        <span>
+                          {ov.team} · {ov.runs} run{ov.runs === 1 ? "" : "s"}
+                          {ov.wickets > 0 ? ` · ${ov.wickets} wkt` : ""}
+                        </span>
+                        <span className="rounded bg-[#F4F7F5] px-1.5 py-0.5 text-[10px] font-semibold text-[#68756F] border border-[#E1E7E3]">
+                          Inn {ov.innings}
+                        </span>
+                      </div>
+                      <div className="text-xs text-[#68756F]">
+                        Bowler: <strong className="text-[#18231F]">{ov.bowler}</strong> · Batters:{" "}
+                        {ov.batters.slice(0, 3).join(", ")}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {ov.deliveries.map((d) => (
+                        <span
+                          key={d.eventId}
+                          className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full border px-1.5 text-[11px] font-bold tabular-nums ${tokenStyle(d.outcome)}`}
+                        >
+                          {d.outcome === "dot" ? "0" : d.outcome}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-extrabold tabular-nums text-[#173D32]">
+                        {ov.endScore}/{ov.endWickets}
+                      </div>
+                      <div className="text-[11px] tabular-nums text-[#68756F]">CRR {ov.crr.toFixed(2)}</div>
+                    </div>
+                    {isOpen ? (
+                      <ChevronUp className="h-4 w-4 text-[#68756F]" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 text-[#68756F]" />
+                    )}
+                  </div>
+                </button>
+
+                {isOpen && (
+                  <div className="border-t border-[#E1E7E3] bg-[#F4F7F5]/40 divide-y divide-[#E1E7E3]">
+                    {ov.deliveries.map((d) => (
+                      <div key={d.eventId} className="flex items-start gap-3 px-4 py-2.5 text-sm">
+                        <span className="mt-0.5 w-8 shrink-0 font-mono text-xs font-bold tabular-nums text-[#68756F]">
+                          {d.overLabel}
+                        </span>
+                        <span
+                          className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full border px-1.5 text-[10px] font-bold ${tokenStyle(d.outcome)}`}
+                        >
+                          {d.outcome === "dot" ? "0" : d.outcome}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[#18231F]">{d.commentary}</div>
+                          <div className="mt-0.5 text-[11px] text-[#68756F]">
+                            {d.speedKmh ? `${d.speedKmh} km/h · ` : ""}
+                            {d.shotType ?? d.variation}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

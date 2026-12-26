@@ -15,12 +15,21 @@ class SupabaseAuthClient:
 
     def _headers(self, use_service_role: bool = False) -> dict[str, str]:
         settings = get_settings()
+        if settings.supabase_keys_misconfigured:
+            raise ServiceUnavailableError(
+                "Supabase keys appear swapped: put the publishable/anon key in SUPABASE_ANON_KEY "
+                "and the secret/service_role key in SUPABASE_SERVICE_ROLE_KEY."
+            )
         key = settings.supabase_service_role_key if use_service_role else settings.supabase_anon_key
         if not settings.supabase_url or not key:
             raise ServiceUnavailableError(
                 "Supabase Auth is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY in backend/.env."
             )
-        return {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        headers = {"apikey": key, "Content-Type": "application/json"}
+        # Legacy JWT keys (`eyJ...`) expect Bearer auth; modern `sb_publishable_`/`sb_secret_` keys use `apikey`.
+        if key.startswith("eyJ"):
+            headers["Authorization"] = f"Bearer {key}"
+        return headers
 
     async def sign_up(self, email: str, password: str, metadata: dict[str, Any]) -> dict[str, Any]:
         settings = get_settings()

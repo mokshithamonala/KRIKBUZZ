@@ -33,6 +33,7 @@ from app.integrations.llm_provider import generate_grounded_answer
 from app.integrations.redis import redis_manager
 from app.realtime.connection_manager import connection_manager
 from app.services.hackathon_runtime import hackathon_runtime
+from app.services.historical_replay import historical_replay_manager
 
 hackathon_router = APIRouter()
 
@@ -75,6 +76,11 @@ class HackathonSimulateBody(BaseModel):
     is_wicket: Optional[bool] = None
     dismissal_type: Optional[Literal["bowled", "caught", "lbw", "run-out", "stumped", "hit-wicket"]] = None
     commentary: Optional[str] = None
+
+
+class HistoricalReplayControlBody(BaseModel):
+    action: Literal["pause", "resume", "restart", "set_loop"]
+    loop: Optional[bool] = None
 
 
 def build_match_video_config(match_id: Optional[str]) -> dict[str, Any]:
@@ -408,18 +414,68 @@ async def api_simulate(
     return event
 
 
+@hackathon_router.get("/api/replays", tags=["Historical Replay"])
+def api_list_replays() -> list[dict[str, Any]]:
+    """List available server-authoritative historical replay matches (sample or HF/Cricsheet JSON)."""
+    return historical_replay_manager.list_replays()
+
+
+@hackathon_router.get("/api/replays/{replay_id}", tags=["Historical Replay"])
+def api_get_replay_state(replay_id: str) -> dict[str, Any]:
+    """Return current progressive replay state without ever leaking future deliveries."""
+    session = historical_replay_manager.get_session(replay_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Replay '{replay_id}' not found")
+    return session.get_state()
+
+
+@hackathon_router.get("/api/replays/{replay_id}/balls", tags=["Historical Replay"])
+def api_get_replay_balls(
+    replay_id: str,
+    since: int = Query(default=0, ge=0),
+) -> list[dict[str, Any]]:
+    """Return already-emitted replay deliveries strictly after `since` (zero future leaks)."""
+    session = historical_replay_manager.get_session(replay_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Replay '{replay_id}' not found")
+    return session.get_balls_since(since)
+
+
+@hackathon_router.post("/api/replays/{replay_id}/control", tags=["Historical Replay"])
+async def api_control_replay(
+    replay_id: str,
+    body: HistoricalReplayControlBody,
+) -> dict[str, Any]:
+    """Pause, resume, restart, or toggle loop on a historical replay clock."""
+    try:
+        state = await historical_replay_manager.control(replay_id, body.action, loop=body.loop)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    if state is None:
+        raise HTTPException(status_code=404, detail=f"Replay '{replay_id}' not found")
+    await connection_manager.broadcast_match(
+        replay_id,
+        {"type": "replay_state", "seq": state["seq"], "state": state},
+    )
+    return state
+
+
 @hackathon_router.websocket("/ws")
 async def hackathon_ws(websocket: WebSocket) -> None:
     """Official WebSocket contract: `WS /ws?matchId=<id>&since=<seq>`."""
     match_id = websocket.query_params.get("matchId") or "demo"
     since_raw = websocket.query_params.get("since", "0")
     since_seq = int(since_raw) if since_raw.isdigit() else 0
+    replay_session = historical_replay_manager.get_session(match_id) if match_id != "demo" else None
 
     await connection_manager.connect(match_id, websocket)
     try:
         # 1. Replay every missed ball in exact ascending `seq` order BEFORE streaming live events
         if match_id == "demo":
             for ball in hackathon_runtime.get_balls_since(since_seq):
+                await websocket.send_json(ball)
+        elif replay_session is not None:
+            for ball in replay_session.get_balls_since(since_seq):
                 await websocket.send_json(ball)
 
         while True:
@@ -432,10 +488,15 @@ async def hackathon_ws(websocket: WebSocket) -> None:
                 except Exception:
                     is_ping = False
             if is_ping:
+                current_seq = (
+                    replay_session.current_seq
+                    if replay_session is not None
+                    else hackathon_runtime.global_seq
+                )
                 await websocket.send_json(
                     {
                         "type": "pong",
-                        "seq": hackathon_runtime.global_seq,
+                        "seq": current_seq,
                         "timestamp": datetime.now(timezone.utc).isoformat(),
                     }
                 )

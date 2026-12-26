@@ -18,63 +18,65 @@ import {
   YAxis,
 } from "recharts";
 
+import { PlayerPortrait } from "@/components/match/PlayerPortrait";
+import { WinProbabilityCard } from "@/components/match/WinProbabilityCard";
 import { TeamCrest } from "@/components/site/TeamCrest";
-import { firstInningsOversCPC } from "@/data/platform-data";
+import type { WinProbPoint } from "@/context/KrikbuzzContext";
 import { computePressureBreakdown } from "@/lib/cricket-engine";
 import { teams } from "@/lib/demo-data";
-import { cn } from "@/lib/utils";
 import type { EngineMatchState } from "@/types/cricket";
 
 interface BallVisionAnalyticsProps {
   matchState: EngineMatchState;
+  innings1State?: EngineMatchState | null;
+  winProbHistory?: WinProbPoint[];
 }
 
 const TOOLTIP_STYLE = {
-  backgroundColor: "oklch(0.155 0.024 258)",
-  border: "1px solid rgba(255,255,255,0.14)",
+  backgroundColor: "#FFFFFF",
+  border: "1px solid #E1E7E3",
   borderRadius: "0.75rem",
-  color: "#f8fafc",
-  fontSize: "13px",
+  color: "#18231F",
+  fontSize: "12px",
 };
 
-function initialsOf(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((n) => n[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
-export function BallVisionAnalytics({ matchState }: BallVisionAnalyticsProps) {
+export function BallVisionAnalytics({
+  matchState,
+  innings1State = null,
+  winProbHistory = [],
+}: BallVisionAnalyticsProps) {
   const batCode = teams[matchState.battingTeam].code;
   const bowlCode = teams[matchState.bowlingTeam].code;
 
+  // Plot STRICTLY released overs (zero future overs!)
   const overData = useMemo(() => {
-    const maxLen = Math.max(matchState.overTotals.length, firstInningsOversCPC.length);
-    let cumBat = 0;
-    let cumBowl = 0;
-    return Array.from({ length: maxLen }, (_, idx) => {
-      const batRuns = matchState.overTotals[idx] ?? 0;
-      const bowlRuns = firstInningsOversCPC[idx] ?? 0;
-      const hasBat = idx < matchState.overTotals.length;
-      if (hasBat) cumBat += batRuns;
-      cumBowl += bowlRuns;
+    const inn1Overs = matchState.innings === 1 ? matchState.overTotals : innings1State?.overTotals ?? [];
+    const inn2Overs = matchState.innings === 2 ? matchState.overTotals : [];
+    const count = Math.max(inn1Overs.length, inn2Overs.length);
+    let cum1 = 0;
+    let cum2 = 0;
+    return Array.from({ length: count }, (_, idx) => {
+      const has1 = idx < inn1Overs.length;
+      const has2 = idx < inn2Overs.length;
+      const r1 = has1 ? (inn1Overs[idx] ?? 0) : null;
+      const r2 = has2 ? (inn2Overs[idx] ?? 0) : null;
+      if (r1 !== null) cum1 += r1;
+      if (r2 !== null) cum2 += r2;
       return {
         over: `${idx + 1}`,
-        batRuns: hasBat ? batRuns : null,
-        bowlRuns,
-        cumBat: hasBat ? cumBat : null,
-        cumBowl,
-        crrBat: hasBat ? Number((cumBat / (idx + 1)).toFixed(2)) : null,
-        crrBowl: Number((cumBowl / (idx + 1)).toFixed(2)),
+        inn1Runs: r1,
+        inn2Runs: r2,
+        cum1: has1 ? cum1 : null,
+        cum2: has2 ? cum2 : null,
+        crr1: has1 ? Number((cum1 / (idx + 1)).toFixed(2)) : null,
+        crr2: has2 ? Number((cum2 / (idx + 1)).toFixed(2)) : null,
       };
     });
-  }, [matchState.overTotals]);
+  }, [innings1State?.overTotals, matchState.innings, matchState.overTotals]);
 
   const outcomeMix = useMemo(() => {
     let dots = 0;
-    let onesTwosThrees = 0;
+    let singlesTwosThrees = 0;
     let fours = 0;
     let sixes = 0;
     let wickets = 0;
@@ -85,15 +87,15 @@ export function BallVisionAnalytics({ matchState }: BallVisionAnalyticsProps) {
       else if (e.runsOffBat === 4) fours += 1;
       else if (e.extras > 0) extras += 1;
       else if (e.runsOffBat === 0) dots += 1;
-      else onesTwosThrees += 1;
+      else singlesTwosThrees += 1;
     }
     return [
-      { name: "Dots", value: dots, color: "oklch(0.5 0.02 258)" },
-      { name: "1s–3s", value: onesTwosThrees, color: "oklch(0.72 0.16 218)" },
-      { name: "4s", value: fours, color: "oklch(0.84 0.12 208)" },
-      { name: "6s", value: sixes, color: "oklch(0.78 0.17 154)" },
-      { name: "Wickets", value: wickets, color: "oklch(0.63 0.23 24)" },
-      { name: "Extras", value: extras, color: "oklch(0.83 0.13 86)" },
+      { name: "Dots", value: dots, color: "#94A39D" },
+      { name: "1s–3s", value: singlesTwosThrees, color: "#087F5B" },
+      { name: "4s", value: fours, color: "#173D32" },
+      { name: "6s", value: sixes, color: "#D4A72C" },
+      { name: "Wickets", value: wickets, color: "#C83C49" },
+      { name: "Extras", value: extras, color: "#68756F" },
     ].filter((x) => x.value > 0);
   }, [matchState.events]);
 
@@ -111,52 +113,59 @@ export function BallVisionAnalytics({ matchState }: BallVisionAnalyticsProps) {
     activePartnership?.runs ?? 0,
   );
 
+  const totalBalls = matchState.events.length;
+  const dotPct =
+    totalBalls > 0
+      ? Math.round((matchState.events.filter((e) => e.runsOffBat === 0 && e.extras === 0 && !e.isWicket).length / totalBalls) * 100)
+      : 0;
+  const boundaryRuns = matchState.events.reduce(
+    (s, e) => s + (e.runsOffBat === 4 || e.runsOffBat === 6 ? e.runsOffBat : 0),
+    0,
+  );
+  const boundaryPct =
+    matchState.totalRuns > 0 ? Math.round((boundaryRuns / matchState.totalRuns) * 100) : 0;
+
   const sortedBatters = Object.values(matchState.batters).sort((a, b) => b.runs - a.runs);
   const spotlightBatter = sortedBatters[0];
   const roster = sortedBatters.slice(0, 6);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Honest Tracking Notice */}
-      <div className="flex items-start gap-3 rounded-xl border border-border bg-surface px-5 py-3.5 text-sm text-muted-foreground">
-        <Info className="mt-0.5 size-4 shrink-0 text-primary" />
+      <div className="flex items-start gap-3 rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] px-4 py-3 text-xs text-[#68756F]">
+        <Info className="mt-0.5 size-4 shrink-0 text-[#087F5B]" />
         <p>
-          All charts below derive directly from recorded ball-by-ball events. Optical shot coordinates, Hawk-Eye trajectories, and ball-speed tracking are never fabricated when no tracking feed is attached.
+          All charts derive strictly from released ball-by-ball events (zero future overs plotted). Optical shot coordinates and Hawk-Eye trajectories are never fabricated.
         </p>
       </div>
 
-      {/* Player Analytics Spotlight Banner + Right Roster (inspired by reference dashboard) */}
+      {/* Win Probability History */}
+      {winProbHistory.length > 0 && (
+        <WinProbabilityCard state={matchState} history={winProbHistory} />
+      )}
+
+      {/* Spotlight Player Banner (Deep Forest Emerald — NO black/blue/cyan) */}
       {spotlightBatter ? (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
-          <div className="relative isolate flex flex-col justify-between gap-6 overflow-hidden rounded-2xl border border-cyan-400/25 bg-[#061325] p-6 text-white shadow-xl sm:p-8">
-            <img
-              src="/assets/cricket-batter.jpg"
-              alt="Batter action spotlight"
-              loading="lazy"
-              className="pointer-events-none absolute inset-y-0 right-0 -z-20 h-full w-full object-cover object-[72%_18%] opacity-50 sm:w-[62%]"
-              style={{
-                WebkitMaskImage:
-                  "linear-gradient(to left, rgba(0,0,0,0.92) 30%, rgba(0,0,0,0.35) 68%, transparent 100%)",
-                maskImage:
-                  "linear-gradient(to left, rgba(0,0,0,0.92) 30%, rgba(0,0,0,0.35) 68%, transparent 100%)",
-              }}
-            />
-            <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#061325] via-[#061325]/90 to-transparent" />
-
-            <div className="relative flex flex-wrap items-center gap-4">
-              <TeamCrest code={matchState.battingTeam} size="md" />
+          <div className="flex flex-col justify-between gap-6 rounded-2xl border border-[#173D32] bg-[#173D32] p-6 text-white shadow-[var(--shadow-card)] sm:p-7">
+            <div className="flex flex-wrap items-center gap-4">
+              <TeamCrest code={matchState.battingTeam} size={46} />
+              <PlayerPortrait
+                name={spotlightBatter.name}
+                team={matchState.battingTeam === "CPC" ? "CPC" : "HBH"}
+                size={60}
+              />
               <div>
-                <p className="text-xs font-semibold uppercase tracking-widest text-cyan-300">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-[#D4A72C]">
                   Innings Performance Spotlight
                 </p>
-                <h3 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+                <h3 className="font-display text-3xl font-extrabold tracking-tight">
                   {spotlightBatter.name}
                 </h3>
-                <div className="mt-1.5 h-1 w-24 rounded-full bg-gradient-to-r from-cyan-400 to-lime-400" />
               </div>
             </div>
 
-            <div className="relative grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 tabular-nums">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 tabular-nums">
               {[
                 { label: "Runs", value: spotlightBatter.runs, highlight: true },
                 {
@@ -165,26 +174,23 @@ export function BallVisionAnalytics({ matchState }: BallVisionAnalyticsProps) {
                     spotlightBatter.balls > 0
                       ? ((spotlightBatter.runs / spotlightBatter.balls) * 100).toFixed(1)
                       : "0.0",
-                  highlight: false,
                 },
-                { label: "Balls", value: spotlightBatter.balls, highlight: false },
-                { label: "Boundaries", value: spotlightBatter.fours + spotlightBatter.sixes, highlight: false },
-                { label: "Fours", value: spotlightBatter.fours, highlight: false },
-                { label: "Sixes", value: spotlightBatter.sixes, highlight: false },
+                { label: "Balls", value: spotlightBatter.balls },
+                { label: "4s", value: spotlightBatter.fours },
+                { label: "6s", value: spotlightBatter.sixes },
+                { label: "Dot %", value: `${dotPct}%` },
               ].map((stat) => (
                 <div
                   key={stat.label}
-                  className="rounded-xl border border-cyan-400/25 bg-[#0b1f38]/82 px-3.5 py-3 backdrop-blur-sm"
+                  className="rounded-xl border border-white/15 bg-white/10 px-3.5 py-2.5"
                 >
-                  <div className="mb-1.5 h-0.5 w-7 rounded-full bg-gradient-to-r from-cyan-400 to-lime-400" />
-                  <p className="text-[0.68rem] font-medium uppercase tracking-wider text-slate-300">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-white/75">
                     {stat.label}
                   </p>
                   <p
-                    className={cn(
-                      "font-score text-3xl font-bold leading-tight",
-                      stat.highlight ? "text-lime-300" : "text-white",
-                    )}
+                    className={`font-display text-2xl font-extrabold leading-tight ${
+                      stat.highlight ? "text-[#F5D67B]" : "text-white"
+                    }`}
                   >
                     {stat.value}
                   </p>
@@ -193,22 +199,22 @@ export function BallVisionAnalytics({ matchState }: BallVisionAnalyticsProps) {
             </div>
           </div>
 
-          <aside className="ott-panel rounded-2xl p-5">
-            <h4 className="mb-3 text-sm font-bold tracking-tight text-foreground">
-              Batting Order Snapshot
-            </h4>
-            <div className="divide-y divide-border/55">
+          <aside className="rounded-2xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)]">
+            <h4 className="mb-3 text-sm font-bold text-[#18231F]">Batting Snapshot</h4>
+            <div className="divide-y divide-[#E1E7E3]">
               {roster.map((b) => (
-                <div key={b.name} className="flex items-center justify-between gap-2 py-2.5 text-sm">
+                <div key={b.name} className="flex items-center justify-between gap-2 py-2 text-sm">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-elevated text-xs font-bold">
-                      {initialsOf(b.name)}
-                    </span>
-                    <span className="truncate font-medium text-foreground">{b.name}</span>
+                    <PlayerPortrait
+                      name={b.name}
+                      team={matchState.battingTeam === "CPC" ? "CPC" : "HBH"}
+                      size={30}
+                    />
+                    <span className="truncate font-medium text-[#18231F]">{b.name}</span>
                   </div>
-                  <span className="shrink-0 font-score text-lg font-bold tabular-nums text-primary-glow">
+                  <span className="shrink-0 font-display text-base font-bold tabular-nums text-[#087F5B]">
                     {b.runs}
-                    <span className="font-sans text-xs font-normal text-muted-foreground">({b.balls})</span>
+                    <span className="font-sans text-xs font-normal text-[#68756F]">({b.balls})</span>
                   </span>
                 </div>
               ))}
@@ -217,154 +223,179 @@ export function BallVisionAnalytics({ matchState }: BallVisionAnalyticsProps) {
         </div>
       ) : null}
 
-      {/* Momentum & Pressure Meters */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      {/* Pressure & Boundary KPI Strip */}
+      <div className="grid gap-4 sm:grid-cols-4">
         {[
-          { label: "Batting Pressure Index", value: pressure.battingPressure, note: "From RRR, wickets & last 12 balls" },
-          { label: "Bowling Control Index", value: pressure.bowlingPressure, note: "Inverse pressure balance" },
-          { label: "Wicket Impact", value: matchState.wickets * 10, note: `${matchState.wickets}/10 wickets lost` },
+          { label: "Batting Pressure", value: pressure.battingPressure, unit: "/100", color: "bg-[#087F5B]" },
+          { label: "Bowling Control", value: pressure.bowlingPressure, unit: "/100", color: "bg-[#173D32]" },
+          { label: "Boundary Run %", value: boundaryPct, unit: "%", color: "bg-[#D4A72C]" },
+          { label: "Dot Ball %", value: dotPct, unit: "%", color: "bg-[#68756F]" },
         ].map((kpi) => (
-          <div key={kpi.label} className="ott-panel rounded-2xl p-5">
-            <p className="text-sm font-medium text-muted-foreground">{kpi.label}</p>
-            <div className="mt-2 flex items-baseline justify-between tabular-nums">
-              <span className="font-score text-4xl font-bold text-foreground">{kpi.value}</span>
-              <span className="text-xs text-muted-foreground">/ 100</span>
+          <div
+            key={kpi.label}
+            className="rounded-xl border border-[#E1E7E3] bg-white p-4 shadow-[var(--shadow-card)]"
+          >
+            <p className="text-xs font-semibold text-[#68756F]">{kpi.label}</p>
+            <div className="mt-1.5 flex items-baseline gap-1 tabular-nums">
+              <span className="font-display text-3xl font-extrabold text-[#18231F]">{kpi.value}</span>
+              <span className="text-xs text-[#68756F]">{kpi.unit}</span>
             </div>
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-elevated">
+            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-[#F4F7F5]">
               <div
-                className="h-full rounded-full bg-primary transition-all duration-300"
+                className={`h-full rounded-full transition-all duration-300 ${kpi.color}`}
                 style={{ width: `${Math.min(100, Math.max(0, kpi.value))}%` }}
               />
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">{kpi.note}</p>
           </div>
         ))}
       </div>
 
-      {/* Primary Charts: Area Worm + Manhattan Bars */}
-      <div className="grid gap-6 xl:grid-cols-2">
-        <section className="ott-panel rounded-2xl p-5 sm:p-6">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-bold">Cumulative Score (Worm)</h3>
-              <p className="text-xs text-muted-foreground">Innings progression over by over</p>
-            </div>
-          </div>
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={overData}>
-                <defs>
-                  <linearGradient id="wormBatGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="oklch(0.72 0.16 218)" stopOpacity={0.42} />
-                    <stop offset="95%" stopColor="oklch(0.72 0.16 218)" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.07)" />
-                <XAxis dataKey="over" stroke="rgba(255,255,255,0.55)" fontSize={12} />
-                <YAxis stroke="rgba(255,255,255,0.55)" fontSize={12} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
-                <Area
-                  type="monotone"
-                  dataKey="cumBat"
-                  name={batCode}
-                  stroke="oklch(0.72 0.16 218)"
-                  strokeWidth={2.5}
-                  fill="url(#wormBatGrad)"
-                />
-                <Line
-                  type="monotone"
-                  dataKey="cumBowl"
-                  name={bowlCode}
-                  stroke="oklch(0.72 0.03 258)"
-                  strokeWidth={2}
-                  strokeDasharray="5 4"
-                  dot={false}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
+      {/* Charts: Worm + Manhattan */}
+      {overData.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-[#E1E7E3] bg-white p-10 text-center">
+          <p className="text-sm font-bold text-[#18231F]">Charts waiting for first delivery</p>
+          <p className="mt-1 text-xs text-[#68756F]">
+            Manhattan, Worm, and Run Rate charts update automatically as each over begins.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-5 xl:grid-cols-2">
+            <section className="rounded-xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)]">
+              <h3 className="text-sm font-bold text-[#18231F]">Cumulative Score (Worm)</h3>
+              <p className="mb-3 text-xs text-[#68756F]">Released overs progression</p>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={overData}>
+                    <defs>
+                      <linearGradient id="wormHbh" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#087F5B" stopOpacity={0.28} />
+                        <stop offset="95%" stopColor="#087F5B" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E1E7E3" />
+                    <XAxis dataKey="over" stroke="#68756F" fontSize={11} />
+                    <YAxis stroke="#68756F" fontSize={11} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} />
+                    <Legend wrapperStyle={{ fontSize: "12px" }} />
+                    <Area
+                      type="monotone"
+                      dataKey="cum1"
+                      name="HBH (1st Inn)"
+                      stroke="#087F5B"
+                      strokeWidth={2.5}
+                      fill="url(#wormHbh)"
+                      isAnimationActive={false}
+                    />
+                    {matchState.innings === 2 && (
+                      <Line
+                        type="monotone"
+                        dataKey="cum2"
+                        name="CPC (2nd Inn)"
+                        stroke="#C83C49"
+                        strokeWidth={2.5}
+                        dot={false}
+                        isAnimationActive={false}
+                      />
+                    )}
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
 
-        <section className="ott-panel rounded-2xl p-5 sm:p-6">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-bold">Runs per Over (Manhattan)</h3>
-              <p className="text-xs text-muted-foreground">{batCode} vs {bowlCode}</p>
-            </div>
+            <section className="rounded-xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)]">
+              <h3 className="text-sm font-bold text-[#18231F]">Runs per Over (Manhattan)</h3>
+              <p className="mb-3 text-xs text-[#68756F]">
+                {matchState.innings === 1 ? batCode : `${bowlCode} vs ${batCode}`}
+              </p>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={overData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E1E7E3" />
+                    <XAxis dataKey="over" stroke="#68756F" fontSize={11} />
+                    <YAxis stroke="#68756F" fontSize={11} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} />
+                    <Legend wrapperStyle={{ fontSize: "12px" }} />
+                    <Bar dataKey="inn1Runs" name="HBH" fill="#087F5B" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                    {matchState.innings === 2 && (
+                      <Bar dataKey="inn2Runs" name="CPC" fill="#C83C49" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                    )}
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
           </div>
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={overData}>
-                <defs>
-                  <linearGradient id="kbCyanLimeBar" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#a3e635" stopOpacity={0.95} />
-                    <stop offset="100%" stopColor="#06b6d4" stopOpacity={0.92} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.07)" />
-                <XAxis dataKey="over" stroke="rgba(255,255,255,0.55)" fontSize={12} />
-                <YAxis stroke="rgba(255,255,255,0.55)" fontSize={12} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
-                <Bar dataKey="bowlRuns" name={bowlCode} fill="rgba(148,163,184,0.38)" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="batRuns" name={batCode} fill="url(#kbCyanLimeBar)" radius={[5, 5, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-      </div>
 
-      {/* Run Rate + Outcome Mix */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <section className="ott-panel rounded-2xl p-5 sm:p-6">
-          <h3 className="mb-4 text-base font-bold">Run Rate Comparison</h3>
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={overData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.07)" />
-                <XAxis dataKey="over" stroke="rgba(255,255,255,0.55)" fontSize={12} />
-                <YAxis stroke="rgba(255,255,255,0.55)" fontSize={12} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
-                <Line type="monotone" dataKey="crrBowl" name={`${bowlCode} CRR`} stroke="oklch(0.65 0.03 258)" strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="crrBat" name={`${batCode} CRR`} stroke="oklch(0.83 0.13 86)" strokeWidth={2.5} dot={{ r: 3 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <section className="rounded-xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)]">
+              <h3 className="mb-3 text-sm font-bold text-[#18231F]">Run Rate Comparison</h3>
+              <div className="h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={overData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E1E7E3" />
+                    <XAxis dataKey="over" stroke="#68756F" fontSize={11} />
+                    <YAxis stroke="#68756F" fontSize={11} />
+                    <Tooltip contentStyle={TOOLTIP_STYLE} />
+                    <Legend wrapperStyle={{ fontSize: "12px" }} />
+                    <Line
+                      type="monotone"
+                      dataKey="crr1"
+                      name="HBH CRR"
+                      stroke="#087F5B"
+                      strokeWidth={2.5}
+                      dot={{ r: 2.5 }}
+                      isAnimationActive={false}
+                    />
+                    {matchState.innings === 2 && (
+                      <Line
+                        type="monotone"
+                        dataKey="crr2"
+                        name="CPC CRR"
+                        stroke="#C83C49"
+                        strokeWidth={2.5}
+                        dot={{ r: 2.5 }}
+                        isAnimationActive={false}
+                      />
+                    )}
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
 
-        <section className="ott-panel rounded-2xl p-5 sm:p-6">
-          <h3 className="mb-4 text-base font-bold">Delivery Outcome Mix</h3>
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={outcomeMix}
-                  dataKey="value"
-                  nameKey="name"
-                  innerRadius={52}
-                  outerRadius={82}
-                  paddingAngle={2}
-                >
-                  {outcomeMix.map((entry) => (
-                    <Cell key={entry.name} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
-              </PieChart>
-            </ResponsiveContainer>
+            <section className="rounded-xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)]">
+              <h3 className="mb-3 text-sm font-bold text-[#18231F]">Delivery Outcome Mix</h3>
+              <div className="h-48 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={outcomeMix}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius={48}
+                      outerRadius={74}
+                      paddingAngle={2}
+                      isAnimationActive={false}
+                    >
+                      {outcomeMix.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-xs tabular-nums text-[#68756F]">
+                {outcomeMix.map((item) => (
+                  <span key={item.name} className="inline-flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                    {item.name}: <strong className="text-[#18231F]">{item.value}</strong>
+                  </span>
+                ))}
+              </div>
+            </section>
           </div>
-          <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-muted-foreground tabular-nums">
-            {outcomeMix.map((item) => (
-              <span key={item.name} className="inline-flex items-center gap-1.5">
-                <span className="size-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                {item.name}: <strong className="text-foreground">{item.value}</strong>
-              </span>
-            ))}
-          </div>
-        </section>
-      </div>
+        </>
+      )}
     </div>
   );
 }

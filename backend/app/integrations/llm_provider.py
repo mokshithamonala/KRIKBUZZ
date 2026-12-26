@@ -61,8 +61,12 @@ async def generate_grounded_answer(
 
     try:
         async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
-            if provider in ("openai", "compatible"):
-                base = settings.llm_base_url.rstrip("/") if settings.llm_base_url else "https://api.openai.com/v1"
+            base_clean = settings.llm_base_url.rstrip("/")
+            use_openai_compat = provider in ("openai", "compatible") or (
+                provider == "gemini" and base_clean.endswith("/openai")
+            )
+            if use_openai_compat:
+                base = base_clean if base_clean else "https://api.openai.com/v1"
                 resp = await client.post(
                     f"{base}/chat/completions",
                     headers={"Authorization": f"Bearer {settings.llm_api_key}"},
@@ -81,8 +85,9 @@ async def generate_grounded_answer(
                 tokens = int(data.get("usage", {}).get("total_tokens", 0))
             elif provider == "gemini":
                 gem_model = settings.llm_model or "gemini-2.5-flash"
+                gem_base = base_clean if base_clean else "https://generativelanguage.googleapis.com/v1beta"
                 resp = await client.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{gem_model}:generateContent",
+                    f"{gem_base}/models/{gem_model}:generateContent",
                     headers={"x-goog-api-key": settings.llm_api_key},
                     json={
                         "system_instruction": {"parts": [{"text": system_prompt}]},

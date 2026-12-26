@@ -13,7 +13,6 @@ import {
   adminUsers,
   allMatches,
   cameraSources,
-  createInitialEngineStateM1,
   queuedCatchUpDeliveriesM1,
   quizCatalog,
   rewardsCatalog,
@@ -28,10 +27,21 @@ import {
   seedRewardTransactions,
 } from "@/data/platform-data";
 import {
+  DEMO_INNINGS_1_SCRIPT,
+  DEMO_INNINGS_2_SCRIPT,
+  DEMO_MATCH_ID,
+  createFreshDemoMatchState,
+  createSecondInningsDemoState,
+  getBowlerForOver,
+  getMatchResultText,
+} from "@/data/demo-match-sequence";
+import {
   applyDeliveryToState,
+  formatOvers,
   scorePrediction,
   type DeliveryInput,
 } from "@/lib/cricket-engine";
+import { estimateWinProbability } from "@/lib/win-probability";
 import {
   authApi,
   isBackendConfigured,
@@ -95,6 +105,112 @@ const DEFAULT_PREFERENCES: UserPreferences = {
 };
 
 const PREFS_KEY = "krikbuzz:preferences:v1";
+const DEMO_MATCH_STORAGE_KEY = "krikbuzz:demo-match:v2";
+
+export interface WinProbPoint {
+  seq: number;
+  over: string;
+  innings: 1 | 2;
+  hbhPct: number;
+  cpcPct: number;
+  label: string;
+}
+
+interface PersistedDemoSnapshot {
+  matchState: EngineMatchState;
+  innings1State: EngineMatchState | null;
+  scriptIdx: number;
+  winProbHistory: WinProbPoint[];
+  demoPaused: boolean;
+}
+
+function computeRecentWindow(events: DeliveryEvent[]): { runs: number; wickets: number } {
+  let legalSeen = 0;
+  let runs = 0;
+  let wickets = 0;
+  for (const e of events) {
+    if (legalSeen >= 12) break;
+    runs += e.runsOffBat + e.extras;
+    if (e.isWicket) wickets += 1;
+    if (e.isLegal) legalSeen += 1;
+  }
+  return { runs, wickets };
+}
+
+function buildDemoMatchInfo(state: EngineMatchState, innings1: EngineMatchState | null): MatchInfo {
+  const isInn1 = state.innings === 1;
+  const hbhScore = isInn1
+    ? `${state.totalRuns}/${state.wickets}`
+    : innings1
+      ? `${innings1.totalRuns}/${innings1.wickets}`
+      : "0/0";
+  const hbhOvers = isInn1
+    ? formatOvers(state.legalBalls)
+    : innings1
+      ? formatOvers(innings1.legalBalls)
+      : "0.0";
+  const cpcScore = isInn1 ? undefined : `${state.totalRuns}/${state.wickets}`;
+  const cpcOvers = isInn1 ? undefined : formatOvers(state.legalBalls);
+  const resultText = state.status === "COMPLETED" ? getMatchResultText(innings1, state) : null;
+  const statusNote =
+    resultText ??
+    (state.status === "INNINGS_BREAK"
+      ? `Innings break · Capital Chargers need ${state.totalRuns + 1} runs to win`
+      : state.innings === 2 && state.target !== null
+        ? `Target ${state.target} · Need ${Math.max(0, state.target - state.totalRuns)} off ${Math.max(0, state.maxOvers * 6 - state.legalBalls)} balls`
+        : state.legalBalls === 0 && state.totalRuns === 0 && state.events.length === 0
+          ? "Harbour Hurricanes won the toss and elected to bat first"
+          : `${state.battingTeam} ${state.totalRuns}/${state.wickets} (${formatOvers(state.legalBalls)} ov)`);
+
+  return {
+    id: DEMO_MATCH_ID,
+    series: "Demo Premier League · Match 24",
+    format: "T20",
+    venue: "Skyline Oval",
+    city: "Harbour City (Demo)",
+    dateLabel: "LIVE · Dec 26, 2026",
+    toss: "Harbour Hurricanes won the toss and elected to bat first",
+    status: state.status,
+    statusNote,
+    home: "HBH",
+    away: "CPC",
+    homeScore: hbhScore,
+    homeOvers: hbhOvers,
+    ...(cpcScore ? { awayScore: cpcScore } : {}),
+    ...(cpcOvers ? { awayOvers: cpcOvers } : {}),
+    maxOvers: 20,
+    ...(state.target !== null ? { target: state.target } : {}),
+    umpires: ["R. Krishnan", "M. Davies"],
+    pitchReport: "Balanced T20 demo surface with true bounce and gentle grip through the middle overs.",
+    weather: "Clear evening · 24°C (Simulated)",
+    isDemoData: true,
+  };
+}
+
+function initialWinProbPoint(): WinProbPoint {
+  return { seq: 0, over: "0.0", innings: 1, hbhPct: 50, cpcPct: 50, label: "Evenly poised" };
+}
+
+function loadDemoSnapshot(): PersistedDemoSnapshot | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(DEMO_MATCH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedDemoSnapshot>;
+    if (!parsed.matchState || parsed.matchState.matchId !== DEMO_MATCH_ID) return null;
+    return {
+      matchState: parsed.matchState,
+      innings1State: parsed.innings1State ?? null,
+      scriptIdx: typeof parsed.scriptIdx === "number" ? parsed.scriptIdx : 0,
+      winProbHistory: Array.isArray(parsed.winProbHistory) && parsed.winProbHistory.length > 0
+        ? parsed.winProbHistory
+        : [initialWinProbPoint()],
+      demoPaused: Boolean(parsed.demoPaused),
+    };
+  } catch {
+    return null;
+  }
+}
 
 interface KrikbuzzContextValue {
   // Backend integration status & session (access tokens remain in JS memory only)
@@ -127,6 +243,11 @@ interface KrikbuzzContextValue {
 
   // Live Match Engine & Never Miss a Ball Continuity
   matchState: EngineMatchState;
+  innings1State: EngineMatchState | null;
+  winProbHistory: WinProbPoint[];
+  demoPaused: boolean;
+  setDemoPaused: (paused: boolean) => void;
+  advanceDemoStep: () => void;
   connectionStatus: ConnectionStatus;
   lastUpdatedAt: string;
   missedDeliveries: DeliveryEvent[];
@@ -223,15 +344,26 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
   const [manualRevealedIds, setManualRevealedIds] = useState<Set<string>>(new Set());
 
-  const [matchState, setMatchState] = useState<EngineMatchState>(() => createInitialEngineStateM1());
+  const [matchState, setMatchState] = useState<EngineMatchState>(() => createFreshDemoMatchState());
+  const [innings1State, setInnings1State] = useState<EngineMatchState | null>(null);
+  const [winProbHistory, setWinProbHistory] = useState<WinProbPoint[]>(() => [initialWinProbPoint()]);
+  const [demoPaused, setDemoPaused] = useState(false);
+  const [hydratedDemo, setHydratedDemo] = useState(false);
+  const scriptIdxRef = useRef(0);
+  const innings1Ref = useRef<EngineMatchState | null>(null);
+  const inningsBreakTicksRef = useRef(0);
+
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>("LIVE_DEMO");
-  const [lastUpdatedAt, setLastUpdatedAt] = useState<string>("Just now (Demo)");
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string>("0.0 overs · Ready");
   const [missedDeliveries, setMissedDeliveries] = useState<DeliveryEvent[]>([]);
   const [catchUpOpen, setCatchUpOpen] = useState(false);
   const [lastDeliveredHighlight, setLastDeliveredHighlight] = useState<{ kind: "wicket" | "four" | "six"; label: string } | null>(null);
   const queuedIdxRef = useRef(0);
 
-  const [matches, setMatches] = useState<MatchInfo[]>(allMatches);
+  const [matches, setMatches] = useState<MatchInfo[]>(() => [
+    buildDemoMatchInfo(createFreshDemoMatchState(), null),
+    ...allMatches.filter((m) => m.id !== "m1" && m.id !== DEMO_MATCH_ID),
+  ]);
   const [predictions, setPredictions] = useState<PredictionRecord[]>(seedPredictions);
   const [quizzes, setQuizzes] = useState<Quiz[]>(quizCatalog);
   const [quizScores, setQuizScores] = useState<Record<string, number>>({});
@@ -254,7 +386,7 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>(seedAuditLogs);
   const [notificationDrawerOpen, setNotificationDrawerOpen] = useState(false);
 
-  // Hydrate persisted preferences safely on client
+  // Hydrate persisted preferences & running demo match state safely on client
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(PREFS_KEY);
@@ -270,13 +402,32 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
     } catch {
       // ignore corrupted storage
     }
-    sharedLiveClient.seedKnownSequence(
-      "m1",
-      110,
-      matchState.events.map((e) => e.eventId),
-    );
+
+    const snap = loadDemoSnapshot();
+    if (snap) {
+      setMatchState(snap.matchState);
+      setInnings1State(snap.innings1State);
+      innings1Ref.current = snap.innings1State;
+      scriptIdxRef.current = snap.scriptIdx;
+      setWinProbHistory(snap.winProbHistory);
+      setDemoPaused(snap.demoPaused);
+      setMatches((prev) => [
+        buildDemoMatchInfo(snap.matchState, snap.innings1State),
+        ...prev.filter((m) => m.id !== DEMO_MATCH_ID && m.id !== "m1"),
+      ]);
+      sharedLiveClient.seedKnownSequence(
+        DEMO_MATCH_ID,
+        snap.matchState.sequence,
+        snap.matchState.events.map((e) => e.eventId),
+      );
+      setLastUpdatedAt(`${formatOvers(snap.matchState.legalBalls)} ov · Live`);
+    } else {
+      sharedLiveClient.seedKnownSequence(DEMO_MATCH_ID, 0, []);
+    }
+    setHydratedDemo(true);
+
     const unsub = sharedLiveClient.subscribe(
-      "m1",
+      DEMO_MATCH_ID,
       () => {
         setLastUpdatedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
       },
@@ -333,6 +484,27 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       // ignore quota errors
     }
   }, [preferences]);
+
+  // Keep running demo match continuous across refreshes, tabs, and route transitions
+  useEffect(() => {
+    if (!hydratedDemo) return;
+    try {
+      const snapshot: PersistedDemoSnapshot = {
+        matchState,
+        innings1State,
+        scriptIdx: scriptIdxRef.current,
+        winProbHistory: winProbHistory.slice(-260),
+        demoPaused,
+      };
+      window.localStorage.setItem(DEMO_MATCH_STORAGE_KEY, JSON.stringify(snapshot));
+    } catch {
+      // ignore quota errors
+    }
+    setMatches((prev) => [
+      buildDemoMatchInfo(matchState, innings1State),
+      ...prev.filter((m) => m.id !== DEMO_MATCH_ID && m.id !== "m1"),
+    ]);
+  }, [demoPaused, hydratedDemo, innings1State, matchState, winProbHistory]);
 
   const appendAuditLog = useCallback(
     (action: string, resource: string, result: AdminAuditLog["result"], note?: string, prev?: string, next?: string) => {
@@ -492,16 +664,67 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
 
   const clearHighlight = useCallback(() => setLastDeliveredHighlight(null), []);
 
+  const recordWinProbPoint = useCallback((state: EngineMatchState) => {
+    const recent = computeRecentWindow(state.events);
+    const est = estimateWinProbability({
+      innings: state.innings,
+      runs: state.totalRuns,
+      wickets: state.wickets,
+      legalBalls: state.legalBalls,
+      maxOvers: state.maxOvers,
+      target: state.target,
+      recentRunsLast12: recent.runs,
+      recentWicketsLast12: recent.wickets,
+      status: state.status,
+    });
+    const hbhPct = state.battingTeam === "HBH" ? est.battingWinPct : est.bowlingWinPct;
+    const cpcPct = 100 - hbhPct;
+    setWinProbHistory((prev) => {
+      if (prev.some((p) => p.seq === state.sequence)) return prev;
+      return [
+        ...prev.slice(-259),
+        {
+          seq: state.sequence,
+          over: formatOvers(state.legalBalls),
+          innings: state.innings,
+          hbhPct,
+          cpcPct,
+          label: est.label,
+        },
+      ];
+    });
+  }, []);
+
   const applySimulatorDelivery = useCallback(
     (input: DeliveryInput): DeliveryEvent => {
       let emitted!: DeliveryEvent;
+      let nextSnapshot!: EngineMatchState;
       setMatchState((prev) => {
         const result = applyDeliveryToState(prev, input);
+        let updated = result.state;
+        // Rotate bowler when an over completes and innings is still live
+        if (
+          updated.status === "LIVE" &&
+          result.event.isLegal &&
+          updated.legalBalls > 0 &&
+          updated.legalBalls % 6 === 0
+        ) {
+          const nextBowler = getBowlerForOver(updated.innings, updated.legalBalls);
+          updated = { ...updated, currentBowler: nextBowler };
+        }
         emitted = result.event;
+        nextSnapshot = updated;
         sharedLiveClient.ingestSingleEvent(result.event);
-        return result.state;
+        return updated;
       });
       setLastUpdatedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      if (nextSnapshot) {
+        recordWinProbPoint(nextSnapshot);
+        if (nextSnapshot.innings === 1 && nextSnapshot.status === "INNINGS_BREAK") {
+          innings1Ref.current = nextSnapshot;
+          setInnings1State(nextSnapshot);
+        }
+      }
       if (emitted) {
         triggerHighlight(emitted);
         if (emitted.isWicket) {
@@ -525,8 +748,97 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       }
       return emitted;
     },
-    [appendAuditLog, pushNotification, triggerHighlight],
+    [appendAuditLog, pushNotification, recordWinProbPoint, triggerHighlight],
   );
+
+  // Advance one delivery in the deterministic HBH vs CPC 2-innings demo match
+  const advanceDemoStep = useCallback(() => {
+    setMatchState((prev) => {
+      if (prev.status === "COMPLETED") return prev;
+
+      if (prev.status === "INNINGS_BREAK") {
+        // Pause briefly (2 ticks = 6s) during innings break before starting the chase
+        if (inningsBreakTicksRef.current < 2) {
+          inningsBreakTicksRef.current += 1;
+          return prev;
+        }
+        inningsBreakTicksRef.current = 0;
+        const inn1Snapshot = innings1Ref.current ?? prev;
+        innings1Ref.current = inn1Snapshot;
+        setInnings1State(inn1Snapshot);
+        scriptIdxRef.current = 0;
+        const inn2 = createSecondInningsDemoState(inn1Snapshot);
+        pushNotification({
+          category: "match-start",
+          title: "2nd Innings Underway · Target " + inn2.target,
+          body: `Capital Chargers need ${inn2.target} runs to beat Harbour Hurricanes.`,
+          spoilerBody: "2nd innings has started in Match 24.",
+          matchId: DEMO_MATCH_ID,
+        });
+        recordWinProbPoint(inn2);
+        setLastUpdatedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+        return inn2;
+      }
+
+      if (prev.status !== "LIVE") return prev;
+
+      const script = prev.innings === 1 ? DEMO_INNINGS_1_SCRIPT : DEMO_INNINGS_2_SCRIPT;
+      const spec = script[scriptIdxRef.current];
+      if (!spec) {
+        return prev.innings === 1
+          ? { ...prev, status: "INNINGS_BREAK" }
+          : { ...prev, status: "COMPLETED" };
+      }
+
+      scriptIdxRef.current += 1;
+      const { state: applied, event } = applyDeliveryToState(prev, spec);
+      let nextState = applied;
+
+      if (
+        nextState.status === "LIVE" &&
+        event.isLegal &&
+        nextState.legalBalls > 0 &&
+        nextState.legalBalls % 6 === 0
+      ) {
+        const nextBowler = getBowlerForOver(nextState.innings, nextState.legalBalls);
+        nextState = { ...nextState, currentBowler: nextBowler };
+      }
+
+      if (nextState.innings === 1 && nextState.status === "INNINGS_BREAK") {
+        innings1Ref.current = nextState;
+        setInnings1State(nextState);
+        inningsBreakTicksRef.current = 0;
+      }
+
+      if (nextState.innings === 2 && nextState.status === "COMPLETED") {
+        const res = getMatchResultText(innings1Ref.current, nextState);
+        pushNotification({
+          category: "match-result",
+          title: "Match Completed · Demo Premier League",
+          body: res ?? "Match 24 completed.",
+          spoilerBody: "Match 24 has finished (hidden by Spoiler Shield).",
+          matchId: DEMO_MATCH_ID,
+        });
+      }
+
+      sharedLiveClient.ingestSingleEvent(event);
+      recordWinProbPoint(nextState);
+      triggerHighlight(event);
+      setLastUpdatedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+
+      return nextState;
+    });
+  }, [pushNotification, recordWinProbPoint, triggerHighlight]);
+
+  // Single global 3-second progression clock (lives in Provider so route switches never reset or pause it)
+  useEffect(() => {
+    if (!hydratedDemo || demoPaused) return;
+    if (matchState.status === "COMPLETED" || matchState.status === "ABANDONED") return;
+    const timer = window.setInterval(() => {
+      advanceDemoStep();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [advanceDemoStep, demoPaused, hydratedDemo, matchState.status]);
 
   const simulateAwayAndMissBalls = useCallback(() => {
     setConnectionStatus("RECONNECTING");
@@ -580,12 +892,24 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetDemoMatch = useCallback(() => {
-    const fresh = createInitialEngineStateM1();
+    const fresh = createFreshDemoMatchState();
+    scriptIdxRef.current = 0;
+    innings1Ref.current = null;
+    inningsBreakTicksRef.current = 0;
     setMatchState(fresh);
+    setInnings1State(null);
+    setWinProbHistory([initialWinProbPoint()]);
+    setDemoPaused(false);
     queuedIdxRef.current = 0;
     setMissedDeliveries([]);
-    sharedLiveClient.seedKnownSequence("m1", fresh.sequence, fresh.events.map((e) => e.eventId));
-    appendAuditLog("SIMULATOR_RESET", "match:m1", "success", "Reset demo fixture to 18.2 overs");
+    try {
+      window.localStorage.removeItem(DEMO_MATCH_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    sharedLiveClient.seedKnownSequence(DEMO_MATCH_ID, 0, []);
+    setLastUpdatedAt("0.0 overs · Restarted");
+    appendAuditLog("SIMULATOR_RESET", "match:demo", "success", "Reset HBH vs CPC demo fixture to 0/0 (0.0 overs)");
   }, [appendAuditLog]);
 
   const addMatch = useCallback((m: MatchInfo) => {
@@ -597,7 +921,7 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
     setMatches((list) =>
       list.map((m) => (m.id === matchId ? { ...m, status, ...(note ? { statusNote: note } : {}) } : m)),
     );
-    if (matchId === "m1") {
+    if (matchId === DEMO_MATCH_ID || matchId === "m1") {
       setMatchState((s) => ({ ...s, status }));
     }
     appendAuditLog("MATCH_STATUS_UPDATE", `match:${matchId}`, "success", note, undefined, status);
@@ -605,14 +929,14 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
 
   const submitPrediction = useCallback(
     (over: number, bucket: PredictionBucket) => {
-      const existing = predictions.find((p) => p.matchId === "m1" && p.over === over);
+      const existing = predictions.find((p) => (p.matchId === DEMO_MATCH_ID || p.matchId === "m1") && p.over === over);
       if (existing) {
         return { ok: false, message: `Prediction already locked for over ${over}.` };
       }
       const next: PredictionRecord = {
         id: `pred-${over}-${Date.now()}`,
-        matchId: "m1",
-        matchLabel: "CPC vs HBH",
+        matchId: DEMO_MATCH_ID,
+        matchLabel: "HBH vs CPC",
         over,
         bucket,
         locked: true,
@@ -625,7 +949,7 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
         title: `Prediction Locked · Over ${over}`,
         body: `Picked ${bucket} runs. Will settle when over completes (demo rule engine).`,
         spoilerBody: `Prediction locked for over ${over}.`,
-        matchId: "m1",
+        matchId: DEMO_MATCH_ID,
       });
       return { ok: true, message: `Locked ${bucket} runs for over ${over}.` };
     },
@@ -934,6 +1258,11 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       revealMatch,
       resetReveals,
       matchState,
+      innings1State,
+      winProbHistory,
+      demoPaused,
+      setDemoPaused,
+      advanceDemoStep,
       connectionStatus,
       lastUpdatedAt,
       missedDeliveries,
@@ -1019,6 +1348,10 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       revealMatch,
       resetReveals,
       matchState,
+      innings1State,
+      winProbHistory,
+      demoPaused,
+      advanceDemoStep,
       connectionStatus,
       lastUpdatedAt,
       missedDeliveries,

@@ -31,6 +31,9 @@ def get_engine() -> Optional[Engine]:
             url = url.replace("postgres://", "postgresql+psycopg://", 1)
         elif url.startswith("postgresql://"):
             url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+        if ("supabase.co" in url or "supabase.com" in url) and "sslmode=" not in url:
+            sep = "&" if "?" in url else "?"
+            url = f"{url}{sep}sslmode=require"
         _engine = create_engine(
             url,
             pool_pre_ping=True,

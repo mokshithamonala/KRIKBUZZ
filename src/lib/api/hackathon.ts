@@ -261,6 +261,158 @@ export const hackathonApi = {
     }),
 };
 
+export interface HistoricalReplaySummary {
+  replayId: string;
+  title: string;
+  series: string;
+  venue: string;
+  format: string;
+  isRealDataset: boolean;
+  datasetSource: string;
+  status: "REPLAY_LIVE" | "PAUSED" | "COMPLETED";
+  seq: number;
+  totalDeliveries: number;
+  score: number;
+  wickets: number;
+  overs: string;
+}
+
+export interface HistoricalReplayBall {
+  type: "ball";
+  seq: number;
+  matchId: string;
+  isHistoricalReplay: boolean;
+  isRealDataset: boolean;
+  datasetSource: string;
+  innings: number;
+  over: number;
+  overLabel: string;
+  batter: string;
+  bowler: string;
+  runsOffBat: number;
+  extras: number;
+  extraType: string;
+  isLegal: boolean;
+  isWicket: boolean;
+  dismissalType?: string | null;
+  outcome: string;
+  commentary: string;
+  score: number;
+  wickets: number;
+  overs: string;
+  target?: number | null;
+  status: string;
+  finalResult?: string | null;
+  timestamp: string;
+}
+
+export interface HistoricalReplayOverSummary {
+  over: number;
+  runs: number;
+  balls: Array<{
+    outcome: string;
+    runs: number;
+    isLegal: boolean;
+    overLabel: string;
+  }>;
+}
+
+export interface HistoricalReplayState {
+  replayId: string;
+  title: string;
+  series: string;
+  venue: string;
+  toss: string;
+  date: string;
+  format: string;
+  homeTeam: { code: string; name: string };
+  awayTeam: { code: string; name: string };
+  battingTeam: string;
+  bowlingTeam: string;
+  isHistoricalReplay: boolean;
+  isRealDataset: boolean;
+  datasetSource: string;
+  paused: boolean;
+  loop: boolean;
+  completed: boolean;
+  status: "REPLAY_LIVE" | "PAUSED" | "COMPLETED";
+  finalResult?: string | null;
+  innings: number;
+  innings1Summary?: { team: string; runs: number; wickets: number; overs: string } | null;
+  score: number;
+  wickets: number;
+  legalBalls: number;
+  overs: string;
+  target?: number | null;
+  runRate: number;
+  requiredRunRate?: number | null;
+  runsRequired?: number | null;
+  ballsRemaining?: number | null;
+  seq: number;
+  totalDeliveries: number;
+  striker: {
+    name: string;
+    runs: number;
+    balls: number;
+    fours: number;
+    sixes: number;
+    strikeRate: number;
+  };
+  nonStriker: {
+    name: string;
+    runs: number;
+    balls: number;
+    fours: number;
+    sixes: number;
+    strikeRate: number;
+  };
+  currentBowler: {
+    name: string;
+    overs: string;
+    runs: number;
+    wickets: number;
+    economy: number;
+  };
+  partnership: { runs: number; balls: number };
+  lastWicket?: {
+    batter: string;
+    bowler: string;
+    dismissal: string;
+    score: string;
+    over: string;
+  } | null;
+  recentOvers: HistoricalReplayOverSummary[];
+  latestBall?: HistoricalReplayBall | null;
+}
+
+export const replayApi = {
+  list: () => apiRequest<HistoricalReplaySummary[]>("/api/replays", { timeoutMs: 6_000 }),
+
+  state: (replayId: string) =>
+    apiRequest<HistoricalReplayState>(`/api/replays/${encodeURIComponent(replayId)}`, {
+      timeoutMs: 6_000,
+    }),
+
+  ballsSince: (replayId: string, since = 0) =>
+    apiRequest<HistoricalReplayBall[]>(
+      `/api/replays/${encodeURIComponent(replayId)}/balls?since=${Math.max(0, Math.floor(since))}`,
+      { timeoutMs: 6_000 },
+    ),
+
+  control: (
+    replayId: string,
+    action: "pause" | "resume" | "restart" | "set_loop",
+    loop?: boolean,
+  ) =>
+    apiRequest<HistoricalReplayState>(
+      `/api/replays/${encodeURIComponent(replayId)}/control`,
+      {
+        method: "POST",
+        body: loop !== undefined ? { action, loop } : { action },
+      },
+    ),
+};
+
 export type HackathonWsMessage =
   | HackathonBallEvent
   | { type: "chat"; message: string; author?: string; userId?: string; id?: string; timestamp?: string }

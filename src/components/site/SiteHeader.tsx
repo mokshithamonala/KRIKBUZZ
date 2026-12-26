@@ -35,7 +35,8 @@ import { Logo } from "./Logo";
 
 const primaryNav = [
   { to: "/", label: "Home" },
-  { to: "/live-matches", label: "Live Matches" },
+  { to: "/live-matches", label: "Live & Schedule" },
+  { to: "/match-centre", label: "Match Centre" },
   { to: "/experiences", label: "Experiences" },
   { to: "/leaderboard", label: "Leaderboard" },
 ] as const;
@@ -120,16 +121,14 @@ export function SiteHeader() {
 
   return (
     <>
-      <header className="glass-strong fixed inset-x-0 top-0 z-50 border-x-0 border-t-0 border-b border-border/60">
+      <header className="fixed inset-x-0 top-0 z-50 border-b border-[#E1E7E3] bg-white/95 backdrop-blur-md">
         <div className="shell grid h-[4.25rem] grid-cols-[auto_1fr_auto] items-center gap-6">
-          {/* Left: Brand lockup */}
           <Link to="/" aria-label="KRIKBUZZ LIVE home" className="shrink-0">
             <Logo showLive={hasLiveMatch} />
           </Link>
 
-          {/* Centre: Primary OTT Navigation */}
           <nav
-            className="hidden items-center justify-center gap-2 lg:flex"
+            className="hidden items-center justify-center gap-1 lg:flex"
             aria-label="Main navigation"
           >
             {primaryNav.map((item) => {
@@ -142,16 +141,16 @@ export function SiteHeader() {
                   key={item.to}
                   to={item.to}
                   className={cn(
-                    "relative whitespace-nowrap rounded-lg px-4 py-2 text-[0.9375rem] font-semibold tracking-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "relative whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B]",
                     active
-                      ? "text-foreground"
-                      : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+                      ? "text-[#087F5B]"
+                      : "text-[#18231F]/80 hover:bg-[#F4F7F5] hover:text-[#173D32]",
                   )}
                 >
                   {item.label}
                   {active ? (
                     <span
-                      className="absolute inset-x-4 bottom-0.5 h-0.5 rounded-full bg-primary"
+                      className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[#087F5B]"
                       aria-hidden="true"
                     />
                   ) : null}
@@ -160,12 +159,11 @@ export function SiteHeader() {
             })}
           </nav>
 
-          {/* Right: Search, Notifications, Profile Avatar */}
           <div className="flex shrink-0 items-center justify-end gap-1.5">
             <Button
               variant="ghost"
               size="icon"
-              className="size-9 rounded-full text-muted-foreground hover:text-foreground"
+              className="size-9 rounded-full text-[#18231F]/80 hover:bg-[#F4F7F5] hover:text-[#087F5B]"
               onClick={() => setSearchOpen(true)}
               aria-label="Search matches and features"
             >
@@ -175,13 +173,13 @@ export function SiteHeader() {
             <Button
               variant="ghost"
               size="icon"
-              className="relative size-9 rounded-full text-muted-foreground hover:text-foreground"
+              className="relative size-9 rounded-full text-[#18231F]/80 hover:bg-[#F4F7F5] hover:text-[#087F5B]"
               onClick={() => setNotificationDrawerOpen(true)}
               aria-label={`Notifications (${unreadCount} unread)`}
             >
               <Bell className="size-4" />
               {unreadCount > 0 ? (
-                <span className="absolute right-1.5 top-1.5 flex size-2 rounded-full bg-live ring-2 ring-background" />
+                <span className="absolute right-1.5 top-1.5 flex size-2 rounded-full bg-[#C83C49] ring-2 ring-white" />
               ) : null}
             </Button>
 
@@ -190,7 +188,7 @@ export function SiteHeader() {
                 <button
                   type="button"
                   aria-label="Open profile menu"
-                  className="hidden size-9 items-center justify-center rounded-full border border-border/70 bg-secondary/80 text-xs font-semibold text-foreground transition-colors hover:border-primary/60 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
+                  className="hidden size-9 items-center justify-center rounded-full border border-[#E1E7E3] bg-[#F4F7F5] text-xs font-bold text-[#173D32] transition-colors hover:border-[#087F5B] hover:bg-[#087F5B]/10 sm:inline-flex"
                 >
                   {isAuthenticated && user.avatarInitials ? (
                     user.avatarInitials
@@ -199,12 +197,12 @@ export function SiteHeader() {
                   )}
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="glass-strong w-56">
+              <DropdownMenuContent align="end" className="w-56 border-[#E1E7E3] bg-white">
                 <DropdownMenuLabel className="flex flex-col gap-0.5">
-                  <span className="text-sm font-semibold text-foreground">
+                  <span className="text-sm font-bold text-[#18231F]">
                     {isAuthenticated ? user.displayName : "Guest Fan"}
                   </span>
-                  <span className="text-xs font-normal text-muted-foreground">
+                  <span className="text-xs font-normal text-[#68756F]">
                     {isAuthenticated ? `@${user.username}` : "Sign in to sync points"}
                   </span>
                 </DropdownMenuLabel>
@@ -215,13 +213,13 @@ export function SiteHeader() {
                 >
                   <span className="flex items-center gap-2">
                     {shieldOn ? (
-                      <Shield className="size-3.5 text-gold" />
+                      <Shield className="size-3.5 text-[#A57E12]" />
                     ) : (
-                      <ShieldOff className="size-3.5" />
+                      <ShieldOff className="size-3.5 text-[#68756F]" />
                     )}
                     Spoiler Shield
                   </span>
-                  <span className={cn("text-[0.65rem] font-semibold uppercase", shieldOn ? "text-gold" : "text-muted-foreground")}>
+                  <span className={cn("text-[10px] font-bold uppercase", shieldOn ? "text-[#A57E12]" : "text-[#68756F]")}>
                     {shieldOn ? "On" : "Off"}
                   </span>
                 </DropdownMenuItem>
@@ -236,13 +234,13 @@ export function SiteHeader() {
                     Catch Up
                   </span>
                   {missedDeliveries.length > 0 ? (
-                    <span className="text-[0.65rem] font-semibold text-pitch">
+                    <span className="text-[10px] font-bold text-[#087F5B]">
                       {missedDeliveries.length}
                     </span>
                   ) : null}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuLabel className="text-[0.65rem] uppercase tracking-wider text-muted-foreground">
+                <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-[#68756F]">
                   Match Tools
                 </DropdownMenuLabel>
                 {matchToolsNav.map((item) => (
@@ -251,13 +249,13 @@ export function SiteHeader() {
                   </DropdownMenuItem>
                 ))}
                 <DropdownMenuSeparator />
-                <DropdownMenuLabel className="text-[0.65rem] uppercase tracking-wider text-muted-foreground">
+                <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-[#68756F]">
                   Account
                 </DropdownMenuLabel>
                 {accountNav.map((item) => (
                   <DropdownMenuItem key={item.to} asChild>
                     <Link to={item.to} className="flex items-center gap-2">
-                      {item.to === "/admin" ? <ShieldAlert className="size-3.5 text-gold" /> : null}
+                      {item.to === "/admin" ? <ShieldAlert className="size-3.5 text-[#A57E12]" /> : null}
                       {item.label}
                     </Link>
                   </DropdownMenuItem>
@@ -267,7 +265,7 @@ export function SiteHeader() {
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       onSelect={() => void logoutSession()}
-                      className="cursor-pointer text-live focus:text-live"
+                      className="cursor-pointer text-[#C83C49] focus:text-[#C83C49]"
                     >
                       <LogOut className="mr-2 size-3.5" />
                       Sign Out
@@ -288,8 +286,8 @@ export function SiteHeader() {
                   <Menu className="size-4" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="right" className="glass-strong flex w-80 flex-col border-l p-0">
-                <SheetTitle className="flex h-16 items-center border-b px-4">
+              <SheetContent side="right" className="flex w-80 flex-col border-l border-[#E1E7E3] bg-white p-0">
+                <SheetTitle className="flex h-16 items-center border-b border-[#E1E7E3] px-4">
                   <Logo showLive={hasLiveMatch} />
                 </SheetTitle>
                 <div className="flex-1 space-y-5 overflow-y-auto p-4">
@@ -300,7 +298,7 @@ export function SiteHeader() {
                     { title: "Account", items: accountNav },
                   ].map((group) => (
                     <div key={group.title}>
-                      <p className="mb-1.5 px-2.5 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground">
+                      <p className="mb-1.5 px-2.5 text-[10px] font-bold uppercase tracking-widest text-[#68756F]">
                         {group.title}
                       </p>
                       <div className="flex flex-col gap-0.5">
@@ -309,7 +307,7 @@ export function SiteHeader() {
                             key={item.to}
                             to={item.to}
                             onClick={() => setMenuOpen(false)}
-                            className="rounded-lg px-2.5 py-2 text-sm font-medium text-foreground/85 transition-colors hover:bg-accent hover:text-foreground"
+                            className="rounded-lg px-2.5 py-2 text-sm font-medium text-[#18231F] transition-colors hover:bg-[#F4F7F5] hover:text-[#087F5B]"
                           >
                             {item.label}
                           </Link>
@@ -325,24 +323,24 @@ export function SiteHeader() {
       </header>
 
       <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
-        <DialogContent className="glass-strong max-w-lg border-border/70 p-0">
-          <DialogHeader className="border-b border-border/60 px-4 py-3">
+        <DialogContent className="max-w-lg border-[#E1E7E3] bg-white p-0">
+          <DialogHeader className="border-b border-[#E1E7E3] px-4 py-3">
             <DialogTitle className="sr-only">Search KRIKBUZZ LIVE</DialogTitle>
             <div className="flex items-center gap-2">
-              <Search className="size-4 shrink-0 text-muted-foreground" />
+              <Search className="size-4 shrink-0 text-[#68756F]" />
               <Input
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search matches, teams, or features..."
-                className="h-8 border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
+                className="h-8 border-0 bg-transparent px-0 text-sm text-[#18231F] shadow-none focus-visible:ring-0"
               />
             </div>
           </DialogHeader>
           <div className="max-h-80 space-y-4 overflow-y-auto p-3">
             {filteredMatches.length > 0 ? (
               <div>
-                <p className="mb-1.5 px-2 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground">
+                <p className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-widest text-[#68756F]">
                   Matches
                 </p>
                 <div className="flex flex-col gap-0.5">
@@ -351,14 +349,14 @@ export function SiteHeader() {
                       key={m.id}
                       type="button"
                       onClick={() => goTo(`/match-centre/${m.id}`)}
-                      className="flex items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-accent"
+                      className="flex items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-[#F4F7F5]"
                     >
-                      <span className="truncate font-medium">
+                      <span className="truncate font-semibold text-[#18231F]">
                         {m.home} vs {m.away}
                       </span>
-                      <span className="ml-2 shrink-0 text-xs text-muted-foreground">
+                      <span className="ml-2 shrink-0 text-xs text-[#68756F]">
                         {m.status === "LIVE" ? (
-                          <span className="font-semibold text-live">LIVE</span>
+                          <span className="font-bold text-[#C83C49]">LIVE</span>
                         ) : (
                           m.format
                         )}
@@ -371,7 +369,7 @@ export function SiteHeader() {
 
             {filteredRoutes.length > 0 ? (
               <div>
-                <p className="mb-1.5 px-2 text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground">
+                <p className="mb-1.5 px-2 text-[10px] font-bold uppercase tracking-widest text-[#68756F]">
                   Navigate
                 </p>
                 <div className="grid grid-cols-2 gap-1">
@@ -380,7 +378,7 @@ export function SiteHeader() {
                       key={r.to}
                       type="button"
                       onClick={() => goTo(r.to)}
-                      className="rounded-lg px-2.5 py-2 text-left text-sm text-foreground/85 transition-colors hover:bg-accent hover:text-foreground"
+                      className="rounded-lg px-2.5 py-2 text-left text-sm text-[#18231F] transition-colors hover:bg-[#F4F7F5] hover:text-[#087F5B]"
                     >
                       {r.label}
                     </button>

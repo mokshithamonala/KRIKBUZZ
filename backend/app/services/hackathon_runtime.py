@@ -156,13 +156,27 @@ class HackathonRuntime:
         if admin_email and admin_pass:
             self._create_user_internal(admin_email.lower(), admin_pass, "Admin", role="admin")
 
-        # Seed 6 opening deliveries so the `demo` match always has immediate verified state.
-        for _ in range(6):
-            self._emit_next_delivery_sync()
+        # Fresh demo match ALWAYS starts strictly at 0/0 (0.0 overs) after toss.
+        # Deliveries are released automatically every 3 seconds once the runtime tick loop runs.
+
+    def configure_from_env(
+        self,
+        *,
+        jwt_secret: Optional[str] = None,
+        admin_email: Optional[str] = None,
+        admin_password: Optional[str] = None,
+    ) -> None:
+        """Apply settings loaded from `backend/.env` via Pydantic Settings at server startup."""
+        if jwt_secret and jwt_secret.strip() and "YOUR_SUPABASE" not in jwt_secret:
+            self.jwt_secret = jwt_secret.strip()
+        if admin_email and admin_password:
+            norm = admin_email.lower().strip()
+            if norm not in self.users_by_email:
+                self._create_user_internal(norm, admin_password, "Admin", role="admin")
 
     def _new_innings_state(self, *, innings: int, target: Optional[int]) -> InningsState:
-        batters = ("A. Mehra", "R. Nair") if innings == 1 else ("S. Patel", "K. Iyer")
-        bowler = "H. Sandhu" if innings == 1 else "M. Verma"
+        batters = ("Ravi Fernando", "Theo Blake") if innings == 1 else ("Daniel Brooks", "Kabir Verma")
+        bowler = "Dev Sandhu" if innings == 1 else "Benji Cole"
         return InningsState(
             match_id="demo",
             innings=innings,
@@ -335,12 +349,14 @@ class HackathonRuntime:
                 "id": "demo",
                 "mode": "DEMO",
                 "isDemo": True,
-                "series": "KRIKBUZZ Demo T20 Series",
+                "series": "Demo Premier League · Match 24",
+                "venue": "Skyline Oval",
+                "toss": "Harbour Hurricanes won the toss and elected to bat first",
                 "matchCycleId": self.match_cycle_id,
                 "cycleNumber": self.cycle_number,
                 "status": self.state.status,
-                "homeTeam": {"code": "CPC", "name": "Coastal Pioneers"},
-                "awayTeam": {"code": "HBH", "name": "Harbour Hawks"},
+                "homeTeam": {"code": "HBH", "name": "Harbour Hurricanes"},
+                "awayTeam": {"code": "CPC", "name": "Capital Chargers"},
                 "innings": self.state.innings,
                 "score": self.state.total_runs,
                 "wickets": self.state.wickets,

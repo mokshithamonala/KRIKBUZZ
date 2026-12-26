@@ -21,6 +21,7 @@ from app.integrations.redis import redis_manager
 from app.realtime.connection_manager import connection_manager
 from app.schemas.common import HealthDependency, HealthResponse
 from app.services.hackathon_runtime import hackathon_runtime
+from app.services.historical_replay import historical_replay_manager
 
 
 async def _demo_simulator_loop(stop_event: asyncio.Event) -> None:
@@ -32,10 +33,18 @@ async def _demo_simulator_loop(stop_event: asyncio.Event) -> None:
         except asyncio.TimeoutError:
             event = await hackathon_runtime.simulate_delivery()
             await connection_manager.broadcast_match("demo", event)
+            for replay_id, replay_ball in await historical_replay_manager.tick_all():
+                await connection_manager.broadcast_match(replay_id, replay_ball)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+    cfg = get_settings()
+    hackathon_runtime.configure_from_env(
+        jwt_secret=cfg.supabase_jwt_secret or None,
+        admin_email=cfg.demo_admin_email or None,
+        admin_password=cfg.demo_admin_password or None,
+    )
     await redis_manager.connect()
     stop_event = asyncio.Event()
     sim_task = asyncio.create_task(_demo_simulator_loop(stop_event))
@@ -86,7 +95,7 @@ async def security_and_rate_limit_middleware(request: Request, call_next):
     if cl and cl.isdigit() and int(cl) > MAX_BODY_BYTES:
         return JSONResponse(status_code=413, content={"error": {"code": "PAYLOAD_TOO_LARGE", "message": "Request body too large"}})
 
-    if request.url.path != "/health":
+    if request.url.path not in ("/health", "/api/health", "/api/health/services"):
         ip = request.client.host if request.client else "unknown"
         now = time.monotonic()
         bucket = _rate_buckets[ip]

@@ -40,7 +40,7 @@ class TestHackathonContract(unittest.TestCase):
         user_a = self.rt.verify_bearer(f"Bearer {tok_a}")
         user_b = self.rt.verify_bearer(f"Bearer {tok_b}")
 
-        # Initial seed emitted 6 balls (5 legal -> over 0.5, completed_overs == 0)
+        # Fresh runtime starts strictly at 0/0 (0.0 overs, completed_overs == 0)
         # Predict over 2 (always open)
         self.rt.submit_prediction(user_a, match_id="demo", innings=1, over=2, bucket="6-10")
         self.rt.submit_prediction(user_b, match_id="demo", innings=1, over=2, bucket="0-5")
@@ -49,8 +49,9 @@ class TestHackathonContract(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.rt.submit_prediction(user_a, match_id="demo", innings=1, over=2, bucket="11+")
 
-        # Complete over 1 and over 2 with deterministic legal balls: over 2 totals 6 runs ("6-10")
-        asyncio.run(self.rt.simulate_delivery({"runs_off_bat": 0, "extra_type": "none"}))  # completes over 1
+        # Complete over 1 (6 legal balls) and over 2 (6 runs = "6-10")
+        for _ in range(6):
+            asyncio.run(self.rt.simulate_delivery({"runs_off_bat": 0, "extra_type": "none"}))  # completes over 1
         for _ in range(6):
             asyncio.run(self.rt.simulate_delivery({"runs_off_bat": 1, "extra_type": "none"}))
 
@@ -79,6 +80,13 @@ class TestHackathonContract(unittest.TestCase):
             self.rt.post_chat(user, match_id="demo", message="Message 6")
 
     def test_grounded_ask_and_ball_replay(self) -> None:
+        # Starts cleanly at 0/0 with zero balls
+        self.assertEqual(self.rt.state.total_runs, 0)
+        self.assertEqual(self.rt.state.legal_balls, 0)
+
+        for _ in range(6):
+            asyncio.run(self.rt.simulate_delivery())
+
         ans_top = self.rt.answer_question("Who is the top scorer?")
         self.assertIn("runs", ans_top["answer"])
         self.assertTrue(ans_top["grounded"])

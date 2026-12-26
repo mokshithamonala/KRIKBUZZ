@@ -5,7 +5,10 @@ import {
   History,
   Info,
   MapPin,
+  Pause,
+  Play,
   Radio,
+  RotateCcw,
   Server,
   Shield,
   Sparkles,
@@ -15,35 +18,54 @@ import {
 import { useEffect, useMemo, useState } from "react";
 
 import { BroadcastVideoPlayer } from "@/components/video/BroadcastVideoPlayer";
-import { TeamCrest } from "@/components/site/TeamCrest";
 import { Button } from "@/components/ui/button";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
+import { getMatchResultText } from "@/data/demo-match-sequence";
 import {
   adaptCommentaryText,
   commentaryLanguageLabels,
   commentaryStyleLabels,
 } from "@/data/platform-data";
-import { hackathonApi, isBackendConfigured, type LiveCricketResponse } from "@/lib/api";
-import { formatOvers, getRemainingInfo } from "@/lib/cricket-engine";
+import {
+  hackathonApi,
+  isBackendConfigured,
+  replayApi,
+  type HistoricalReplayState,
+  type LiveCricketResponse,
+} from "@/lib/api";
+import { formatOvers } from "@/lib/cricket-engine";
 import { teams } from "@/lib/demo-data";
 import { cn } from "@/lib/utils";
-import type { CommentaryLanguage, CommentaryStyle, DeliveryEvent, DeliveryOutcome } from "@/types/cricket";
+import type {
+  CommentaryLanguage,
+  CommentaryStyle,
+  DeliveryEvent,
+  DeliveryOutcome,
+} from "@/types/cricket";
 import { AnimatedPitchStage } from "./AnimatedPitchStage";
 import { AskMatchAI } from "./AskMatchAI";
 import { BallVisionAnalytics } from "./BallVisionAnalytics";
-import { BroadcastScoreboard } from "./BroadcastScoreboard";
-import { MatchJourneyTimeline } from "./MatchJourneyTimeline";
+import { BroadcastScoreboard, type ScoreboardOverGroup } from "./BroadcastScoreboard";
+import { KeyMomentsTab, MatchUpdatesTab } from "./KeyMomentsAndUpdates";
+import { MatchOverviewTab } from "./MatchOverviewTab";
+import { OverTrackerTab } from "./OverTrackerTab";
 import { PlayAlongPanel } from "./PlayAlongPanel";
+import { PlayingXITab } from "./PlayingXITab";
 import { ProScorecard } from "./ProScorecard";
+import { WinProbabilityCard } from "./WinProbabilityCard";
 
 export type MatchExperienceMode = "demo" | "replay" | "live";
 
 export const MATCH_CENTRE_TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "live", label: "Live" },
   { id: "scorecard", label: "Scorecard" },
+  { id: "squads", label: "Playing XI" },
+  { id: "overs", label: "Over Tracker" },
+  { id: "analytics", label: "Analytics" },
+  { id: "moments", label: "Key Moments" },
   { id: "commentary", label: "Commentary" },
-  { id: "journey", label: "Match Journey" },
-  { id: "ball-vision", label: "Ball Vision" },
-  { id: "statistics", label: "Statistics" },
+  { id: "updates", label: "Match Updates" },
   { id: "ai", label: "Ask AI" },
 ] as const;
 
@@ -53,36 +75,34 @@ const MODE_META: {
   desc: string;
   icon: typeof Activity;
 }[] = [
-  { id: "demo", label: "DEMO LIVE", desc: "Interactive simulated match engine", icon: Radio },
-  { id: "replay", label: "HISTORICAL REPLAY", desc: "Authorized YouTube stream (ECN T20I 2024)", icon: Tv },
-  { id: "live", label: "LIVE CRICKET", desc: "Provider-backed external live feeds", icon: Server },
+  { id: "demo", label: "Demo Live", desc: "Continuous simulated match engine", icon: Radio },
+  { id: "replay", label: "Historical Replay", desc: "Authorized YouTube stream (ECN T20I 2024)", icon: Tv },
+  { id: "live", label: "Live Cricket", desc: "Provider-backed external live feeds", icon: Server },
 ];
 
 const outcomeTone: Record<DeliveryOutcome, string> = {
-  dot: "bg-surface-elevated text-muted-foreground border border-border",
-  "1": "bg-surface-elevated text-foreground border border-border",
-  "2": "bg-surface-elevated text-foreground border border-border",
-  "3": "bg-surface-elevated text-foreground border border-border",
-  "4": "bg-primary text-primary-foreground",
-  "6": "bg-pitch text-pitch-foreground",
-  W: "bg-live text-white",
-  WD: "bg-gold/20 text-gold border border-gold/40",
-  NB: "bg-purple/20 text-purple border border-purple/40",
-  B: "bg-surface-elevated text-primary-glow border border-border",
-  LB: "bg-surface-elevated text-primary-glow border border-border",
+  dot: "bg-[#F4F7F5] text-[#68756F] border border-[#E1E7E3]",
+  "1": "bg-[#F4F7F5] text-[#18231F] border border-[#E1E7E3]",
+  "2": "bg-[#F4F7F5] text-[#18231F] border border-[#E1E7E3]",
+  "3": "bg-[#F4F7F5] text-[#18231F] border border-[#E1E7E3]",
+  "4": "bg-[#087F5B] text-white",
+  "6": "bg-[#173D32] text-[#F5D67B]",
+  W: "bg-[#C83C49] text-white",
+  WD: "bg-[#D4A72C]/15 text-[#7A5B0B] border border-[#D4A72C]/40",
+  NB: "bg-[#D4A72C]/15 text-[#7A5B0B] border border-[#D4A72C]/40",
+  B: "bg-[#F4F7F5] text-[#173D32] border border-[#E1E7E3]",
+  LB: "bg-[#F4F7F5] text-[#173D32] border border-[#E1E7E3]",
 };
 
-function getInitials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("");
+function normalizeTabId(tab: string): string {
+  if (tab === "journey") return "moments";
+  if (tab === "ball-vision" || tab === "statistics") return "analytics";
+  if (MATCH_CENTRE_TABS.some((t) => t.id === tab)) return tab;
+  return "live";
 }
 
 export function MatchCentreView({
-  matchId = "m1",
+  matchId = "demo",
   mode: controlledMode,
   onModeChange,
   activeTab,
@@ -96,6 +116,10 @@ export function MatchCentreView({
 }) {
   const {
     matchState,
+    innings1State,
+    winProbHistory,
+    demoPaused,
+    setDemoPaused,
     matches,
     preferences,
     updatePreferences,
@@ -106,12 +130,21 @@ export function MatchCentreView({
     lastUpdatedAt,
     setCatchUpOpen,
     missedDeliveries,
+    resetDemoMatch,
   } = useKrikbuzz();
 
   const [localMode, setLocalMode] = useState<MatchExperienceMode>(controlledMode ?? "demo");
   const mode = controlledMode ?? localMode;
   const [liveFeed, setLiveFeed] = useState<LiveCricketResponse | null>(null);
   const [liveLoading, setLiveLoading] = useState(false);
+
+  // Commentary filter states
+  const [commentaryFilter, setCommentaryFilter] = useState<"all" | "wickets" | "boundaries">("all");
+  const [commentaryInnings, setCommentaryInnings] = useState<"all" | 1 | 2>("all");
+
+  // Optional backend server-authoritative Historical Replay state
+  const [serverReplay, setServerReplay] = useState<HistoricalReplayState | null>(null);
+  const [serverReplayBusy, setServerReplayBusy] = useState(false);
 
   useEffect(() => {
     if (mode !== "live" || !isBackendConfigured()) return;
@@ -141,65 +174,162 @@ export function MatchCentreView({
     };
   }, [mode]);
 
+  useEffect(() => {
+    if (mode !== "demo" || !isBackendConfigured()) {
+      setServerReplay(null);
+      return;
+    }
+    let cancelled = false;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    let activeReplayId: string | null = null;
+
+    replayApi
+      .list()
+      .then((list) => {
+        if (cancelled || list.length === 0) return;
+        activeReplayId = list[0]!.replayId;
+        return replayApi.state(activeReplayId);
+      })
+      .then((st) => {
+        if (cancelled || !st) return;
+        setServerReplay(st);
+        timer = setInterval(() => {
+          if (!activeReplayId) return;
+          replayApi
+            .state(activeReplayId)
+            .then((next) => {
+              if (!cancelled) setServerReplay(next);
+            })
+            .catch(() => {
+              // keep last known state silently
+            });
+        }, 3000);
+      })
+      .catch(() => {
+        if (!cancelled) setServerReplay(null);
+      });
+
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+    };
+  }, [mode]);
+
+  async function handleReplayControl(action: "pause" | "resume" | "restart") {
+    if (serverReplay) {
+      setServerReplayBusy(true);
+      try {
+        const next = await replayApi.control(serverReplay.replayId, action);
+        setServerReplay(next);
+      } finally {
+        setServerReplayBusy(false);
+      }
+      return;
+    }
+    if (action === "pause") setDemoPaused(true);
+    else if (action === "resume") setDemoPaused(false);
+    else {
+      resetDemoMatch();
+    }
+  }
+
   function selectMode(next: MatchExperienceMode) {
     if (onModeChange) onModeChange(next);
     else setLocalMode(next);
   }
 
-  const matchMeta = matches.find((m) => m.id === matchId) ?? matches[0]!;
+  const effectiveMatchId = matchId === "m1" ? "demo" : matchId;
+  const matchMeta = matches.find((m) => m.id === effectiveMatchId) ?? matches[0]!;
   const bat = teams[matchState.battingTeam];
   const bowl = teams[matchState.bowlingTeam];
-  const striker = matchState.batters[matchState.striker];
-  const nonStriker = matchState.batters[matchState.nonStriker];
-  const bowler = matchState.bowlers[matchState.currentBowler];
-  const rem = getRemainingInfo(
-    matchState.target,
-    matchState.totalRuns,
-    matchState.legalBalls,
-    matchState.maxOvers,
-  );
 
   const isMasked =
     preferences.spoiler.enabled &&
     preferences.spoiler.hideLiveScores &&
-    !manualRevealedIds.has(matchId);
+    !manualRevealedIds.has(effectiveMatchId);
 
-  const normalizedTab = MATCH_CENTRE_TABS.some((t) => t.id === activeTab)
-    ? activeTab
-    : "scorecard";
+  const normalizedTab = normalizeTabId(activeTab);
 
-  const delaySteps = Math.min(
-    matchState.events.length - 1,
-    Math.floor(preferences.timelineDelaySeconds / 30),
-  );
-  const visibleEvents = matchState.events.slice(Math.max(0, delaySteps));
+  const visibleEvents = matchState.events;
 
-  // Group commentary events by over number for clear over separators
+  // Complete commentary across innings 1 & 2, respecting filters (strictly released events)
+  const combinedCommentaryEvents = useMemo(() => {
+    const e1 = matchState.innings === 1 ? matchState.events : innings1State?.events ?? [];
+    const e2 = matchState.innings === 2 ? matchState.events : [];
+    const base =
+      commentaryInnings === 1
+        ? e1
+        : commentaryInnings === 2
+          ? e2
+          : [...e2, ...e1];
+    return base.filter((e) => {
+      if (commentaryFilter === "wickets") return e.isWicket;
+      if (commentaryFilter === "boundaries") return e.runsOffBat === 4 || e.runsOffBat === 6;
+      return true;
+    });
+  }, [commentaryFilter, commentaryInnings, innings1State?.events, matchState.events, matchState.innings]);
+
   const commentaryGroups = useMemo(() => {
-    const groups: { over: number; events: DeliveryEvent[] }[] = [];
-    for (const ev of visibleEvents) {
+    const groups: { key: string; innings: 1 | 2; over: number; events: DeliveryEvent[] }[] = [];
+    for (const ev of combinedCommentaryEvents) {
       const ov = Number(ev.overLabel.split(".")[0] ?? 0);
+      const key = `${ev.innings}-${ov}`;
       const existing = groups[groups.length - 1];
-      if (existing && existing.over === ov) {
+      if (existing && existing.key === key) {
         existing.events.push(ev);
       } else {
-        groups.push({ over: ov, events: [ev] });
+        groups.push({ key, innings: ev.innings, over: ov, events: [ev] });
       }
     }
     return groups;
+  }, [combinedCommentaryEvents]);
+
+  const demoRecentOvers = useMemo<ScoreboardOverGroup[]>(() => {
+    const map = new Map<number, ScoreboardOverGroup>();
+    const chronological = [...visibleEvents].reverse();
+    for (const ev of chronological) {
+      const ovIdx = Number(ev.overLabel.split(".")[0] ?? 0);
+      const ovNum = ovIdx + 1;
+      const group = map.get(ovNum) ?? { over: ovNum, runs: 0, balls: [] };
+      const ballRuns = ev.runsOffBat + ev.extras;
+      group.runs += ballRuns;
+      group.balls.push({
+        outcome: ev.outcome,
+        runs: ballRuns,
+        isLegal: ev.isLegal,
+        overLabel: ev.overLabel,
+      });
+      map.set(ovNum, group);
+    }
+    return [...map.values()].sort((a, b) => a.over - b.over).slice(-3);
   }, [visibleEvents]);
 
-  const backendReady = isBackendConfigured();
+  const finalResult = getMatchResultText(
+    innings1State,
+    matchState.innings === 2 ? matchState : null,
+  );
+
+  const innings1Summary =
+    matchState.innings === 2 && innings1State
+      ? {
+          team: innings1State.battingTeam,
+          runs: innings1State.totalRuns,
+          wickets: innings1State.wickets,
+          overs: formatOvers(innings1State.legalBalls),
+        }
+      : null;
+
   const isEmergency = preferences.connectivityMode === "EMERGENCY";
+  const backendReady = isBackendConfigured();
 
   if (isEmergency) {
     return (
       <div className="shell py-8 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold/40 bg-gold/10 px-5 py-3 text-sm text-gold">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D4A72C]/40 bg-[#D4A72C]/10 px-5 py-3 text-sm text-[#7A5B0B]">
           <span>Low-Internet Text Scoreboard Mode Active</span>
           <Button
             size="sm"
-            variant="glass"
+            variant="outline"
             onClick={() => updatePreferences({ connectivityMode: "NORMAL" })}
           >
             Restore Full Mode
@@ -209,7 +339,7 @@ export function MatchCentreView({
           matchMeta={matchMeta}
           matchState={matchState}
           isMasked={isMasked}
-          onReveal={() => revealMatch(matchId)}
+          onReveal={() => revealMatch(effectiveMatchId)}
           connectionLabel={`${connectionStatus} · ${lastUpdatedAt}`}
         />
       </div>
@@ -217,27 +347,27 @@ export function MatchCentreView({
   }
 
   return (
-    <div className="shell py-6 sm:py-8 space-y-6">
-      {/* Experience Mode Switcher — Strictly separates Demo, Replay, and Live Cricket */}
-      <div className="flex flex-col gap-4 border-b border-border/70 pb-5 lg:flex-row lg:items-center lg:justify-between">
+    <div className="shell py-6 sm:py-8 space-y-5">
+      {/* Top Match Centre Bar + Mode Switcher */}
+      <div className="flex flex-col gap-4 border-b border-[#E1E7E3] pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
-          <h1 className="font-sans text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#18231F] sm:text-3xl">
             {mode === "replay"
               ? "ECN Continental Cup T20I 2024 — Finals Day"
               : mode === "live"
                 ? "Live Cricket Feeds"
                 : matchMeta.series}
           </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#68756F]">
             {mode === "demo" ? (
               <>
-                <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="size-4" />
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="size-3.5 text-[#087F5B]" />
                   {matchMeta.venue}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Wifi className="size-4 text-pitch" />
+                <span className="inline-flex items-center gap-1">
+                  <Wifi className="size-3.5 text-[#087F5B]" />
                   {connectionStatus}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -255,7 +385,7 @@ export function MatchCentreView({
           <div
             role="tablist"
             aria-label="Match experience mode"
-            className="inline-flex flex-wrap rounded-xl border border-border bg-surface p-1"
+            className="inline-flex flex-wrap rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] p-1"
           >
             {MODE_META.map((m) => {
               const active = mode === m.id;
@@ -267,10 +397,10 @@ export function MatchCentreView({
                   aria-selected={active}
                   onClick={() => selectMode(m.id)}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold tracking-wide transition-colors sm:text-[0.8125rem]",
+                    "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
                     active
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground",
+                      ? "bg-[#087F5B] text-white"
+                      : "text-[#68756F] hover:text-[#18231F]",
                   )}
                 >
                   <m.icon className="size-3.5" />
@@ -282,21 +412,21 @@ export function MatchCentreView({
 
           {mode === "demo" ? (
             <Button
-              variant="glass"
+              variant="outline"
               size="sm"
-              className="h-10"
+              className="h-9 border-[#E1E7E3] bg-white text-[#18231F] hover:bg-[#F4F7F5]"
               onClick={() =>
                 missedDeliveries.length > 0 ? setCatchUpOpen(true) : simulateAwayAndMissBalls()
               }
             >
-              <History className="size-4" />
+              <History className="size-3.5" />
               Catch-Up
             </Button>
           ) : null}
         </div>
       </div>
 
-      {/* MODE: HISTORICAL REPLAY (Independent Authorized YouTube/HLS Stream) */}
+      {/* MODE: HISTORICAL REPLAY (Isolated Authorized YouTube Stream) */}
       {mode === "replay" ? (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,2.3fr)_minmax(20rem,1fr)] lg:items-start">
           <div className="space-y-4">
@@ -305,45 +435,45 @@ export function MatchCentreView({
               title="ECN Continental Cup T20I 2024 Finals Day — Authorized YouTube Stream"
               matchStatus="HISTORICAL REPLAY"
             />
-            <div className="flex items-start gap-3 rounded-xl border border-primary/30 bg-primary/5 px-5 py-4 text-sm text-foreground/90">
-              <Info className="mt-0.5 size-4 shrink-0 text-primary" />
+            <div className="flex items-start gap-3 rounded-xl border border-[#087F5B]/25 bg-[#087F5B]/5 px-5 py-4 text-sm text-[#18231F]">
+              <Info className="mt-0.5 size-4 shrink-0 text-[#087F5B]" />
               <div>
-                <p className="font-semibold">Independent Video Stream</p>
-                <p className="mt-0.5 text-muted-foreground">
-                  This authorized YouTube stream shows historical ECN Continental Cup T20I 2024 Finals Day coverage. It is intentionally separated from the fictional Demo Premier League scoreboard so match data is never misrepresented as synchronized.
+                <p className="font-bold">Independent Video Stream</p>
+                <p className="mt-0.5 text-xs text-[#68756F]">
+                  This authorized YouTube stream shows historical ECN Continental Cup T20I 2024 Finals Day coverage exclusively. It is intentionally separated from the fictional Demo Premier League scoreboard so match data is never misrepresented as synchronized.
                 </p>
               </div>
             </div>
           </div>
 
-          <aside className="ott-panel space-y-5 rounded-2xl p-6">
+          <aside className="rounded-2xl border border-[#E1E7E3] bg-white p-6 shadow-[var(--shadow-card)] space-y-5">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#087F5B]">
                 Stream Details
               </p>
-              <h2 className="mt-1 text-xl font-bold tracking-tight">
+              <h2 className="mt-1 text-lg font-bold text-[#18231F]">
                 ECN Continental Cup 2024
               </h2>
-              <p className="mt-1.5 text-sm text-muted-foreground">
+              <p className="mt-1 text-xs text-[#68756F]">
                 Finals Day replay delivered via YouTube embed with direct external watch fallback.
               </p>
             </div>
-            <dl className="divide-y divide-border/60 text-sm">
+            <dl className="divide-y divide-[#E1E7E3] text-xs">
               <div className="flex justify-between py-2.5">
-                <dt className="text-muted-foreground">Source</dt>
-                <dd className="font-semibold">Authorized YouTube</dd>
+                <dt className="text-[#68756F]">Source</dt>
+                <dd className="font-bold text-[#18231F]">Authorized YouTube</dd>
               </div>
               <div className="flex justify-between py-2.5">
-                <dt className="text-muted-foreground">Score Sync</dt>
-                <dd className="font-semibold text-gold">Not linked</dd>
+                <dt className="text-[#68756F]">Score Sync</dt>
+                <dd className="font-bold text-[#7A5B0B]">Not linked</dd>
               </div>
               <div className="flex justify-between py-2.5">
-                <dt className="text-muted-foreground">Mode</dt>
-                <dd className="font-semibold">Historical Replay</dd>
+                <dt className="text-[#68756F]">Mode</dt>
+                <dd className="font-bold text-[#18231F]">Historical Replay</dd>
               </div>
             </dl>
-            <div className="space-y-2.5 pt-2">
-              <Button asChild className="w-full">
+            <div className="space-y-2 pt-1">
+              <Button asChild className="w-full bg-[#087F5B] text-white hover:bg-[#173D32]">
                 <a
                   href="https://www.youtube.com/watch?v=Ov7tofbFSi8"
                   target="_blank"
@@ -353,7 +483,11 @@ export function MatchCentreView({
                   Watch on YouTube
                 </a>
               </Button>
-              <Button variant="glass" className="w-full" onClick={() => selectMode("demo")}>
+              <Button
+                variant="outline"
+                className="w-full border-[#E1E7E3]"
+                onClick={() => selectMode("demo")}
+              >
                 Switch to Demo Live Match
               </Button>
             </div>
@@ -361,90 +495,71 @@ export function MatchCentreView({
         </div>
       ) : null}
 
-      {/* MODE: LIVE CRICKET (Real CricketData Provider State) */}
+      {/* MODE: LIVE CRICKET (Real CricketData Provider) */}
       {mode === "live" ? (
         liveLoading ? (
-          <div className="ott-panel rounded-2xl p-8 text-sm text-muted-foreground">
+          <div className="rounded-2xl border border-[#E1E7E3] bg-white p-8 text-sm text-[#68756F]">
             Checking backend live cricket feed...
           </div>
         ) : liveFeed?.available && liveFeed.matches.length > 0 ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-surface px-4 py-2.5 text-xs text-muted-foreground">
-              <span className={liveFeed.stale ? "font-semibold text-gold" : "font-semibold text-pitch"}>
-                {liveFeed.stale ? "Stale Cache · " : "Connected · "}
-                CricketData ({liveFeed.matches.length} matches)
-              </span>
-              <div className="flex flex-wrap items-center gap-3 tabular-nums">
-                {typeof liveFeed.budget_used === "number" && typeof liveFeed.budget_limit === "number" ? (
-                  <span>
-                    Quota: {liveFeed.budget_used}/{liveFeed.budget_limit} today
-                  </span>
-                ) : null}
-                {typeof liveFeed.poll_interval_seconds === "number" ? (
-                  <span>Poll: {Math.round(liveFeed.poll_interval_seconds / 60)}m cache</span>
-                ) : null}
-                {liveFeed.fetched_at ? <span>Updated {liveFeed.fetched_at}</span> : null}
-              </div>
-            </div>
-            <div className="grid gap-4 md:grid-cols-2">
-              {liveFeed.matches.map((lm) => (
-                <article key={lm.id} className="ott-panel space-y-2 rounded-2xl p-5">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold uppercase text-primary-glow">{lm.match_type}</span>
-                    <span className="text-muted-foreground">{lm.match_started ? "In Progress" : "Scheduled"}</span>
+          <div className="grid gap-4 md:grid-cols-2">
+            {liveFeed.matches.map((lm) => (
+              <article
+                key={lm.id}
+                className="space-y-2 rounded-2xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)]"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold uppercase text-[#087F5B]">{lm.match_type}</span>
+                  <span className="text-[#68756F]">{lm.match_started ? "In Progress" : "Scheduled"}</span>
+                </div>
+                <h3 className="text-base font-bold text-[#18231F]">{lm.name}</h3>
+                <p className="text-xs text-[#68756F]">{lm.venue}</p>
+                {lm.score.length > 0 && (
+                  <div className="space-y-1 pt-2 text-sm tabular-nums">
+                    {lm.score.map((s, idx) => (
+                      <div key={idx} className="flex justify-between">
+                        <span className="text-[#68756F]">{s.inning ?? `Innings ${idx + 1}`}</span>
+                        <span className="font-display text-lg font-extrabold text-[#173D32]">
+                          {s.r ?? 0}/{s.w ?? 0} ({s.o ?? 0})
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                  <h3 className="text-lg font-bold">{lm.name}</h3>
-                  <p className="text-xs text-muted-foreground">{lm.venue}</p>
-                  {lm.score.length > 0 ? (
-                    <div className="space-y-1 pt-2 text-sm tabular-nums">
-                      {lm.score.map((s, idx) => (
-                        <div key={idx} className="flex justify-between">
-                          <span className="text-muted-foreground">{s.inning ?? `Innings ${idx + 1}`}</span>
-                          <span className="font-score text-lg font-bold">
-                            {s.r ?? 0}/{s.w ?? 0} ({s.o ?? 0})
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                  <p className="pt-1 text-xs font-medium text-gold">{lm.status}</p>
-                </article>
-              ))}
-            </div>
+                )}
+                <p className="pt-1 text-xs font-semibold text-[#7A5B0B]">{lm.status}</p>
+              </article>
+            ))}
           </div>
         ) : (
-          <div className="ott-panel flex flex-col items-start justify-between gap-6 rounded-2xl p-8 lg:flex-row lg:items-center">
-            <div className="max-w-2xl space-y-3">
-              <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gold">
+          <div className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-[#E1E7E3] bg-white p-8 shadow-[var(--shadow-card)] lg:flex-row lg:items-center">
+            <div className="max-w-2xl space-y-2.5">
+              <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#7A5B0B]">
                 <Server className="size-4" /> Live Cricket Data Integration
               </p>
-              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              <h2 className="text-2xl font-extrabold text-[#18231F]">
                 {backendReady
                   ? liveFeed?.status === "unreachable"
                     ? "Backend Unreachable"
                     : "Connect a Live Cricket Provider Key"
                   : "Backend Live Feed Not Connected"}
               </h2>
-              <p className="text-base leading-relaxed text-muted-foreground">
-                KRIKBUZZ LIVE never fabricates real-world live matches or fake scores. To stream live international/league scorecards in this tab, run the FastAPI backend with{" "}
-                <code className="rounded bg-surface-elevated px-1.5 py-0.5 text-sm text-foreground">
+              <p className="text-sm leading-relaxed text-[#68756F]">
+                KRIKBUZZ LIVE never fabricates real-world live matches or fake scores. To stream live international and league scorecards here, run the FastAPI backend with{" "}
+                <code className="rounded bg-[#F4F7F5] px-1.5 py-0.5 text-xs text-[#173D32]">
                   CRICKET_API_KEY
                 </code>{" "}
-                configured and{" "}
-                <code className="rounded bg-surface-elevated px-1.5 py-0.5 text-sm text-foreground">
+                and{" "}
+                <code className="rounded bg-[#F4F7F5] px-1.5 py-0.5 text-xs text-[#173D32]">
                   VITE_API_BASE_URL
                 </code>{" "}
-                pointing to your backend server.
+                configured.
               </p>
-              {liveFeed?.reason ? (
-                <p className="text-xs text-muted-foreground">Provider status: {liveFeed.reason}</p>
-              ) : null}
             </div>
-            <div className="flex flex-wrap gap-3">
-              <Button size="lg" onClick={() => selectMode("demo")}>
+            <div className="flex flex-wrap gap-2.5">
+              <Button className="bg-[#087F5B] text-white hover:bg-[#173D32]" onClick={() => selectMode("demo")}>
                 Open Demo Live
               </Button>
-              <Button size="lg" variant="glass" onClick={() => selectMode("replay")}>
+              <Button variant="outline" className="border-[#E1E7E3]" onClick={() => selectMode("replay")}>
                 Watch Historical Replay
               </Button>
             </div>
@@ -452,321 +567,307 @@ export function MatchCentreView({
         )
       ) : null}
 
-      {/* MODE: DEMO LIVE (Cohesive Simulated Match Experience — No Mismatched Video!) */}
+      {/* MODE: DEMO LIVE (HBH vs CPC starting strictly at 0/0) */}
       {mode === "demo" ? (
         <>
           <BroadcastScoreboard
             matchMeta={matchMeta}
             matchState={matchState}
             isMasked={isMasked}
-            onReveal={() => revealMatch(matchId)}
-            connectionLabel={`Seq #${matchState.sequence}`}
+            onReveal={() => revealMatch(effectiveMatchId)}
+            modeLabel="Demo Live"
+            statusOverride={
+              matchState.status === "COMPLETED"
+                ? "COMPLETED"
+                : demoPaused
+                  ? "PAUSED"
+                  : "LIVE"
+            }
+            connectionLabel={
+              matchState.status === "COMPLETED"
+                ? "Match finished"
+                : `${demoPaused ? "Paused" : "Auto-updating every 3s"} · Inn ${matchState.innings}`
+            }
+            toss={matchMeta.toss}
+            latestOutcome={visibleEvents[0]?.outcome ?? null}
+            latestOutcomeKey={visibleEvents[0]?.eventId ?? matchState.sequence}
+            latestCommentary={visibleEvents[0]?.commentary ?? null}
+            recentOvers={demoRecentOvers}
+            finalResult={finalResult}
+            innings1Summary={innings1Summary}
+            controls={
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 border-[#E1E7E3] bg-white px-2.5 text-xs text-[#18231F] hover:bg-[#F4F7F5]"
+                  disabled={serverReplayBusy || matchState.status === "COMPLETED"}
+                  onClick={() => void handleReplayControl(demoPaused ? "resume" : "pause")}
+                >
+                  {demoPaused ? (
+                    <>
+                      <Play className="size-3.5" />
+                      Resume
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="size-3.5" />
+                      Pause
+                    </>
+                  )}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 border-[#E1E7E3] bg-white px-2.5 text-xs text-[#18231F] hover:bg-[#F4F7F5]"
+                  disabled={serverReplayBusy}
+                  onClick={() => void handleReplayControl("restart")}
+                >
+                  <RotateCcw className="size-3.5" />
+                  Restart 0/0
+                </Button>
+              </div>
+            }
           />
 
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,2.2fr)_minmax(21rem,1fr)] lg:items-start">
-            {/* Interactive Broadcast Match Stage (Active Crease & Matchup Cards inspired by OTT reference) */}
-            <div className="space-y-5">
-              <section className="ott-panel overflow-hidden rounded-2xl">
-                <div className="relative overflow-hidden bg-gradient-to-br from-surface-elevated via-surface to-background p-6 sm:p-8">
-                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/60 pb-5">
-                    <div className="flex items-center gap-3">
-                      <TeamCrest code={bat.code} size="md" />
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wider text-live">
-                          Demo Live Match Engine
-                        </p>
-                        <p className="text-lg font-bold">
-                          {bat.name} vs {bowl.name}
-                        </p>
-                      </div>
+          {/* Horizontal 9+ Tab Bar (Matches reference CREX/Cricbuzz light bar) */}
+          <div className="rounded-xl border border-[#E1E7E3] bg-white px-2 shadow-[var(--shadow-card)]">
+            <div
+              role="tablist"
+              aria-label="Match Centre sections"
+              className="no-scrollbar flex items-center gap-1 overflow-x-auto"
+            >
+              {MATCH_CENTRE_TABS.map((t) => {
+                const active = normalizedTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    role="tab"
+                    type="button"
+                    aria-selected={active}
+                    onClick={() => onTabChange(t.id)}
+                    className={cn(
+                      "relative shrink-0 whitespace-nowrap px-3.5 py-3 text-sm font-semibold transition-colors",
+                      active
+                        ? "text-[#087F5B]"
+                        : "text-[#18231F]/80 hover:text-[#087F5B]",
+                    )}
+                  >
+                    {t.label}
+                    {active ? (
+                      <motion.span
+                        layoutId="mc-active-tab"
+                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                        className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[#087F5B]"
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Main Tab Content + Play Along Sticky Sidebar */}
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,2.2fr)_minmax(20rem,1fr)] lg:items-start">
+            <div className="min-w-0">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={normalizedTab}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16 }}
+                >
+                  {isMasked && normalizedTab !== "ai" && normalizedTab !== "overview" ? (
+                    <div className="flex flex-col items-center rounded-2xl border border-[#D4A72C]/40 bg-white p-12 text-center shadow-[var(--shadow-card)]">
+                      <Shield className="size-9 text-[#A57E12]" />
+                      <p className="mt-3 text-xl font-bold text-[#18231F]">Spoiler Shield Active</p>
+                      <Button
+                        size="default"
+                        className="mt-5 bg-[#087F5B] text-white hover:bg-[#173D32]"
+                        onClick={() => revealMatch(effectiveMatchId)}
+                      >
+                        Reveal Match Details
+                      </Button>
                     </div>
-                    <Button variant="glass" size="sm" onClick={() => selectMode("replay")}>
-                      <Tv className="size-4" />
-                      Switch to Historical Replay
-                    </Button>
-                  </div>
-
-                  {/* Event-Driven Animated Pitch Stage (No Unrelated Video Reused) */}
-                  <div className="mt-5">
-                    <AnimatedPitchStage
-                      battingCode={bat.code}
-                      bowlingCode={bowl.code}
-                      strikerName={matchState.striker}
-                      nonStrikerName={matchState.nonStriker}
-                      bowlerName={matchState.currentBowler}
-                      latestEvent={visibleEvents[0]}
-                      isMasked={isMasked}
+                  ) : normalizedTab === "overview" ? (
+                    <MatchOverviewTab matchState={matchState} innings1State={innings1State} />
+                  ) : normalizedTab === "live" ? (
+                    <div className="space-y-5">
+                      <AnimatedPitchStage
+                        battingCode={bat.code}
+                        bowlingCode={bowl.code}
+                        strikerName={matchState.striker}
+                        nonStrikerName={matchState.nonStriker}
+                        bowlerName={matchState.currentBowler}
+                        latestEvent={visibleEvents[0]}
+                        isMasked={isMasked}
+                      />
+                      <WinProbabilityCard
+                        state={matchState}
+                        history={winProbHistory}
+                      />
+                    </div>
+                  ) : normalizedTab === "scorecard" ? (
+                    <ProScorecard
+                      matchMeta={matchMeta}
+                      matchState={matchState}
+                      innings1State={innings1State}
                     />
-                  </div>
-
-                  {/* Active Batter Cards */}
-                  <div className="mt-6">
-                    <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Batters at the Crease
-                    </p>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      {[
-                        { player: striker, onStrike: true },
-                        { player: nonStriker, onStrike: false },
-                      ].map(({ player, onStrike }) =>
-                        player ? (
-                          <div
-                            key={player.name}
-                            className={cn(
-                              "flex items-center justify-between gap-4 rounded-xl border p-4",
-                              onStrike
-                                ? "border-primary/50 bg-primary/10"
-                                : "border-border/70 bg-background/50",
-                            )}
-                          >
-                            <div className="flex min-w-0 items-center gap-3.5">
-                              <span
+                  ) : normalizedTab === "squads" ? (
+                    <PlayingXITab matchState={matchState} innings1State={innings1State} />
+                  ) : normalizedTab === "overs" ? (
+                    <OverTrackerTab matchState={matchState} innings1State={innings1State} />
+                  ) : normalizedTab === "analytics" ? (
+                    <BallVisionAnalytics
+                      matchState={matchState}
+                      innings1State={innings1State}
+                      winProbHistory={winProbHistory}
+                    />
+                  ) : normalizedTab === "moments" ? (
+                    <KeyMomentsTab matchState={matchState} innings1State={innings1State} />
+                  ) : normalizedTab === "updates" ? (
+                    <MatchUpdatesTab matchState={matchState} innings1State={innings1State} />
+                  ) : normalizedTab === "commentary" ? (
+                    <div className="space-y-4">
+                      {/* Filters & Language Controls */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E1E7E3] bg-white p-3.5 shadow-[var(--shadow-card)]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="inline-flex rounded-lg border border-[#E1E7E3] bg-[#F4F7F5] p-0.5 text-xs">
+                            {(["all", "wickets", "boundaries"] as const).map((f) => (
+                              <button
+                                key={f}
+                                type="button"
+                                onClick={() => setCommentaryFilter(f)}
                                 className={cn(
-                                  "inline-flex size-12 shrink-0 items-center justify-center rounded-xl text-sm font-bold",
-                                  onStrike
-                                    ? "bg-primary text-primary-foreground"
-                                    : "bg-surface-elevated text-foreground",
+                                  "rounded-md px-2.5 py-1 font-semibold capitalize transition-colors",
+                                  commentaryFilter === f
+                                    ? "bg-[#087F5B] text-white"
+                                    : "text-[#68756F] hover:text-[#18231F]",
                                 )}
                               >
-                                {getInitials(player.name)}
-                              </span>
-                              <div className="min-w-0">
-                                <p className="truncate text-base font-bold text-foreground">
-                                  {player.name}
-                                  {onStrike ? <span className="ml-1 text-primary-glow">*</span> : null}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                  {onStrike ? "On Strike" : "Non-Striker"} · {player.fours}×4 · {player.sixes}×6
-                                </p>
-                              </div>
-                            </div>
-                            <div className="shrink-0 text-right tabular-nums">
-                              <p className="font-score text-3xl font-bold leading-none text-foreground">
-                                {isMasked ? "—" : player.runs}
-                              </p>
-                              <p className="mt-1 text-xs text-muted-foreground">
-                                {isMasked ? "" : `(${player.balls}b) SR ${player.balls > 0 ? Math.round((player.runs / player.balls) * 100) : 0}`}
-                              </p>
-                            </div>
+                                {f}
+                              </button>
+                            ))}
                           </div>
-                        ) : null,
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Current Bowler Card */}
-                  {bowler ? (
-                    <div className="mt-5">
-                      <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        Current Bowler
-                      </p>
-                      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border/70 bg-background/50 p-4">
-                        <div className="flex items-center gap-3.5">
-                          <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-xl bg-purple/20 text-sm font-bold text-purple">
-                            {getInitials(bowler.name)}
-                          </span>
-                          <div>
-                            <p className="text-base font-bold text-foreground">{bowler.name}</p>
-                            <p className="text-xs text-muted-foreground">{bowl.name} · Bowling</p>
+                          <div className="inline-flex rounded-lg border border-[#E1E7E3] bg-[#F4F7F5] p-0.5 text-xs">
+                            {(["all", 1, 2] as const).map((inn) => (
+                              <button
+                                key={String(inn)}
+                                type="button"
+                                onClick={() => setCommentaryInnings(inn)}
+                                className={cn(
+                                  "rounded-md px-2.5 py-1 font-semibold transition-colors",
+                                  commentaryInnings === inn
+                                    ? "bg-[#173D32] text-white"
+                                    : "text-[#68756F] hover:text-[#18231F]",
+                                )}
+                              >
+                                {inn === "all" ? "Both Inn" : `Inn ${inn}`}
+                              </button>
+                            ))}
                           </div>
                         </div>
-                        <div className="grid grid-cols-4 gap-5 text-center tabular-nums">
-                          <div>
-                            <p className="text-[0.7rem] uppercase text-muted-foreground">Wkts</p>
-                            <p className="font-score text-2xl font-bold">{isMasked ? "—" : bowler.wickets}</p>
-                          </div>
-                          <div>
-                            <p className="text-[0.7rem] uppercase text-muted-foreground">Overs</p>
-                            <p className="font-score text-2xl font-bold">{isMasked ? "—" : formatOvers(bowler.legalBalls)}</p>
-                          </div>
-                          <div>
-                            <p className="text-[0.7rem] uppercase text-muted-foreground">Runs</p>
-                            <p className="font-score text-2xl font-bold">{isMasked ? "—" : bowler.runs}</p>
-                          </div>
-                          <div>
-                            <p className="text-[0.7rem] uppercase text-muted-foreground">Econ</p>
-                            <p className="font-score text-2xl font-bold text-primary-glow">
-                              {isMasked
-                                ? "—"
-                                : bowler.legalBalls > 0
-                                  ? ((bowler.runs / bowler.legalBalls) * 6).toFixed(2)
-                                  : "0.00"}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
 
-                  {/* Latest Delivery Callout */}
-                  {!isMasked && visibleEvents[0] ? (
-                    <div className="mt-5 flex items-center gap-3 rounded-xl border border-border/60 bg-surface-elevated/80 px-4 py-3 text-sm">
-                      <span
-                        className={cn(
-                          "inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold tabular-nums",
-                          outcomeTone[visibleEvents[0].outcome],
-                        )}
-                      >
-                        {visibleEvents[0].outcome === "dot" ? "·" : visibleEvents[0].outcome}
-                      </span>
-                      <p className="min-w-0 flex-1 text-foreground/95">
-                        <span className="mr-2 font-mono text-xs font-semibold text-gold">
-                          {visibleEvents[0].overLabel}
-                        </span>
-                        {visibleEvents[0].commentary}
-                      </p>
-                      {rem ? (
-                        <span className="hidden shrink-0 text-xs font-semibold text-pitch sm:inline tabular-nums">
-                          {rem.runsNeeded} off {rem.ballsRemaining}
-                        </span>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-              </section>
-
-              {/* Contextual Tabs */}
-              <div className="space-y-6">
-                <div
-                  role="tablist"
-                  aria-label="Match Centre sections"
-                  className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-border/70 pb-px"
-                >
-                  {MATCH_CENTRE_TABS.map((t) => {
-                    const active = normalizedTab === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        role="tab"
-                        type="button"
-                        aria-selected={active}
-                        onClick={() => onTabChange(t.id)}
-                        className={cn(
-                          "relative shrink-0 whitespace-nowrap px-4 py-3 text-[0.9375rem] font-semibold transition-colors",
-                          active
-                            ? "text-foreground"
-                            : "text-muted-foreground hover:text-foreground",
-                        )}
-                      >
-                        {t.label}
-                        {active ? (
-                          <motion.span
-                            layoutId="mc-active-tab"
-                            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                            className="absolute inset-x-0 bottom-0 h-0.5 bg-primary"
-                          />
-                        ) : null}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={normalizedTab}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.18 }}
-                  >
-                    {isMasked && normalizedTab !== "ai" ? (
-                      <div className="ott-panel flex flex-col items-center rounded-2xl p-12 text-center">
-                        <Shield className="size-9 text-gold" />
-                        <p className="mt-3 text-2xl font-bold text-gold">Spoiler Shield Active</p>
-                        <Button size="default" className="mt-5" onClick={() => revealMatch(matchId)}>
-                          Reveal Match Details
-                        </Button>
-                      </div>
-                    ) : normalizedTab === "scorecard" ? (
-                      <ProScorecard matchMeta={matchMeta} matchState={matchState} />
-                    ) : normalizedTab === "commentary" ? (
-                      <div className="space-y-5">
-                        {/* Controls + Grounded AI Insight Strip */}
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="flex flex-wrap items-center gap-2.5">
-                            <select
-                              value={preferences.commentaryStyle}
-                              onChange={(e) =>
-                                updatePreferences({
-                                  commentaryStyle: e.target.value as CommentaryStyle,
-                                })
-                              }
-                              aria-label="Commentary style"
-                              className="h-10 rounded-xl border border-border bg-surface px-3.5 text-sm font-medium"
-                            >
-                              {Object.entries(commentaryStyleLabels).map(([k, v]) => (
-                                <option key={k} value={k}>
-                                  {v}
-                                </option>
-                              ))}
-                            </select>
-                            <select
-                              value={preferences.commentaryLanguage}
-                              onChange={(e) =>
-                                updatePreferences({
-                                  commentaryLanguage: e.target.value as CommentaryLanguage,
-                                })
-                              }
-                              aria-label="Commentary language"
-                              className="h-10 rounded-xl border border-border bg-surface px-3.5 text-sm font-medium"
-                            >
-                              {Object.entries(commentaryLanguageLabels).map(([k, v]) => (
-                                <option key={k} value={k}>
-                                  {v}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            value={preferences.commentaryStyle}
+                            onChange={(e) =>
+                              updatePreferences({
+                                commentaryStyle: e.target.value as CommentaryStyle,
+                              })
+                            }
+                            aria-label="Commentary style"
+                            className="h-8 rounded-lg border border-[#E1E7E3] bg-white px-2.5 text-xs font-medium text-[#18231F]"
+                          >
+                            {Object.entries(commentaryStyleLabels).map(([k, v]) => (
+                              <option key={k} value={k}>
+                                {v}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            value={preferences.commentaryLanguage}
+                            onChange={(e) =>
+                              updatePreferences({
+                                commentaryLanguage: e.target.value as CommentaryLanguage,
+                              })
+                            }
+                            aria-label="Commentary language"
+                            className="h-8 rounded-lg border border-[#E1E7E3] bg-white px-2.5 text-xs font-medium text-[#18231F]"
+                          >
+                            {Object.entries(commentaryLanguageLabels).map(([k, v]) => (
+                              <option key={k} value={k}>
+                                {v}
+                              </option>
+                            ))}
+                          </select>
                           <button
                             type="button"
                             onClick={() => onTabChange("ai")}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-primary/40 bg-primary/10 px-4 py-2 text-sm font-semibold text-primary-glow transition-colors hover:bg-primary/20"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#087F5B]/10 px-2.5 text-xs font-bold text-[#087F5B] hover:bg-[#087F5B]/15"
                           >
-                            <Sparkles className="size-4" />
-                            Ask Match AI
+                            <Sparkles className="size-3.5" />
+                            Ask AI
                           </button>
                         </div>
+                      </div>
 
-                        {/* Event-Driven Commentary with Over Separators */}
+                      {commentaryGroups.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-[#E1E7E3] bg-white p-10 text-center">
+                          <p className="text-sm font-bold text-[#18231F]">
+                            {matchState.events.length === 0
+                              ? "Waiting for first delivery (0.0 overs)"
+                              : "No deliveries match the active filter."}
+                          </p>
+                          <p className="mt-1 text-xs text-[#68756F]">
+                            Ball-by-ball commentary appears automatically as each ball is bowled.
+                          </p>
+                        </div>
+                      ) : (
                         <div className="space-y-4">
                           {commentaryGroups.map((group) => (
-                            <div key={group.over} className="ott-panel overflow-hidden rounded-2xl">
-                              <div className="flex items-center justify-between border-b border-border/70 bg-surface-elevated px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                                <span>Over {group.over + 1}</span>
-                                <span className="tabular-nums text-foreground">
-                                  {group.events.length} deliver{group.events.length === 1 ? "y" : "ies"}
+                            <div
+                              key={group.key}
+                              className="overflow-hidden rounded-xl border border-[#E1E7E3] bg-white shadow-[var(--shadow-card)]"
+                            >
+                              <div className="flex items-center justify-between border-b border-[#E1E7E3] bg-[#F4F7F5] px-5 py-2 text-xs font-bold uppercase tracking-wider text-[#68756F]">
+                                <span>
+                                  Innings {group.innings} · Over {group.over + 1}
+                                </span>
+                                <span className="tabular-nums text-[#173D32]">
+                                  {group.events.length} ball{group.events.length === 1 ? "" : "s"}
                                 </span>
                               </div>
-                              <div className="divide-y divide-border/55">
+                              <div className="divide-y divide-[#E1E7E3]">
                                 {group.events.map((e) => {
                                   const isKey = e.isWicket || e.runsOffBat >= 4;
                                   return (
                                     <div
                                       key={e.eventId}
                                       className={cn(
-                                        "flex items-start gap-4 px-5 py-4",
-                                        e.isWicket && "bg-live/8",
-                                        !e.isWicket && e.runsOffBat === 6 && "bg-pitch/6",
-                                        !e.isWicket && e.runsOffBat === 4 && "bg-primary/6",
+                                        "flex items-start gap-3.5 px-5 py-3.5",
+                                        e.isWicket && "bg-[#C83C49]/5",
+                                        !e.isWicket && e.runsOffBat === 6 && "bg-[#D4A72C]/8",
+                                        !e.isWicket && e.runsOffBat === 4 && "bg-[#087F5B]/5",
                                       )}
                                     >
-                                      <span className="w-11 shrink-0 pt-0.5 font-mono text-sm font-semibold tabular-nums text-muted-foreground">
+                                      <span className="w-10 shrink-0 pt-0.5 font-mono text-xs font-bold tabular-nums text-[#68756F]">
                                         {e.overLabel}
                                       </span>
                                       <span
                                         className={cn(
-                                          "inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold tabular-nums",
+                                          "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums",
                                           outcomeTone[e.outcome],
                                         )}
                                       >
-                                        {e.outcome === "dot" ? "·" : e.outcome}
+                                        {e.outcome === "dot" ? "0" : e.outcome}
                                       </span>
                                       <div className="min-w-0 flex-1">
                                         <p
                                           className={cn(
-                                            "text-[0.9375rem] leading-relaxed",
-                                            isKey ? "font-semibold text-foreground" : "text-foreground/90",
+                                            "text-sm leading-relaxed",
+                                            isKey ? "font-semibold text-[#18231F]" : "text-[#18231F]/90",
                                           )}
                                         >
                                           {adaptCommentaryText(
@@ -775,8 +876,9 @@ export function MatchCentreView({
                                             preferences.commentaryLanguage,
                                           )}
                                         </p>
-                                        <p className="mt-1 text-xs text-muted-foreground">
+                                        <p className="mt-0.5 text-[11px] text-[#68756F]">
                                           {e.batter} · bowled by {e.bowler}
+                                          {e.speedKmh ? ` · ${e.speedKmh} km/h` : ""}
                                         </p>
                                       </div>
                                     </div>
@@ -786,22 +888,18 @@ export function MatchCentreView({
                             </div>
                           ))}
                         </div>
-                      </div>
-                    ) : normalizedTab === "journey" ? (
-                      <MatchJourneyTimeline matchState={matchState} />
-                    ) : normalizedTab === "ball-vision" || normalizedTab === "statistics" ? (
-                      <BallVisionAnalytics matchState={matchState} />
-                    ) : (
-                      <AskMatchAI />
-                    )}
-                  </motion.div>
-                </AnimatePresence>
-              </div>
+                      )}
+                    </div>
+                  ) : (
+                    <AskMatchAI />
+                  )}
+                </motion.div>
+              </AnimatePresence>
             </div>
 
-            {/* Right Rail: Interactive Play Along */}
+            {/* Sticky Interactive Play Along Sidebar */}
             <div className="lg:sticky lg:top-[5.25rem]">
-              <PlayAlongPanel matchId={matchId} />
+              <PlayAlongPanel matchId={effectiveMatchId} />
             </div>
           </div>
         </>

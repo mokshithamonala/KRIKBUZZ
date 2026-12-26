@@ -80,7 +80,7 @@ export function SectionHeading({
   );
 }
 
-// Counts up from zero the first time it scrolls into view.
+// Animates incrementally from the previous value (never resets live scores back to 0).
 export function AnimatedNumber({
   value,
   decimals = 0,
@@ -91,14 +91,21 @@ export function AnimatedNumber({
   className?: string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const prevRef = useRef<number>(value);
   const inView = useInView(ref, { once: true });
   const reduce = useReducedMotion();
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || !inView || reduce) return;
-    const controls = animate(0, value, {
-      duration: 1.4,
+    if (!el) return;
+    const from = prevRef.current;
+    prevRef.current = value;
+    if (!inView || reduce || from === value) {
+      el.textContent = value.toFixed(decimals);
+      return;
+    }
+    const controls = animate(from, value, {
+      duration: 0.45,
       ease: [0.16, 1, 0.3, 1],
       onUpdate: (v) => {
         el.textContent = v.toFixed(decimals);
@@ -116,8 +123,8 @@ export function AnimatedNumber({
 
 const ballStyles: Record<string, string> = {
   "4": "bg-primary text-primary-foreground",
-  "6": "bg-pitch text-pitch-foreground",
-  W: "bg-live text-foreground",
+  "6": "bg-forest text-white",
+  W: "bg-live text-white",
 };
 
 export function BallChip({ value }: { value: string }) {

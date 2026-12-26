@@ -39,12 +39,13 @@ class MatchConnectionManager:
         async with self._lock:
             targets = list(self._rooms.get(match_id, set()))
 
-        stale: list[WebSocket] = []
-        for ws in targets:
-            try:
-                await ws.send_json(event)
-            except Exception:
-                stale.append(ws)
+        results = await asyncio.gather(
+            *(ws.send_json(event) for ws in targets),
+            return_exceptions=True,
+        )
+        stale: list[WebSocket] = [
+            ws for ws, res in zip(targets, results) if isinstance(res, Exception)
+        ]
 
         if stale:
             async with self._lock:
