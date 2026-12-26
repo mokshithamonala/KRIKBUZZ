@@ -10,7 +10,11 @@ export const Route = createFileRoute("/ball-vision")({
   head: () => ({
     meta: [
       { title: "Ball Vision | KRIKBUZZ LIVE" },
-      { name: "description", content: "Event-based cricket analytics: Manhattan, Worm, Run Rate, Outcome Mix, and Partnerships." },
+      {
+        name: "description",
+        content:
+          "Event-based cricket analytics: Manhattan, Worm, Run Rate, Outcome Mix, and Partnerships.",
+      },
     ],
   }),
   component: BallVisionPage,
@@ -29,7 +33,8 @@ function BallVisionPage() {
             Ball Vision & Analytics
           </h1>
           <p className="mt-1.5 text-base text-muted-foreground">
-            {bat.name} vs {bowl.name} · Scoring progression, pressure indices, and delivery breakdown
+            {bat.name} vs {bowl.name} · Scoring progression, pressure indices, and delivery
+            breakdown
           </p>
         </div>
         <Button asChild variant="glass" size="sm">

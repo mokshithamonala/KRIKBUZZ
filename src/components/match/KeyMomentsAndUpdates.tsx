@@ -69,7 +69,9 @@ function collectMoments(
           overLabel: e.overLabel,
           innings: state.innings,
           kind: "wicket",
-          title: sawFirstWicket ? `Wicket! ${e.dismissedBatter ?? e.batter}` : `First Breakthrough! ${e.dismissedBatter ?? e.batter}`,
+          title: sawFirstWicket
+            ? `Wicket! ${e.dismissedBatter ?? e.batter}`
+            : `First Breakthrough! ${e.dismissedBatter ?? e.batter}`,
           detail: `${e.bowler} removes ${e.dismissedBatter ?? e.batter} (${e.dismissalType ?? "caught"}).`,
         });
         sawFirstWicket = true;
@@ -176,7 +178,8 @@ export function KeyMomentsTab({
         <div>
           <h3 className="text-sm font-bold text-[#18231F]">Key Moments · Match Journey</h3>
           <p className="text-xs text-[#68756F]">
-            Text highlights generated live from released deliveries (no external match videos fabricated).
+            Text highlights generated live from released deliveries (no external match videos
+            fabricated).
           </p>
         </div>
         <span className="rounded-full border border-[#E1E7E3] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#173D32]">
@@ -223,7 +226,8 @@ export function MatchUpdatesTab({
       <div className="border-b border-[#E1E7E3] bg-[#F4F7F5] px-5 py-3">
         <h3 className="text-sm font-bold text-[#18231F]">Match Updates</h3>
         <p className="text-xs text-[#68756F]">
-          Live status updates, innings transitions, and milestones derived strictly from Demo Premier League Match 24 events.
+          Live status updates, innings transitions, and milestones derived strictly from Demo
+          Premier League Match 24 events.
         </p>
       </div>
       <div className="divide-y divide-[#E1E7E3]">
@@ -233,7 +237,9 @@ export function MatchUpdatesTab({
               <span className="rounded bg-[#087F5B]/10 px-1.5 py-0.5 font-bold text-[#087F5B]">
                 DEMO UPDATE
               </span>
-              <span>Innings {u.innings} · {u.overLabel} ov</span>
+              <span>
+                Innings {u.innings} · {u.overLabel} ov
+              </span>
             </div>
             <h4 className="mt-1 text-sm font-bold text-[#18231F]">{u.title}</h4>
             <p className="mt-0.5 text-xs text-[#68756F]">{u.detail}</p>

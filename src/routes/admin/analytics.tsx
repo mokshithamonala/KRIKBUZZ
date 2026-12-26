@@ -68,7 +68,8 @@ function AdminAnalyticsPage() {
             <BarChart3 className="size-6 text-primary-glow" /> Platform Analytics
           </h2>
           <p className="text-sm text-muted-foreground">
-            Sample engagement metrics illustrating dashboard reporting until connected to a live analytics store.
+            Sample engagement metrics illustrating dashboard reporting until connected to a live
+            analytics store.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -81,15 +82,37 @@ function AdminAnalyticsPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <AdminKpiCard label="Demo Active Users" value="2,580" sub="+16% vs prior day (sim)" tone="primary" />
-        <AdminKpiCard label="Prediction Logs" value={predictions.length} sub="Current session" tone="pitch" />
-        <AdminKpiCard label="Quizzes Active" value={quizzes.length} sub="Catalog entries" tone="purple" />
-        <AdminKpiCard label="Reward Ledger" value={rewardTransactions.length} sub="Earn & redeem records" tone="gold" />
+        <AdminKpiCard
+          label="Demo Active Users"
+          value="2,580"
+          sub="+16% vs prior day (sim)"
+          tone="primary"
+        />
+        <AdminKpiCard
+          label="Prediction Logs"
+          value={predictions.length}
+          sub="Current session"
+          tone="pitch"
+        />
+        <AdminKpiCard
+          label="Quizzes Active"
+          value={quizzes.length}
+          sub="Catalog entries"
+          tone="purple"
+        />
+        <AdminKpiCard
+          label="Reward Ledger"
+          value={rewardTransactions.length}
+          sub="Earn & redeem records"
+          tone="gold"
+        />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="glass rounded-3xl p-6">
-          <h3 className="mb-4 font-display text-2xl font-bold uppercase">User Growth (Simulated)</h3>
+          <h3 className="mb-4 font-display text-2xl font-bold uppercase">
+            User Growth (Simulated)
+          </h3>
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={GROWTH_DATA}>
@@ -110,8 +133,22 @@ function AdminAnalyticsPage() {
                     color: "#fff",
                   }}
                 />
-                <Area type="monotone" dataKey="users" name="Total" stroke="oklch(0.66 0.2 252)" fill="url(#usersGrad)" strokeWidth={2.5} />
-                <Area type="monotone" dataKey="active" name="Daily Active" stroke="oklch(0.76 0.17 158)" fill="transparent" strokeWidth={2} />
+                <Area
+                  type="monotone"
+                  dataKey="users"
+                  name="Total"
+                  stroke="oklch(0.66 0.2 252)"
+                  fill="url(#usersGrad)"
+                  strokeWidth={2.5}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="active"
+                  name="Daily Active"
+                  stroke="oklch(0.76 0.17 158)"
+                  fill="transparent"
+                  strokeWidth={2}
+                />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -124,7 +161,13 @@ function AdminAnalyticsPage() {
               <BarChart data={FEATURE_ENGAGEMENT} layout="vertical">
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
                 <XAxis type="number" stroke="rgba(255,255,255,0.5)" fontSize={12} />
-                <YAxis type="category" dataKey="feature" width={100} stroke="rgba(255,255,255,0.5)" fontSize={12} />
+                <YAxis
+                  type="category"
+                  dataKey="feature"
+                  width={100}
+                  stroke="rgba(255,255,255,0.5)"
+                  fontSize={12}
+                />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: "oklch(0.185 0.034 262)",
@@ -133,7 +176,12 @@ function AdminAnalyticsPage() {
                     color: "#fff",
                   }}
                 />
-                <Bar dataKey="sessions" name="Sessions" fill="oklch(0.76 0.17 158)" radius={[0, 6, 6, 0]} />
+                <Bar
+                  dataKey="sessions"
+                  name="Sessions"
+                  fill="oklch(0.76 0.17 158)"
+                  radius={[0, 6, 6, 0]}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>

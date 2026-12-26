@@ -90,7 +90,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "KRIKBUZZ LIVE | Never Miss a Ball. Understand Every Moment." },
-      { name: "description", content: "KRIKBUZZ LIVE is an intelligent cricket experience platform with Never Miss a Ball, AI Cricket Explainer, Spoiler Shield, and a stadium-grade match centre." },
+      {
+        name: "description",
+        content:
+          "KRIKBUZZ LIVE is an intelligent cricket experience platform with Never Miss a Ball, AI Cricket Explainer, Spoiler Shield, and a stadium-grade match centre.",
+      },
       { property: "og:title", content: "KRIKBUZZ LIVE" },
       { property: "og:description", content: "Never Miss a Ball. Understand Every Moment." },
       { property: "og:type", content: "website" },

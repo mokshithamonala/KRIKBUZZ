@@ -173,7 +173,12 @@ export const demoAIService: AIService = {
     const latestEvent = state.events[0];
     const rem = getRemainingInfo(state.target, state.totalRuns, state.legalBalls, state.maxOvers);
     const crr = calculateRunRate(state.totalRuns, state.legalBalls);
-    const rrr = calculateRequiredRunRate(state.target, state.totalRuns, state.legalBalls, state.maxOvers);
+    const rrr = calculateRequiredRunRate(
+      state.target,
+      state.totalRuns,
+      state.legalBalls,
+      state.maxOvers,
+    );
     const batName = teams[state.battingTeam].name;
     const bowlName = teams[state.bowlingTeam].name;
     const overs = formatOvers(state.legalBalls);
@@ -196,12 +201,21 @@ export const demoAIService: AIService = {
             : "Extra leg-side boundary riders protect the shorter 62 m side and reduce risk of conceding sixes in the death overs.";
       tacticalInterpretation =
         "Field placements shown here are illustrative tactical context; live Hawkeye/fielding coordinates require an external tracking feed.";
-    } else if (q.includes("highest scorer") || q.includes("top scorer") || q.includes("most runs")) {
+    } else if (
+      q.includes("highest scorer") ||
+      q.includes("top scorer") ||
+      q.includes("most runs")
+    ) {
       answer = topBatter
         ? `${topBatter.name} is the highest scorer with ${topBatter.runs} runs off ${topBatter.balls} balls (SR ${topBatter.strikeRate.toFixed(1)}, ${topBatter.fours} fours, ${topBatter.sixes} sixes).`
         : "No batting records are available yet.";
       if (topBatter) verifiedFacts.push(`${topBatter.name}: ${topBatter.runs}(${topBatter.balls})`);
-    } else if (q.includes("need") || q.includes("required") || q.includes("win") || q.includes("target")) {
+    } else if (
+      q.includes("need") ||
+      q.includes("required") ||
+      q.includes("win") ||
+      q.includes("target")
+    ) {
       answer = rem
         ? `${batName} need ${rem.runsNeeded} more run(s) from ${rem.ballsRemaining} legal ball(s) to reach the target of ${state.target}. Required run rate is ${(rrr ?? 0).toFixed(2)}.`
         : `No chase target is set yet in innings ${state.innings}.`;
@@ -210,7 +224,8 @@ export const demoAIService: AIService = {
       answer = mostEconBowler
         ? `${mostEconBowler.name} is currently the most economical bowler (min 1 over): ${mostEconBowler.overs}-${mostEconBowler.maidens}-${mostEconBowler.runs}-${mostEconBowler.wickets}, economy ${calculateEconomy(mostEconBowler.runs, mostEconBowler.legalBalls).toFixed(2)}.`
         : "No bowler has completed an over yet.";
-      if (mostEconBowler) verifiedFacts.push(`${mostEconBowler.name} econ: ${mostEconBowler.economy.toFixed(2)}`);
+      if (mostEconBowler)
+        verifiedFacts.push(`${mostEconBowler.name} econ: ${mostEconBowler.economy.toFixed(2)}`);
     } else if (q.includes("strike rate")) {
       answer = bestSrBatter
         ? `${bestSrBatter.name} leads in strike rate (min 5 balls) at ${bestSrBatter.strikeRate.toFixed(2)} (${bestSrBatter.runs} off ${bestSrBatter.balls}).`
@@ -219,19 +234,32 @@ export const demoAIService: AIService = {
       answer = activePartnership
         ? `The current partnership between ${activePartnership.batter1} and ${activePartnership.batter2} is ${activePartnership.runs} runs off ${activePartnership.balls} balls (RR ${activePartnership.runRate.toFixed(2)}).`
         : "No active partnership data is available.";
-      if (activePartnership) verifiedFacts.push(`Partnership: ${activePartnership.runs}(${activePartnership.balls})`);
+      if (activePartnership)
+        verifiedFacts.push(`Partnership: ${activePartnership.runs}(${activePartnership.balls})`);
     } else if (q.includes("last wicket") || q.includes("wicket fall")) {
       answer = lastWicket
         ? `Wicket #${lastWicket.wicketNumber} fell at ${lastWicket.score} (${lastWicket.overLabel} overs): ${lastWicket.batter} — ${lastWicket.dismissal}.`
         : "No wickets have fallen yet in this innings.";
-    } else if (q.includes("last over") || q.includes("this over") || req.actionType === "explain-over" || req.actionType === "explain-ball") {
+    } else if (
+      q.includes("last over") ||
+      q.includes("this over") ||
+      req.actionType === "explain-over" ||
+      req.actionType === "explain-ball"
+    ) {
       answer = latestEvent
         ? `Latest recorded delivery is ${latestEvent.overLabel}: ${latestEvent.commentary}${latestEvent.tacticalNote ? ` Tactical note: ${latestEvent.tacticalNote}` : ""}`
         : "No recent ball events are recorded.";
-      if (latestEvent) verifiedFacts.push(`Seq #${latestEvent.sequence} · ${latestEvent.overLabel} (${latestEvent.outcome})`);
+      if (latestEvent)
+        verifiedFacts.push(
+          `Seq #${latestEvent.sequence} · ${latestEvent.overLabel} (${latestEvent.outcome})`,
+        );
     } else if (q.includes("compare") || q.includes("both teams")) {
       answer = `${batName} are ${state.totalRuns}/${state.wickets} (${overs} ov, CRR ${crr.toFixed(2)}) chasing ${bowlName}'s total of ${state.target ? state.target - 1 : "N/A"}.`;
-    } else if (q.includes("speed of") || q.includes("weather tomorrow") || q.includes("umpire salary")) {
+    } else if (
+      q.includes("speed of") ||
+      q.includes("weather tomorrow") ||
+      q.includes("umpire salary")
+    ) {
       answer =
         "I don't have verified data for that question in the current match context, so I won't guess or invent a figure.";
       tacticalInterpretation = "Missing context flagged honestly instead of hallucinating.";

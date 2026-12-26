@@ -181,7 +181,8 @@ function buildDemoMatchInfo(state: EngineMatchState, innings1: EngineMatchState 
     maxOvers: 20,
     ...(state.target !== null ? { target: state.target } : {}),
     umpires: ["R. Krishnan", "M. Davies"],
-    pitchReport: "Balanced T20 demo surface with true bounce and gentle grip through the middle overs.",
+    pitchReport:
+      "Balanced T20 demo surface with true bounce and gentle grip through the middle overs.",
     weather: "Clear evening · 24°C (Simulated)",
     isDemoData: true,
   };
@@ -202,9 +203,10 @@ function loadDemoSnapshot(): PersistedDemoSnapshot | null {
       matchState: parsed.matchState,
       innings1State: parsed.innings1State ?? null,
       scriptIdx: typeof parsed.scriptIdx === "number" ? parsed.scriptIdx : 0,
-      winProbHistory: Array.isArray(parsed.winProbHistory) && parsed.winProbHistory.length > 0
-        ? parsed.winProbHistory
-        : [initialWinProbPoint()],
+      winProbHistory:
+        Array.isArray(parsed.winProbHistory) && parsed.winProbHistory.length > 0
+          ? parsed.winProbHistory
+          : [initialWinProbPoint()],
       demoPaused: Boolean(parsed.demoPaused),
     };
   } catch {
@@ -231,7 +233,11 @@ interface KrikbuzzContextValue {
   isAuthenticated: boolean;
   loginDemo: (email: string, role?: Role) => void;
   logoutDemo: () => void;
-  updateProfile: (patch: Partial<Pick<User, "displayName" | "username" | "bio" | "favouriteTeams" | "favouritePlayers">>) => void;
+  updateProfile: (
+    patch: Partial<
+      Pick<User, "displayName" | "username" | "bio" | "favouriteTeams" | "favouritePlayers">
+    >,
+  ) => void;
 
   // Preferences (persisted locally)
   preferences: UserPreferences;
@@ -281,7 +287,11 @@ interface KrikbuzzContextValue {
 
   // Chat & Moderation
   chatMessages: ChatMessage[];
-  postChatMessage: (roomId: string, text: string, replyTo?: ChatMessage["replyTo"]) => { ok: boolean; reason?: string };
+  postChatMessage: (
+    roomId: string,
+    text: string,
+    replyTo?: ChatMessage["replyTo"],
+  ) => { ok: boolean; reason?: string };
   reactChatMessage: (msgId: string, reaction: string) => void;
   reportChatMessage: (msgId: string, reason: string) => void;
   mutedUserIds: string[];
@@ -326,7 +336,14 @@ interface KrikbuzzContextValue {
   anomalies: AnomalyAlert[];
   updateAnomalyStatus: (id: string, status: AnomalyAlert["status"]) => void;
   auditLogs: AdminAuditLog[];
-  appendAuditLog: (action: string, resource: string, result: AdminAuditLog["result"], note?: string, prev?: string, next?: string) => void;
+  appendAuditLog: (
+    action: string,
+    resource: string,
+    result: AdminAuditLog["result"],
+    note?: string,
+    prev?: string,
+    next?: string,
+  ) => void;
 
   // Drawer state
   notificationDrawerOpen: boolean;
@@ -346,7 +363,9 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
 
   const [matchState, setMatchState] = useState<EngineMatchState>(() => createFreshDemoMatchState());
   const [innings1State, setInnings1State] = useState<EngineMatchState | null>(null);
-  const [winProbHistory, setWinProbHistory] = useState<WinProbPoint[]>(() => [initialWinProbPoint()]);
+  const [winProbHistory, setWinProbHistory] = useState<WinProbPoint[]>(() => [
+    initialWinProbPoint(),
+  ]);
   const [demoPaused, setDemoPaused] = useState(false);
   const [hydratedDemo, setHydratedDemo] = useState(false);
   const scriptIdxRef = useRef(0);
@@ -357,7 +376,10 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string>("0.0 overs · Ready");
   const [missedDeliveries, setMissedDeliveries] = useState<DeliveryEvent[]>([]);
   const [catchUpOpen, setCatchUpOpen] = useState(false);
-  const [lastDeliveredHighlight, setLastDeliveredHighlight] = useState<{ kind: "wicket" | "four" | "six"; label: string } | null>(null);
+  const [lastDeliveredHighlight, setLastDeliveredHighlight] = useState<{
+    kind: "wicket" | "four" | "six";
+    label: string;
+  } | null>(null);
   const queuedIdxRef = useRef(0);
 
   const [matches, setMatches] = useState<MatchInfo[]>(() => [
@@ -374,7 +396,8 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   const [polls, setPolls] = useState<Poll[]>(seedPolls);
   const [pollVotes, setPollVotes] = useState<Record<string, string>>({});
   const [rewards, setRewards] = useState<RewardItem[]>(rewardsCatalog);
-  const [rewardTransactions, setRewardTransactions] = useState<RewardTransaction[]>(seedRewardTransactions);
+  const [rewardTransactions, setRewardTransactions] =
+    useState<RewardTransaction[]>(seedRewardTransactions);
   const [rewardBalance, setRewardBalance] = useState(1875);
   const [totalEarned, setTotalEarned] = useState(2225);
   const [totalRedeemed, setTotalRedeemed] = useState(350);
@@ -396,7 +419,10 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
           ...p,
           ...parsed,
           spoiler: { ...p.spoiler, ...(parsed.spoiler ?? {}) },
-          notificationCategories: { ...p.notificationCategories, ...(parsed.notificationCategories ?? {}) },
+          notificationCategories: {
+            ...p.notificationCategories,
+            ...(parsed.notificationCategories ?? {}),
+          },
         }));
       }
     } catch {
@@ -429,7 +455,13 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
     const unsub = sharedLiveClient.subscribe(
       DEMO_MATCH_ID,
       () => {
-        setLastUpdatedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+        setLastUpdatedAt(
+          new Date().toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          }),
+        );
       },
       (status) => setConnectionStatus(status),
     );
@@ -457,10 +489,17 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
         },
         onEvent: (evt) => {
           setLastUpdatedAt(
-            new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+            new Date().toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+            }),
           );
           if (evt.type === "STATUS_CHANGED" && typeof evt.payload["status"] === "string") {
-            setMatchState((prev) => ({ ...prev, status: evt.payload["status"] as DetailedMatchStatus }));
+            setMatchState((prev) => ({
+              ...prev,
+              status: evt.payload["status"] as DetailedMatchStatus,
+            }));
           }
         },
       });
@@ -507,7 +546,14 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   }, [demoPaused, hydratedDemo, innings1State, matchState, winProbHistory]);
 
   const appendAuditLog = useCallback(
-    (action: string, resource: string, result: AdminAuditLog["result"], note?: string, prev?: string, next?: string) => {
+    (
+      action: string,
+      resource: string,
+      result: AdminAuditLog["result"],
+      note?: string,
+      prev?: string,
+      next?: string,
+    ) => {
       setAuditLogs((logs) => [
         {
           id: `aud-${Date.now()}`,
@@ -646,7 +692,11 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateProfile = useCallback(
-    (patch: Partial<Pick<User, "displayName" | "username" | "bio" | "favouriteTeams" | "favouritePlayers">>) => {
+    (
+      patch: Partial<
+        Pick<User, "displayName" | "username" | "bio" | "favouriteTeams" | "favouritePlayers">
+      >,
+    ) => {
       setUser((u) => ({ ...u, ...patch }));
     },
     [],
@@ -654,11 +704,20 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
 
   const triggerHighlight = useCallback((event: DeliveryEvent) => {
     if (event.isWicket) {
-      setLastDeliveredHighlight({ kind: "wicket", label: `WICKET! ${event.batter} out (${event.overLabel})` });
+      setLastDeliveredHighlight({
+        kind: "wicket",
+        label: `WICKET! ${event.batter} out (${event.overLabel})`,
+      });
     } else if (event.runsOffBat === 6) {
-      setLastDeliveredHighlight({ kind: "six", label: `SIX! ${event.batter} (${event.overLabel})` });
+      setLastDeliveredHighlight({
+        kind: "six",
+        label: `SIX! ${event.batter} (${event.overLabel})`,
+      });
     } else if (event.runsOffBat === 4) {
-      setLastDeliveredHighlight({ kind: "four", label: `FOUR! ${event.batter} (${event.overLabel})` });
+      setLastDeliveredHighlight({
+        kind: "four",
+        label: `FOUR! ${event.batter} (${event.overLabel})`,
+      });
     }
   }, []);
 
@@ -717,7 +776,13 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
         sharedLiveClient.ingestSingleEvent(result.event);
         return updated;
       });
-      setLastUpdatedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      setLastUpdatedAt(
+        new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        }),
+      );
       if (nextSnapshot) {
         recordWinProbPoint(nextSnapshot);
         if (nextSnapshot.innings === 1 && nextSnapshot.status === "INNINGS_BREAK") {
@@ -744,7 +809,12 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
             matchId: emitted.matchId,
           });
         }
-        appendAuditLog("SIMULATOR_DELIVERY", `match:${emitted.matchId}:seq:${emitted.sequence}`, "success", emitted.outcome);
+        appendAuditLog(
+          "SIMULATOR_DELIVERY",
+          `match:${emitted.matchId}:seq:${emitted.sequence}`,
+          "success",
+          emitted.outcome,
+        );
       }
       return emitted;
     },
@@ -776,7 +846,13 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
           matchId: DEMO_MATCH_ID,
         });
         recordWinProbPoint(inn2);
-        setLastUpdatedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+        setLastUpdatedAt(
+          new Date().toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          }),
+        );
         return inn2;
       }
 
@@ -824,7 +900,13 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       sharedLiveClient.ingestSingleEvent(event);
       recordWinProbPoint(nextState);
       triggerHighlight(event);
-      setLastUpdatedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      setLastUpdatedAt(
+        new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        }),
+      );
 
       return nextState;
     });
@@ -877,7 +959,9 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       triggerHighlight(evt);
     });
     queuedIdxRef.current = queuedCatchUpDeliveriesM1.length;
-    setLastUpdatedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+    setLastUpdatedAt(
+      new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+    );
   }, [missedDeliveries, triggerHighlight]);
 
   const jumpToLatestBall = useCallback(() => {
@@ -909,27 +993,42 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
     }
     sharedLiveClient.seedKnownSequence(DEMO_MATCH_ID, 0, []);
     setLastUpdatedAt("0.0 overs · Restarted");
-    appendAuditLog("SIMULATOR_RESET", "match:demo", "success", "Reset HBH vs CPC demo fixture to 0/0 (0.0 overs)");
-  }, [appendAuditLog]);
-
-  const addMatch = useCallback((m: MatchInfo) => {
-    setMatches((list) => [m, ...list]);
-    appendAuditLog("MATCH_CREATE", `match:${m.id}`, "success", m.series);
-  }, [appendAuditLog]);
-
-  const updateMatchStatus = useCallback((matchId: string, status: DetailedMatchStatus, note?: string) => {
-    setMatches((list) =>
-      list.map((m) => (m.id === matchId ? { ...m, status, ...(note ? { statusNote: note } : {}) } : m)),
+    appendAuditLog(
+      "SIMULATOR_RESET",
+      "match:demo",
+      "success",
+      "Reset HBH vs CPC demo fixture to 0/0 (0.0 overs)",
     );
-    if (matchId === DEMO_MATCH_ID || matchId === "m1") {
-      setMatchState((s) => ({ ...s, status }));
-    }
-    appendAuditLog("MATCH_STATUS_UPDATE", `match:${matchId}`, "success", note, undefined, status);
   }, [appendAuditLog]);
+
+  const addMatch = useCallback(
+    (m: MatchInfo) => {
+      setMatches((list) => [m, ...list]);
+      appendAuditLog("MATCH_CREATE", `match:${m.id}`, "success", m.series);
+    },
+    [appendAuditLog],
+  );
+
+  const updateMatchStatus = useCallback(
+    (matchId: string, status: DetailedMatchStatus, note?: string) => {
+      setMatches((list) =>
+        list.map((m) =>
+          m.id === matchId ? { ...m, status, ...(note ? { statusNote: note } : {}) } : m,
+        ),
+      );
+      if (matchId === DEMO_MATCH_ID || matchId === "m1") {
+        setMatchState((s) => ({ ...s, status }));
+      }
+      appendAuditLog("MATCH_STATUS_UPDATE", `match:${matchId}`, "success", note, undefined, status);
+    },
+    [appendAuditLog],
+  );
 
   const submitPrediction = useCallback(
     (over: number, bucket: PredictionBucket) => {
-      const existing = predictions.find((p) => (p.matchId === DEMO_MATCH_ID || p.matchId === "m1") && p.over === over);
+      const existing = predictions.find(
+        (p) => (p.matchId === DEMO_MATCH_ID || p.matchId === "m1") && p.over === over,
+      );
       if (existing) {
         return { ok: false, message: `Prediction already locked for over ${over}.` };
       }
@@ -956,69 +1055,81 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
     [predictions, pushNotification],
   );
 
-  const settlePrediction = useCallback((over: number, actualRuns: number) => {
-    setPredictions((list) =>
-      list.map((p) => {
-        if (p.over !== over || p.actualRuns !== undefined) return p;
-        const result = scorePrediction(p.bucket, actualRuns);
-        if (result.points > 0) {
-          setRewardBalance((b) => b + result.points);
-          setTotalEarned((e) => e + result.points);
-          setRewardTransactions((txs) => [
-            {
-              id: `tx-pred-${Date.now()}`,
-              userId: user.id,
-              username: user.username,
-              type: "earn",
-              rewardName: `Over ${over} Prediction (${result.status})`,
-              points: result.points,
-              date: new Date().toISOString().slice(0, 10),
-              verificationStatus: "verified",
-            },
-            ...txs,
-          ]);
-        }
-        return {
-          ...p,
-          actualRuns,
-          actualBucket: result.actualBucket,
-          pointsAwarded: result.points,
-          status: result.status,
-        };
-      }),
-    );
-  }, [user.id, user.username]);
+  const settlePrediction = useCallback(
+    (over: number, actualRuns: number) => {
+      setPredictions((list) =>
+        list.map((p) => {
+          if (p.over !== over || p.actualRuns !== undefined) return p;
+          const result = scorePrediction(p.bucket, actualRuns);
+          if (result.points > 0) {
+            setRewardBalance((b) => b + result.points);
+            setTotalEarned((e) => e + result.points);
+            setRewardTransactions((txs) => [
+              {
+                id: `tx-pred-${Date.now()}`,
+                userId: user.id,
+                username: user.username,
+                type: "earn",
+                rewardName: `Over ${over} Prediction (${result.status})`,
+                points: result.points,
+                date: new Date().toISOString().slice(0, 10),
+                verificationStatus: "verified",
+              },
+              ...txs,
+            ]);
+          }
+          return {
+            ...p,
+            actualRuns,
+            actualBucket: result.actualBucket,
+            pointsAwarded: result.points,
+            status: result.status,
+          };
+        }),
+      );
+    },
+    [user.id, user.username],
+  );
 
-  const addQuiz = useCallback((quiz: Quiz) => {
-    setQuizzes((list) => [quiz, ...list]);
-    appendAuditLog("QUIZ_CREATE", `quiz:${quiz.id}`, "success", quiz.title);
-  }, [appendAuditLog]);
+  const addQuiz = useCallback(
+    (quiz: Quiz) => {
+      setQuizzes((list) => [quiz, ...list]);
+      appendAuditLog("QUIZ_CREATE", `quiz:${quiz.id}`, "success", quiz.title);
+    },
+    [appendAuditLog],
+  );
 
-  const recordQuizScore = useCallback((quizId: string, earned: number) => {
-    setQuizScores((prev) => ({ ...prev, [quizId]: earned }));
-    if (earned > 0) {
-      setRewardBalance((b) => b + earned);
-      setTotalEarned((e) => e + earned);
-      setRewardTransactions((txs) => [
-        {
-          id: `tx-quiz-${Date.now()}`,
-          userId: user.id,
-          username: user.username,
-          type: "earn",
-          rewardName: `Quiz Score (${quizId})`,
-          points: earned,
-          date: new Date().toISOString().slice(0, 10),
-          verificationStatus: "verified",
-        },
-        ...txs,
-      ]);
-    }
-  }, [user.id, user.username]);
+  const recordQuizScore = useCallback(
+    (quizId: string, earned: number) => {
+      setQuizScores((prev) => ({ ...prev, [quizId]: earned }));
+      if (earned > 0) {
+        setRewardBalance((b) => b + earned);
+        setTotalEarned((e) => e + earned);
+        setRewardTransactions((txs) => [
+          {
+            id: `tx-quiz-${Date.now()}`,
+            userId: user.id,
+            username: user.username,
+            type: "earn",
+            rewardName: `Quiz Score (${quizId})`,
+            points: earned,
+            date: new Date().toISOString().slice(0, 10),
+            verificationStatus: "verified",
+          },
+          ...txs,
+        ]);
+      }
+    },
+    [user.id, user.username],
+  );
 
-  const toggleQuizStatus = useCallback((quizId: string, status: Quiz["status"]) => {
-    setQuizzes((list) => list.map((q) => (q.id === quizId ? { ...q, status } : q)));
-    appendAuditLog("QUIZ_STATUS", `quiz:${quizId}`, "success", undefined, undefined, status);
-  }, [appendAuditLog]);
+  const toggleQuizStatus = useCallback(
+    (quizId: string, status: Quiz["status"]) => {
+      setQuizzes((list) => list.map((q) => (q.id === quizId ? { ...q, status } : q)));
+      appendAuditLog("QUIZ_STATUS", `quiz:${quizId}`, "success", undefined, undefined, status);
+    },
+    [appendAuditLog],
+  );
 
   const postChatMessage = useCallback(
     (roomId: string, text: string, replyTo?: ChatMessage["replyTo"]) => {
@@ -1040,7 +1151,11 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
         ...(replyTo ? { replyTo } : {}),
         reactions: {},
         flagged: flagged || duplicate,
-        ...(flagged ? { flagReason: "Keyword review queued" } : duplicate ? { flagReason: "Repeated message detected" } : {}),
+        ...(flagged
+          ? { flagReason: "Keyword review queued" }
+          : duplicate
+            ? { flagReason: "Repeated message detected" }
+            : {}),
         reportedCount: 0,
       };
       setChatMessages((list) => [...list, msg]);
@@ -1077,75 +1192,109 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const reportChatMessage = useCallback((msgId: string, reason: string) => {
-    const found = chatMessages.find((m) => m.id === msgId);
-    if (!found) return;
-    setChatMessages((list) => list.map((m) => (m.id === msgId ? { ...m, reportedCount: m.reportedCount + 1 } : m)));
-    setChatReports((r) => [
-      {
-        id: `rep-${Date.now()}`,
-        messageId: msgId,
-        roomId: found.roomId,
-        authorId: found.authorId,
-        authorName: found.authorName,
-        messageText: found.text,
-        reason,
-        reportedBy: user.username,
-        reportedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
-        status: "pending",
-        priorWarnings: 0,
-      },
-      ...r,
-    ]);
-  }, [chatMessages, user.username]);
+  const reportChatMessage = useCallback(
+    (msgId: string, reason: string) => {
+      const found = chatMessages.find((m) => m.id === msgId);
+      if (!found) return;
+      setChatMessages((list) =>
+        list.map((m) => (m.id === msgId ? { ...m, reportedCount: m.reportedCount + 1 } : m)),
+      );
+      setChatReports((r) => [
+        {
+          id: `rep-${Date.now()}`,
+          messageId: msgId,
+          roomId: found.roomId,
+          authorId: found.authorId,
+          authorName: found.authorName,
+          messageText: found.text,
+          reason,
+          reportedBy: user.username,
+          reportedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
+          status: "pending",
+          priorWarnings: 0,
+        },
+        ...r,
+      ]);
+    },
+    [chatMessages, user.username],
+  );
 
   const toggleMuteUser = useCallback((userId: string) => {
-    setMutedUserIds((list) => (list.includes(userId) ? list.filter((i) => i !== userId) : [...list, userId]));
+    setMutedUserIds((list) =>
+      list.includes(userId) ? list.filter((i) => i !== userId) : [...list, userId],
+    );
   }, []);
 
   const toggleBlockUser = useCallback((userId: string) => {
-    setBlockedUserIds((list) => (list.includes(userId) ? list.filter((i) => i !== userId) : [...list, userId]));
+    setBlockedUserIds((list) =>
+      list.includes(userId) ? list.filter((i) => i !== userId) : [...list, userId],
+    );
   }, []);
 
-  const resolveReport = useCallback((reportId: string, status: ChatReport["status"], note?: string) => {
-    setChatReports((list) => list.map((r) => (r.id === reportId ? { ...r, status } : r)));
-    appendAuditLog("CHAT_MODERATION", `report:${reportId}`, "success", note, "pending", status);
-  }, [appendAuditLog]);
+  const resolveReport = useCallback(
+    (reportId: string, status: ChatReport["status"], note?: string) => {
+      setChatReports((list) => list.map((r) => (r.id === reportId ? { ...r, status } : r)));
+      appendAuditLog("CHAT_MODERATION", `report:${reportId}`, "success", note, "pending", status);
+    },
+    [appendAuditLog],
+  );
 
-  const votePoll = useCallback((pollId: string, optionId: string) => {
-    if (pollVotes[pollId]) return false;
-    setPollVotes((v) => ({ ...v, [pollId]: optionId }));
-    setPolls((list) =>
-      list.map((p) =>
-        p.id === pollId
-          ? { ...p, options: p.options.map((o) => (o.id === optionId ? { ...o, votes: o.votes + 1 } : o)) }
-          : p,
-      ),
-    );
-    return true;
-  }, [pollVotes]);
+  const votePoll = useCallback(
+    (pollId: string, optionId: string) => {
+      if (pollVotes[pollId]) return false;
+      setPollVotes((v) => ({ ...v, [pollId]: optionId }));
+      setPolls((list) =>
+        list.map((p) =>
+          p.id === pollId
+            ? {
+                ...p,
+                options: p.options.map((o) =>
+                  o.id === optionId ? { ...o, votes: o.votes + 1 } : o,
+                ),
+              }
+            : p,
+        ),
+      );
+      return true;
+    },
+    [pollVotes],
+  );
 
-  const addPoll = useCallback((question: string, options: string[]) => {
-    const cleanOptions = options.map((o) => o.trim()).filter(Boolean);
-    if (!question.trim() || cleanOptions.length < 2) return;
-    setPolls((list) => [
-      {
-        id: `poll-${Date.now()}`,
-        matchId: "m1",
-        question: question.trim(),
-        status: "open",
-        closesInLabel: "Closes at end of over",
-        options: cleanOptions.map((label, i) => ({ id: `opt-${Date.now()}-${i}`, label, votes: 0 })),
-      },
-      ...list,
-    ]);
-    appendAuditLog("POLL_CREATE", "polls", "success", question.trim());
-  }, [appendAuditLog]);
+  const addPoll = useCallback(
+    (question: string, options: string[]) => {
+      const cleanOptions = options.map((o) => o.trim()).filter(Boolean);
+      if (!question.trim() || cleanOptions.length < 2) return;
+      setPolls((list) => [
+        {
+          id: `poll-${Date.now()}`,
+          matchId: "m1",
+          question: question.trim(),
+          status: "open",
+          closesInLabel: "Closes at end of over",
+          options: cleanOptions.map((label, i) => ({
+            id: `opt-${Date.now()}-${i}`,
+            label,
+            votes: 0,
+          })),
+        },
+        ...list,
+      ]);
+      appendAuditLog("POLL_CREATE", "polls", "success", question.trim());
+    },
+    [appendAuditLog],
+  );
 
-  const closePoll = useCallback((pollId: string) => {
-    setPolls((list) => list.map((p) => (p.id === pollId ? { ...p, status: "closed", closesInLabel: "Closed" } : p)));
-    appendAuditLog("POLL_CLOSE", `poll:${pollId}`, "success");
-  }, [appendAuditLog]);
+  const closePoll = useCallback(
+    (pollId: string) => {
+      setPolls((list) =>
+        list.map((p) =>
+          p.id === pollId ? { ...p, status: "closed", closesInLabel: "Closed" } : p,
+        ),
+      );
+      appendAuditLog("POLL_CLOSE", `poll:${pollId}`, "success");
+    },
+    [appendAuditLog],
+  );
 
   const redeemReward = useCallback(
     (rewardId: string) => {
@@ -1156,14 +1305,17 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
         return { ok: false, message: `Need ${item.pointsCost - rewardBalance} more points.` };
       }
       const alreadyClaimed = rewardTransactions.some(
-        (t) => t.userId === user.id && t.rewardId === rewardId && t.verificationStatus !== "rejected",
+        (t) =>
+          t.userId === user.id && t.rewardId === rewardId && t.verificationStatus !== "rejected",
       );
       if (alreadyClaimed) {
         return { ok: false, message: "Already claimed (duplicate redemption prevented)." };
       }
       setRewardBalance((b) => Math.max(0, b - item.pointsCost));
       setTotalRedeemed((r) => r + item.pointsCost);
-      setRewards((list) => list.map((r) => (r.id === rewardId ? { ...r, stock: Math.max(0, r.stock - 1) } : r)));
+      setRewards((list) =>
+        list.map((r) => (r.id === rewardId ? { ...r, stock: Math.max(0, r.stock - 1) } : r)),
+      );
       setRewardTransactions((txs) => [
         {
           id: `tx-${Date.now()}`,
@@ -1190,17 +1342,27 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
     [pushNotification, rewardBalance, rewardTransactions, rewards, user.id, user.username],
   );
 
-  const verifyTransaction = useCallback((txId: string, status: "approved" | "rejected", note?: string) => {
-    setRewardTransactions((list) =>
-      list.map((t) => (t.id === txId ? { ...t, verificationStatus: status, ...(note ? { notes: note } : {}) } : t)),
-    );
-    appendAuditLog("REWARD_VERIFY", `tx:${txId}`, "success", note, "pending", status);
-  }, [appendAuditLog]);
+  const verifyTransaction = useCallback(
+    (txId: string, status: "approved" | "rejected", note?: string) => {
+      setRewardTransactions((list) =>
+        list.map((t) =>
+          t.id === txId
+            ? { ...t, verificationStatus: status, ...(note ? { notes: note } : {}) }
+            : t,
+        ),
+      );
+      appendAuditLog("REWARD_VERIFY", `tx:${txId}`, "success", note, "pending", status);
+    },
+    [appendAuditLog],
+  );
 
-  const addRewardItem = useCallback((item: RewardItem) => {
-    setRewards((list) => [item, ...list]);
-    appendAuditLog("REWARD_ADD", `reward:${item.id}`, "success", item.name);
-  }, [appendAuditLog]);
+  const addRewardItem = useCallback(
+    (item: RewardItem) => {
+      setRewards((list) => [item, ...list]);
+      appendAuditLog("REWARD_ADD", `reward:${item.id}`, "success", item.name);
+    },
+    [appendAuditLog],
+  );
 
   const markNotificationRead = useCallback((id: string) => {
     setNotifications((list) => list.map((n) => (n.id === id ? { ...n, read: true } : n)));
@@ -1214,29 +1376,41 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
     setNotifications((list) => list.filter((n) => n.id !== id));
   }, []);
 
-  const toggleCameraActive = useCallback((camId: string) => {
-    setCameras((list) => list.map((c) => (c.id === camId ? { ...c, active: !c.active } : c)));
-    appendAuditLog("CAMERA_TOGGLE", `camera:${camId}`, "success");
-  }, [appendAuditLog]);
+  const toggleCameraActive = useCallback(
+    (camId: string) => {
+      setCameras((list) => list.map((c) => (c.id === camId ? { ...c, active: !c.active } : c)));
+      appendAuditLog("CAMERA_TOGGLE", `camera:${camId}`, "success");
+    },
+    [appendAuditLog],
+  );
 
-  const updateCameraName = useCallback((camId: string, name: string) => {
-    setCameras((list) => list.map((c) => (c.id === camId ? { ...c, name } : c)));
-    appendAuditLog("CAMERA_RENAME", `camera:${camId}`, "success", name);
-  }, [appendAuditLog]);
+  const updateCameraName = useCallback(
+    (camId: string, name: string) => {
+      setCameras((list) => list.map((c) => (c.id === camId ? { ...c, name } : c)));
+      appendAuditLog("CAMERA_RENAME", `camera:${camId}`, "success", name);
+    },
+    [appendAuditLog],
+  );
 
-  const updateUserStatus = useCallback((userId: string, status: User["status"]) => {
-    setUsersList((list) => list.map((u) => (u.id === userId ? { ...u, status } : u)));
-    appendAuditLog("USER_STATUS", `user:${userId}`, "success", undefined, undefined, status);
-  }, [appendAuditLog]);
+  const updateUserStatus = useCallback(
+    (userId: string, status: User["status"]) => {
+      setUsersList((list) => list.map((u) => (u.id === userId ? { ...u, status } : u)));
+      appendAuditLog("USER_STATUS", `user:${userId}`, "success", undefined, undefined, status);
+    },
+    [appendAuditLog],
+  );
 
   const logAIQuery = useCallback((record: AIMonitorRecord) => {
     setAiLogs((list) => [record, ...list]);
   }, []);
 
-  const updateAnomalyStatus = useCallback((id: string, status: AnomalyAlert["status"]) => {
-    setAnomalies((list) => list.map((a) => (a.id === id ? { ...a, status } : a)));
-    appendAuditLog("ANOMALY_STATUS", `anomaly:${id}`, "success", undefined, undefined, status);
-  }, [appendAuditLog]);
+  const updateAnomalyStatus = useCallback(
+    (id: string, status: AnomalyAlert["status"]) => {
+      setAnomalies((list) => list.map((a) => (a.id === id ? { ...a, status } : a)));
+      appendAuditLog("ANOMALY_STATUS", `anomaly:${id}`, "success", undefined, undefined, status);
+    },
+    [appendAuditLog],
+  );
 
   const value = useMemo<KrikbuzzContextValue>(
     () => ({

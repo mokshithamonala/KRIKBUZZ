@@ -8,7 +8,11 @@ export const Route = createFileRoute("/multicam")({
   head: () => ({
     meta: [
       { title: "MultiCam | KRIKBUZZ LIVE" },
-      { name: "description", content: "Watch authorized broadcast streams and switch camera angles when multiple feeds are configured." },
+      {
+        name: "description",
+        content:
+          "Watch authorized broadcast streams and switch camera angles when multiple feeds are configured.",
+      },
     ],
   }),
   component: MultiCamPage,
@@ -23,7 +27,8 @@ function MultiCamPage() {
             MultiCam & Authorized Streams
           </h1>
           <p className="mt-1.5 text-base text-muted-foreground">
-            ECN Continental Cup T20I 2024 Finals Day · Authorized external YouTube broadcast (independent of Demo scoring)
+            ECN Continental Cup T20I 2024 Finals Day · Authorized external YouTube broadcast
+            (independent of Demo scoring)
           </p>
         </div>
         <div className="flex gap-2.5">
@@ -62,7 +67,9 @@ function MultiCamPage() {
               </p>
             </div>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Only one authorized stream is currently configured. Additional camera-angle buttons appear automatically once more authorized HLS/YouTube feeds are added on the backend — no simulated or duplicate feeds are shown.
+              Only one authorized stream is currently configured. Additional camera-angle buttons
+              appear automatically once more authorized HLS/YouTube feeds are added on the backend —
+              no simulated or duplicate feeds are shown.
             </p>
           </div>
 

@@ -76,7 +76,12 @@ const MODE_META: {
   icon: typeof Activity;
 }[] = [
   { id: "demo", label: "Demo Live", desc: "Continuous simulated match engine", icon: Radio },
-  { id: "replay", label: "Historical Replay", desc: "Authorized YouTube stream (ECN T20I 2024)", icon: Tv },
+  {
+    id: "replay",
+    label: "Historical Replay",
+    desc: "Authorized YouTube stream (ECN T20I 2024)",
+    icon: Tv,
+  },
   { id: "live", label: "Live Cricket", desc: "Provider-backed external live feeds", icon: Server },
 ];
 
@@ -254,20 +259,21 @@ export function MatchCentreView({
 
   // Complete commentary across innings 1 & 2, respecting filters (strictly released events)
   const combinedCommentaryEvents = useMemo(() => {
-    const e1 = matchState.innings === 1 ? matchState.events : innings1State?.events ?? [];
+    const e1 = matchState.innings === 1 ? matchState.events : (innings1State?.events ?? []);
     const e2 = matchState.innings === 2 ? matchState.events : [];
-    const base =
-      commentaryInnings === 1
-        ? e1
-        : commentaryInnings === 2
-          ? e2
-          : [...e2, ...e1];
+    const base = commentaryInnings === 1 ? e1 : commentaryInnings === 2 ? e2 : [...e2, ...e1];
     return base.filter((e) => {
       if (commentaryFilter === "wickets") return e.isWicket;
       if (commentaryFilter === "boundaries") return e.runsOffBat === 4 || e.runsOffBat === 6;
       return true;
     });
-  }, [commentaryFilter, commentaryInnings, innings1State?.events, matchState.events, matchState.innings]);
+  }, [
+    commentaryFilter,
+    commentaryInnings,
+    innings1State?.events,
+    matchState.events,
+    matchState.innings,
+  ]);
 
   const commentaryGroups = useMemo(() => {
     const groups: { key: string; innings: 1 | 2; over: number; events: DeliveryEvent[] }[] = [];
@@ -398,9 +404,7 @@ export function MatchCentreView({
                   onClick={() => selectMode(m.id)}
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
-                    active
-                      ? "bg-[#087F5B] text-white"
-                      : "text-[#68756F] hover:text-[#18231F]",
+                    active ? "bg-[#087F5B] text-white" : "text-[#68756F] hover:text-[#18231F]",
                   )}
                 >
                   <m.icon className="size-3.5" />
@@ -440,7 +444,10 @@ export function MatchCentreView({
               <div>
                 <p className="font-bold">Independent Video Stream</p>
                 <p className="mt-0.5 text-xs text-[#68756F]">
-                  This authorized YouTube stream shows historical ECN Continental Cup T20I 2024 Finals Day coverage exclusively. It is intentionally separated from the fictional Demo Premier League scoreboard so match data is never misrepresented as synchronized.
+                  This authorized YouTube stream shows historical ECN Continental Cup T20I 2024
+                  Finals Day coverage exclusively. It is intentionally separated from the fictional
+                  Demo Premier League scoreboard so match data is never misrepresented as
+                  synchronized.
                 </p>
               </div>
             </div>
@@ -451,9 +458,7 @@ export function MatchCentreView({
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#087F5B]">
                 Stream Details
               </p>
-              <h2 className="mt-1 text-lg font-bold text-[#18231F]">
-                ECN Continental Cup 2024
-              </h2>
+              <h2 className="mt-1 text-lg font-bold text-[#18231F]">ECN Continental Cup 2024</h2>
               <p className="mt-1 text-xs text-[#68756F]">
                 Finals Day replay delivered via YouTube embed with direct external watch fallback.
               </p>
@@ -510,7 +515,9 @@ export function MatchCentreView({
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-bold uppercase text-[#087F5B]">{lm.match_type}</span>
-                  <span className="text-[#68756F]">{lm.match_started ? "In Progress" : "Scheduled"}</span>
+                  <span className="text-[#68756F]">
+                    {lm.match_started ? "In Progress" : "Scheduled"}
+                  </span>
                 </div>
                 <h3 className="text-base font-bold text-[#18231F]">{lm.name}</h3>
                 <p className="text-xs text-[#68756F]">{lm.venue}</p>
@@ -544,7 +551,8 @@ export function MatchCentreView({
                   : "Backend Live Feed Not Connected"}
               </h2>
               <p className="text-sm leading-relaxed text-[#68756F]">
-                KRIKBUZZ LIVE never fabricates real-world live matches or fake scores. To stream live international and league scorecards here, run the FastAPI backend with{" "}
+                KRIKBUZZ LIVE never fabricates real-world live matches or fake scores. To stream
+                live international and league scorecards here, run the FastAPI backend with{" "}
                 <code className="rounded bg-[#F4F7F5] px-1.5 py-0.5 text-xs text-[#173D32]">
                   CRICKET_API_KEY
                 </code>{" "}
@@ -556,10 +564,17 @@ export function MatchCentreView({
               </p>
             </div>
             <div className="flex flex-wrap gap-2.5">
-              <Button className="bg-[#087F5B] text-white hover:bg-[#173D32]" onClick={() => selectMode("demo")}>
+              <Button
+                className="bg-[#087F5B] text-white hover:bg-[#173D32]"
+                onClick={() => selectMode("demo")}
+              >
                 Open Demo Live
               </Button>
-              <Button variant="outline" className="border-[#E1E7E3]" onClick={() => selectMode("replay")}>
+              <Button
+                variant="outline"
+                className="border-[#E1E7E3]"
+                onClick={() => selectMode("replay")}
+              >
                 Watch Historical Replay
               </Button>
             </div>
@@ -577,11 +592,7 @@ export function MatchCentreView({
             onReveal={() => revealMatch(effectiveMatchId)}
             modeLabel="Demo Live"
             statusOverride={
-              matchState.status === "COMPLETED"
-                ? "COMPLETED"
-                : demoPaused
-                  ? "PAUSED"
-                  : "LIVE"
+              matchState.status === "COMPLETED" ? "COMPLETED" : demoPaused ? "PAUSED" : "LIVE"
             }
             connectionLabel={
               matchState.status === "COMPLETED"
@@ -648,9 +659,7 @@ export function MatchCentreView({
                     onClick={() => onTabChange(t.id)}
                     className={cn(
                       "relative shrink-0 whitespace-nowrap px-3.5 py-3 text-sm font-semibold transition-colors",
-                      active
-                        ? "text-[#087F5B]"
-                        : "text-[#18231F]/80 hover:text-[#087F5B]",
+                      active ? "text-[#087F5B]" : "text-[#18231F]/80 hover:text-[#087F5B]",
                     )}
                   >
                     {t.label}
@@ -703,10 +712,7 @@ export function MatchCentreView({
                         latestEvent={visibleEvents[0]}
                         isMasked={isMasked}
                       />
-                      <WinProbabilityCard
-                        state={matchState}
-                        history={winProbHistory}
-                      />
+                      <WinProbabilityCard state={matchState} history={winProbHistory} />
                     </div>
                   ) : normalizedTab === "scorecard" ? (
                     <ProScorecard
@@ -867,7 +873,9 @@ export function MatchCentreView({
                                         <p
                                           className={cn(
                                             "text-sm leading-relaxed",
-                                            isKey ? "font-semibold text-[#18231F]" : "text-[#18231F]/90",
+                                            isKey
+                                              ? "font-semibold text-[#18231F]"
+                                              : "text-[#18231F]/90",
                                           )}
                                         >
                                           {adaptCommentaryText(

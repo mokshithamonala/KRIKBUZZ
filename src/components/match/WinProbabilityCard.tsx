@@ -65,7 +65,8 @@ export function WinProbabilityCard({
         <div>
           <div className="text-sm font-bold text-[#18231F]">Win probability</div>
           <p className="mt-0.5 text-xs text-[#68756F]">
-            {state.battingTeam} {state.totalRuns}/{state.wickets} · {formatOvers(state.legalBalls)} overs
+            {state.battingTeam} {state.totalRuns}/{state.wickets} · {formatOvers(state.legalBalls)}{" "}
+            overs
             {state.target !== null ? ` · Target ${state.target}` : " · 1st Innings"}
           </p>
         </div>
@@ -81,9 +82,7 @@ export function WinProbabilityCard({
             {hbhPct}%
           </div>
         </div>
-        <div className="text-center text-[11px] font-semibold text-[#68756F] pb-1">
-          {est.label}
-        </div>
+        <div className="text-center text-[11px] font-semibold text-[#68756F] pb-1">{est.label}</div>
         <div className="text-right">
           <div className="text-xs font-medium text-[#68756F]">Capital Chargers</div>
           <div className="mt-0.5 font-display text-2xl font-extrabold tabular-nums text-[#C83C49]">
@@ -132,7 +131,11 @@ export function WinProbabilityCard({
                 interval="preserveStartEnd"
                 minTickGap={28}
               />
-              <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tick={{ fontSize: 10, fill: "#68756F" }} />
+              <YAxis
+                domain={[0, 100]}
+                ticks={[0, 50, 100]}
+                tick={{ fontSize: 10, fill: "#68756F" }}
+              />
               <Tooltip
                 contentStyle={{
                   backgroundColor: "#FFFFFF",
@@ -166,7 +169,8 @@ export function WinProbabilityCard({
       <div className="mt-3 flex items-start gap-1.5 text-[11px] text-[#68756F]">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#087F5B]" />
         <span>
-          Estimated analytical indicator calculated deterministically from current match state (par rate, required run rate, wickets in hand, and recent momentum). Not a guaranteed outcome.
+          Estimated analytical indicator calculated deterministically from current match state (par
+          rate, required run rate, wickets in hand, and recent momentum). Not a guaranteed outcome.
         </span>
       </div>
     </div>

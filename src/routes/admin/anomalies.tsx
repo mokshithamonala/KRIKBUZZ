@@ -27,7 +27,8 @@ function AdminAnomaliesPage() {
             <AlertTriangle className="size-6 text-gold" /> Anomaly Detection
           </h2>
           <p className="text-sm text-muted-foreground">
-            Rule-based integrity alerts simulated locally. Production requires backend stream processing and Redis rate telemetry.
+            Rule-based integrity alerts simulated locally. Production requires backend stream
+            processing and Redis rate telemetry.
           </p>
         </div>
         <DemoBadge label="Simulated integrity alerts" />
@@ -53,7 +54,10 @@ function AdminAnomaliesPage() {
 
       <div className="space-y-4">
         {filtered.map((a) => (
-          <div key={a.id} className="glass flex flex-col gap-4 rounded-2xl p-5 lg:flex-row lg:items-center lg:justify-between">
+          <div
+            key={a.id}
+            className="glass flex flex-col gap-4 rounded-2xl p-5 lg:flex-row lg:items-center lg:justify-between"
+          >
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span

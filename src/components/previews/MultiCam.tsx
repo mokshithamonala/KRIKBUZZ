@@ -52,7 +52,9 @@ export function MultiCam() {
             aria-label={`Switch to ${c.name}`}
             className={cn(
               "relative aspect-video overflow-hidden rounded-lg border-2 transition-all",
-              i === active ? "border-primary shadow-glow" : "border-transparent opacity-60 hover:opacity-100",
+              i === active
+                ? "border-primary shadow-glow"
+                : "border-transparent opacity-60 hover:opacity-100",
             )}
           >
             <img src={c.src} alt="" loading="lazy" className="size-full object-cover" />

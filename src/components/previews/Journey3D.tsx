@@ -29,7 +29,12 @@ export function Journey3D() {
           viewport={{ once: true }}
           transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }}
         >
-          <svg viewBox={`0 0 ${w} ${h}`} className="size-full" preserveAspectRatio="none" aria-hidden="true">
+          <svg
+            viewBox={`0 0 ${w} ${h}`}
+            className="size-full"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
             <motion.path
               d={wormPath(oversCPC, w, h, max)}
               fill="none"

@@ -77,7 +77,9 @@ function CommunityPage() {
   );
 
   const totalRoomCount = useMemo(
-    () => chatMessages.filter((m) => m.roomId === activeRoomId && !blockedUserIds.includes(m.authorId)).length,
+    () =>
+      chatMessages.filter((m) => m.roomId === activeRoomId && !blockedUserIds.includes(m.authorId))
+        .length,
     [activeRoomId, blockedUserIds, chatMessages],
   );
 
@@ -199,10 +201,10 @@ function CommunityPage() {
               Safety Controls Active
             </p>
             <p>
-              Muted users: <strong className="text-foreground">{mutedUserIds.length}</strong> · Blocked users:{" "}
-              <strong className="text-foreground">{blockedUserIds.length}</strong>
+              Muted users: <strong className="text-foreground">{mutedUserIds.length}</strong> ·
+              Blocked users: <strong className="text-foreground">{blockedUserIds.length}</strong>
             </p>
-            {(mutedUserIds.length > 0 || blockedUserIds.length > 0) ? (
+            {mutedUserIds.length > 0 || blockedUserIds.length > 0 ? (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {mutedUserIds.map((id) => (
                   <button
@@ -323,7 +325,9 @@ function CommunityPage() {
                               aria-label={isMuted ? "Unmute user" : "Mute user"}
                               onClick={() => {
                                 toggleMuteUser(msg.authorId);
-                                toast.success(isMuted ? `Unmuted ${msg.authorName}` : `Muted ${msg.authorName}`);
+                                toast.success(
+                                  isMuted ? `Unmuted ${msg.authorName}` : `Muted ${msg.authorName}`,
+                                );
                               }}
                             >
                               <VolumeX className={cn("size-3.5", isMuted && "text-gold")} />
@@ -356,7 +360,9 @@ function CommunityPage() {
 
                     {msg.replyTo ? (
                       <div className="mt-2 rounded-lg border-l-2 border-primary/50 bg-background/50 px-3 py-1.5 text-xs text-muted-foreground">
-                        Replying to <strong className="text-foreground">{msg.replyTo.authorName}</strong>: {msg.replyTo.text}
+                        Replying to{" "}
+                        <strong className="text-foreground">{msg.replyTo.authorName}</strong>:{" "}
+                        {msg.replyTo.text}
                       </div>
                     ) : null}
 
@@ -434,7 +440,8 @@ function CommunityPage() {
               </Button>
             </form>
             <p className="mt-1.5 text-[0.65rem] text-muted-foreground">
-              Demo tip: try posting a message containing &quot;spam&quot; to test automatic flagging in Admin Moderation.
+              Demo tip: try posting a message containing &quot;spam&quot; to test automatic flagging
+              in Admin Moderation.
             </p>
           </div>
         </Reveal>

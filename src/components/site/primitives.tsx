@@ -3,7 +3,13 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-export function DemoBadge({ className, label = "Sample data" }: { className?: string; label?: string }) {
+export function DemoBadge({
+  className,
+  label = "Sample data",
+}: {
+  className?: string;
+  label?: string;
+}) {
   return (
     <span
       className={cn(

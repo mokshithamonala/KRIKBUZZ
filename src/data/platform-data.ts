@@ -373,7 +373,8 @@ export const seedDeliveriesM1: DeliveryEvent[] = [
     dismissedBatter: "Nico Okafor",
     outcome: "W",
     commentary: "OUT! Trapped right in front by Rahim's googly. Big breakthrough at 144/4.",
-    tacticalNote: "Rahim tossed it wider then slid the wrong'un into middle stump to beat the sweep.",
+    tacticalNote:
+      "Rahim tossed it wider then slid the wrong'un into middle stump to beat the sweep.",
     speedKmh: 88.4,
     line: "middle",
     length: "full",
@@ -436,8 +437,10 @@ export const seedDeliveriesM1: DeliveryEvent[] = [
     isLegal: true,
     isWicket: false,
     outcome: "6",
-    commentary: "SIX! Length ball in the slot and Carter launches it straight back over the sight screen.",
-    tacticalNote: "Over-pitched under pressure; Carter stayed still and cleared the straight boundary (78 m).",
+    commentary:
+      "SIX! Length ball in the slot and Carter launches it straight back over the sight screen.",
+    tacticalNote:
+      "Over-pitched under pressure; Carter stayed still and cleared the straight boundary (78 m).",
     speedKmh: 87.2,
     line: "middle",
     length: "full",
@@ -499,7 +502,8 @@ export const seedDeliveriesM1: DeliveryEvent[] = [
     isLegal: true,
     isWicket: false,
     outcome: "4",
-    commentary: "FOUR! Short and it sits up. Pulled hard in front of square, no chance for the sweeper.",
+    commentary:
+      "FOUR! Short and it sits up. Pulled hard in front of square, no chance for the sweeper.",
     tacticalNote: "Targeting the shorter 62 m leg-side boundary.",
     speedKmh: 86.0,
     line: "leg",
@@ -656,7 +660,8 @@ export const seedDeliveriesM1: DeliveryEvent[] = [
     isLegal: true,
     isWicket: false,
     outcome: "1",
-    commentary: "Slower ball into the pitch, worked calmly to deep midwicket. Carter back on strike.",
+    commentary:
+      "Slower ball into the pitch, worked calmly to deep midwicket. Carter back on strike.",
     tacticalNote: "Off-cutter at 121 km/h took the boundary away and rotated strike.",
     speedKmh: 121.4,
     line: "middle",
@@ -929,9 +934,27 @@ export function createInitialEngineStateM1(): EngineMatchState {
     ],
     fallOfWickets: [
       { wicketNumber: 1, score: 38, overLabel: "4.3", batter: "Theo Blake", dismissal: "b Naidoo" },
-      { wicketNumber: 2, score: 76, overLabel: "8.0", batter: "Ravi Fernando", dismissal: "c Naidoo b Sandhu" },
-      { wicketNumber: 3, score: 128, overLabel: "12.5", batter: "Sami Qureshi", dismissal: "c Whitlock b Sandhu" },
-      { wicketNumber: 4, score: 144, overLabel: "14.3", batter: "Nico Okafor", dismissal: "lbw b Rahim" },
+      {
+        wicketNumber: 2,
+        score: 76,
+        overLabel: "8.0",
+        batter: "Ravi Fernando",
+        dismissal: "c Naidoo b Sandhu",
+      },
+      {
+        wicketNumber: 3,
+        score: 128,
+        overLabel: "12.5",
+        batter: "Sami Qureshi",
+        dismissal: "c Whitlock b Sandhu",
+      },
+      {
+        wicketNumber: 4,
+        score: 144,
+        overLabel: "14.3",
+        batter: "Nico Okafor",
+        dismissal: "lbw b Rahim",
+      },
     ],
     events: [...seedDeliveriesM1].reverse(),
     overTotals: [...oversHBH],
@@ -974,14 +997,13 @@ export function adaptCommentaryText(
   };
 
   if (style === "beginner") {
-    const simple =
-      event.isWicket
-        ? `${event.batter} is out! The fielding side gets a wicket and a new batter walks in.`
-        : event.outcome === "6"
-          ? `Six runs! The ball flew over the boundary rope without bouncing.`
-          : event.outcome === "4"
-            ? `Four runs! The ball reached the boundary rope after bouncing.`
-            : `${event.runsOffBat + event.extras} run(s) added from this delivery.`;
+    const simple = event.isWicket
+      ? `${event.batter} is out! The fielding side gets a wicket and a new batter walks in.`
+      : event.outcome === "6"
+        ? `Six runs! The ball flew over the boundary rope without bouncing.`
+        : event.outcome === "4"
+          ? `Four runs! The ball reached the boundary rope after bouncing.`
+          : `${event.runsOffBat + event.extras} run(s) added from this delivery.`;
     return `${langTag[lang]}${simple}`;
   }
   if (style === "statistical") {
@@ -1055,16 +1077,117 @@ export const seedPredictions: PredictionRecord[] = [
 ];
 
 export const leaderboardData: LeaderboardEntry[] = [
-  { rank: 1, userId: "u-sana", username: "SixHitter_Sana", initials: "SS", points: 2480, accuracy: 78, streak: 7, badge: "Legend", scope: "global" },
-  { rank: 2, userId: "u-yk", username: "YorkerKing", initials: "YK", points: 2310, accuracy: 74, streak: 5, badge: "Elite", scope: "global" },
-  { rank: 3, userId: "u-dan", username: "CoverDriveDan", initials: "CD", points: 2195, accuracy: 71, streak: 4, badge: "Expert", scope: "global" },
-  { rank: 4, userId: "u-gully", username: "GullyGuru", initials: "GG", points: 2040, accuracy: 67, streak: 3, badge: "Expert", scope: "global" },
-  { rank: 5, userId: "u-me", username: "You (Demo Fan)", initials: "YF", points: 1875, accuracy: 65, streak: 2, badge: "Super Fan", scope: "global", isCurrentUser: true },
-  { rank: 6, userId: "u-priya", username: "PriyaPace", initials: "PP", points: 1790, accuracy: 62, streak: 2, badge: "Super Fan", scope: "friends" },
-  { rank: 7, userId: "u-arav", username: "AravSpin", initials: "AS", points: 1640, accuracy: 60, streak: 1, badge: "Rising Fan", scope: "friends" },
-  { rank: 8, userId: "u-neha", username: "NehaBoundary", initials: "NB", points: 1520, accuracy: 58, streak: 2, badge: "Rising Fan", scope: "weekly" },
-  { rank: 9, userId: "u-kabir", username: "KabirSlip", initials: "KS", points: 1410, accuracy: 55, streak: 0, badge: "Rising Fan", scope: "monthly" },
-  { rank: 10, userId: "u-tara", username: "TaraWicket", initials: "TW", points: 1325, accuracy: 54, streak: 1, badge: "Rookie", scope: "match" },
+  {
+    rank: 1,
+    userId: "u-sana",
+    username: "SixHitter_Sana",
+    initials: "SS",
+    points: 2480,
+    accuracy: 78,
+    streak: 7,
+    badge: "Legend",
+    scope: "global",
+  },
+  {
+    rank: 2,
+    userId: "u-yk",
+    username: "YorkerKing",
+    initials: "YK",
+    points: 2310,
+    accuracy: 74,
+    streak: 5,
+    badge: "Elite",
+    scope: "global",
+  },
+  {
+    rank: 3,
+    userId: "u-dan",
+    username: "CoverDriveDan",
+    initials: "CD",
+    points: 2195,
+    accuracy: 71,
+    streak: 4,
+    badge: "Expert",
+    scope: "global",
+  },
+  {
+    rank: 4,
+    userId: "u-gully",
+    username: "GullyGuru",
+    initials: "GG",
+    points: 2040,
+    accuracy: 67,
+    streak: 3,
+    badge: "Expert",
+    scope: "global",
+  },
+  {
+    rank: 5,
+    userId: "u-me",
+    username: "You (Demo Fan)",
+    initials: "YF",
+    points: 1875,
+    accuracy: 65,
+    streak: 2,
+    badge: "Super Fan",
+    scope: "global",
+    isCurrentUser: true,
+  },
+  {
+    rank: 6,
+    userId: "u-priya",
+    username: "PriyaPace",
+    initials: "PP",
+    points: 1790,
+    accuracy: 62,
+    streak: 2,
+    badge: "Super Fan",
+    scope: "friends",
+  },
+  {
+    rank: 7,
+    userId: "u-arav",
+    username: "AravSpin",
+    initials: "AS",
+    points: 1640,
+    accuracy: 60,
+    streak: 1,
+    badge: "Rising Fan",
+    scope: "friends",
+  },
+  {
+    rank: 8,
+    userId: "u-neha",
+    username: "NehaBoundary",
+    initials: "NB",
+    points: 1520,
+    accuracy: 58,
+    streak: 2,
+    badge: "Rising Fan",
+    scope: "weekly",
+  },
+  {
+    rank: 9,
+    userId: "u-kabir",
+    username: "KabirSlip",
+    initials: "KS",
+    points: 1410,
+    accuracy: 55,
+    streak: 0,
+    badge: "Rising Fan",
+    scope: "monthly",
+  },
+  {
+    rank: 10,
+    userId: "u-tara",
+    username: "TaraWicket",
+    initials: "TW",
+    points: 1325,
+    accuracy: 54,
+    streak: 1,
+    badge: "Rookie",
+    scope: "match",
+  },
 ];
 
 export const quizCatalog: Quiz[] = [
@@ -1116,7 +1239,8 @@ export const quizCatalog: Quiz[] = [
     questions: [
       {
         id: "dq1",
-        prompt: "Under the Prediction Engine rules, what points do you earn for an adjacent bucket?",
+        prompt:
+          "Under the Prediction Engine rules, what points do you earn for an adjacent bucket?",
         options: ["0 points", "3 points", "5 points", "10 points"],
         correctIndex: 1,
         timeLimitSec: 15,
@@ -1125,12 +1249,14 @@ export const quizCatalog: Quiz[] = [
       },
       {
         id: "dq2",
-        prompt: "In a T20 Powerplay (overs 1–6), how many fielders are permitted outside the 30-yard circle?",
+        prompt:
+          "In a T20 Powerplay (overs 1–6), how many fielders are permitted outside the 30-yard circle?",
         options: ["Two", "Three", "Four", "Five"],
         correctIndex: 0,
         timeLimitSec: 15,
         points: 15,
-        explanation: "Only 2 fielders may stand outside the inner circle during mandatory Powerplay.",
+        explanation:
+          "Only 2 fielders may stand outside the inner circle during mandatory Powerplay.",
       },
     ],
   },
@@ -1219,21 +1345,127 @@ export const rewardsCatalog: RewardItem[] = [
 ];
 
 export const seedRewardTransactions: RewardTransaction[] = [
-  { id: "tx-1", userId: "u-me", username: "You (Demo Fan)", type: "earn", rewardName: "Prediction Win (Over 18)", points: 10, date: "2026-12-23", verificationStatus: "verified" },
-  { id: "tx-2", userId: "u-me", username: "You (Demo Fan)", type: "earn", rewardName: "Daily Login & Loyalty Bonus", points: 50, date: "2026-12-23", verificationStatus: "verified" },
-  { id: "tx-3", userId: "u-sana", username: "SixHitter_Sana", rewardId: "rw-1", rewardName: "Hurricanes Night Jersey", type: "redeem", points: 1500, date: "2026-12-22", verificationStatus: "pending", notes: "Awaiting admin shipping verification." },
-  { id: "tx-4", userId: "u-yk", username: "YorkerKing", rewardId: "rw-3", rewardName: "Signed Demo Match Ball", type: "redeem", points: 2200, date: "2026-12-21", verificationStatus: "approved", notes: "Verified prediction ledger." },
-  { id: "tx-5", userId: "u-me", username: "You (Demo Fan)", rewardId: "rw-2", rewardName: "Skyline Oval Founder Badge", type: "redeem", points: 350, date: "2026-12-20", verificationStatus: "approved" },
+  {
+    id: "tx-1",
+    userId: "u-me",
+    username: "You (Demo Fan)",
+    type: "earn",
+    rewardName: "Prediction Win (Over 18)",
+    points: 10,
+    date: "2026-12-23",
+    verificationStatus: "verified",
+  },
+  {
+    id: "tx-2",
+    userId: "u-me",
+    username: "You (Demo Fan)",
+    type: "earn",
+    rewardName: "Daily Login & Loyalty Bonus",
+    points: 50,
+    date: "2026-12-23",
+    verificationStatus: "verified",
+  },
+  {
+    id: "tx-3",
+    userId: "u-sana",
+    username: "SixHitter_Sana",
+    rewardId: "rw-1",
+    rewardName: "Hurricanes Night Jersey",
+    type: "redeem",
+    points: 1500,
+    date: "2026-12-22",
+    verificationStatus: "pending",
+    notes: "Awaiting admin shipping verification.",
+  },
+  {
+    id: "tx-4",
+    userId: "u-yk",
+    username: "YorkerKing",
+    rewardId: "rw-3",
+    rewardName: "Signed Demo Match Ball",
+    type: "redeem",
+    points: 2200,
+    date: "2026-12-21",
+    verificationStatus: "approved",
+    notes: "Verified prediction ledger.",
+  },
+  {
+    id: "tx-5",
+    userId: "u-me",
+    username: "You (Demo Fan)",
+    rewardId: "rw-2",
+    rewardName: "Skyline Oval Founder Badge",
+    type: "redeem",
+    points: 350,
+    date: "2026-12-20",
+    verificationStatus: "approved",
+  },
 ];
 
 export const achievementBadges: AchievementBadge[] = [
-  { id: "ach-1", name: "First Prediction", description: "Lock in your first over prediction", unlocked: true, progress: 1, target: 1, iconKey: "target" },
-  { id: "ach-2", name: "Prediction Streak", description: "Hit 3 correct predictions in a row", unlocked: false, progress: 2, target: 3, iconKey: "flame" },
-  { id: "ach-3", name: "Quiz Champion", description: "Score 100% in a live quiz", unlocked: true, progress: 1, target: 1, iconKey: "trophy" },
-  { id: "ach-4", name: "Match Explorer", description: "Inspect 5 Match Centre tabs", unlocked: true, progress: 5, target: 5, iconKey: "compass" },
-  { id: "ach-5", name: "Boundary Hunter", description: "Catch 10 boundaries via Never Miss a Ball", unlocked: false, progress: 6, target: 10, iconKey: "zap" },
-  { id: "ach-6", name: "Community Contributor", description: "Post 10 constructive fan messages", unlocked: false, progress: 4, target: 10, iconKey: "message" },
-  { id: "ach-7", name: "Loyal Supporter", description: "Return on 7 consecutive match days", unlocked: false, progress: 5, target: 7, iconKey: "shield" },
+  {
+    id: "ach-1",
+    name: "First Prediction",
+    description: "Lock in your first over prediction",
+    unlocked: true,
+    progress: 1,
+    target: 1,
+    iconKey: "target",
+  },
+  {
+    id: "ach-2",
+    name: "Prediction Streak",
+    description: "Hit 3 correct predictions in a row",
+    unlocked: false,
+    progress: 2,
+    target: 3,
+    iconKey: "flame",
+  },
+  {
+    id: "ach-3",
+    name: "Quiz Champion",
+    description: "Score 100% in a live quiz",
+    unlocked: true,
+    progress: 1,
+    target: 1,
+    iconKey: "trophy",
+  },
+  {
+    id: "ach-4",
+    name: "Match Explorer",
+    description: "Inspect 5 Match Centre tabs",
+    unlocked: true,
+    progress: 5,
+    target: 5,
+    iconKey: "compass",
+  },
+  {
+    id: "ach-5",
+    name: "Boundary Hunter",
+    description: "Catch 10 boundaries via Never Miss a Ball",
+    unlocked: false,
+    progress: 6,
+    target: 10,
+    iconKey: "zap",
+  },
+  {
+    id: "ach-6",
+    name: "Community Contributor",
+    description: "Post 10 constructive fan messages",
+    unlocked: false,
+    progress: 4,
+    target: 10,
+    iconKey: "message",
+  },
+  {
+    id: "ach-7",
+    name: "Loyal Supporter",
+    description: "Return on 7 consecutive match days",
+    unlocked: false,
+    progress: 5,
+    target: 7,
+    iconKey: "shield",
+  },
 ];
 
 export const chatRooms = [
@@ -1275,7 +1507,11 @@ export const seedChatMessages: ChatMessage[] = [
     initials: "PP",
     text: "16 off 10 is tight but Carter loves pace-off deliveries. Going to the last over!",
     timestamp: "19:56",
-    replyTo: { id: "cm-2", authorName: "CoverDriveDan", text: "Sandhu has one slower ball left in him..." },
+    replyTo: {
+      id: "cm-2",
+      authorName: "CoverDriveDan",
+      text: "Sandhu has one slower ball left in him...",
+    },
     reactions: { clap: 9, love: 3 },
     reportedCount: 0,
   },
@@ -1573,10 +1809,50 @@ export const adminUsers: User[] = [
 ];
 
 export const seedAIMonitorRecords: AIMonitorRecord[] = [
-  { id: "ai-1", question: "What do Hurricanes need to win?", matchId: "m1", status: "answered", grounded: true, latencyMs: 412, tokensUsed: 248, timestamp: "19:55", model: "demo-grounded-engine" },
-  { id: "ai-2", question: "Who is the most economical bowler?", matchId: "m1", status: "answered", grounded: true, latencyMs: 389, tokensUsed: 215, timestamp: "19:52", model: "demo-grounded-engine" },
-  { id: "ai-3", question: "Predict exact ball speed of over 20.1", matchId: "m1", status: "unanswered", grounded: true, latencyMs: 260, tokensUsed: 140, timestamp: "19:49", model: "demo-grounded-engine" },
-  { id: "ai-4", question: "Why did Okafor get out?", matchId: "m1", status: "answered", grounded: true, latencyMs: 448, tokensUsed: 290, timestamp: "19:45", model: "demo-grounded-engine" },
+  {
+    id: "ai-1",
+    question: "What do Hurricanes need to win?",
+    matchId: "m1",
+    status: "answered",
+    grounded: true,
+    latencyMs: 412,
+    tokensUsed: 248,
+    timestamp: "19:55",
+    model: "demo-grounded-engine",
+  },
+  {
+    id: "ai-2",
+    question: "Who is the most economical bowler?",
+    matchId: "m1",
+    status: "answered",
+    grounded: true,
+    latencyMs: 389,
+    tokensUsed: 215,
+    timestamp: "19:52",
+    model: "demo-grounded-engine",
+  },
+  {
+    id: "ai-3",
+    question: "Predict exact ball speed of over 20.1",
+    matchId: "m1",
+    status: "unanswered",
+    grounded: true,
+    latencyMs: 260,
+    tokensUsed: 140,
+    timestamp: "19:49",
+    model: "demo-grounded-engine",
+  },
+  {
+    id: "ai-4",
+    question: "Why did Okafor get out?",
+    matchId: "m1",
+    status: "answered",
+    grounded: true,
+    latencyMs: 448,
+    tokensUsed: 290,
+    timestamp: "19:45",
+    model: "demo-grounded-engine",
+  },
 ];
 
 export const seedAnomalies: AnomalyAlert[] = [
@@ -1616,19 +1892,85 @@ export const seedAnomalies: AnomalyAlert[] = [
 ];
 
 export const seedAuditLogs: AdminAuditLog[] = [
-  { id: "aud-1", actor: "OpsLead_Vik", action: "MATCH_STATUS_UPDATE", resource: "match:m1", timestamp: "2026-12-23 19:40:00", previousState: "INNINGS_BREAK", newState: "LIVE", result: "success", note: "Second innings resumed." },
-  { id: "aud-2", actor: "OpsLead_Vik", action: "REWARD_VERIFY", resource: "tx:tx-4", timestamp: "2026-12-23 19:22:15", previousState: "pending", newState: "approved", result: "success", note: "Prediction history verified." },
-  { id: "aud-3", actor: "System (Guard)", action: "PREDICTION_LOCK", resource: "match:m1:over:18", timestamp: "2026-12-23 19:54:20", newState: "LOCKED", result: "success" },
-  { id: "aud-4", actor: "OpsLead_Vik", action: "CHAT_WARN", resource: "user:u-spam-9", timestamp: "2026-12-23 19:51:04", previousState: "active", newState: "warned", result: "success", note: "First spam warning recorded." },
+  {
+    id: "aud-1",
+    actor: "OpsLead_Vik",
+    action: "MATCH_STATUS_UPDATE",
+    resource: "match:m1",
+    timestamp: "2026-12-23 19:40:00",
+    previousState: "INNINGS_BREAK",
+    newState: "LIVE",
+    result: "success",
+    note: "Second innings resumed.",
+  },
+  {
+    id: "aud-2",
+    actor: "OpsLead_Vik",
+    action: "REWARD_VERIFY",
+    resource: "tx:tx-4",
+    timestamp: "2026-12-23 19:22:15",
+    previousState: "pending",
+    newState: "approved",
+    result: "success",
+    note: "Prediction history verified.",
+  },
+  {
+    id: "aud-3",
+    actor: "System (Guard)",
+    action: "PREDICTION_LOCK",
+    resource: "match:m1:over:18",
+    timestamp: "2026-12-23 19:54:20",
+    newState: "LOCKED",
+    result: "success",
+  },
+  {
+    id: "aud-4",
+    actor: "OpsLead_Vik",
+    action: "CHAT_WARN",
+    resource: "user:u-spam-9",
+    timestamp: "2026-12-23 19:51:04",
+    previousState: "active",
+    newState: "warned",
+    result: "success",
+    note: "First spam warning recorded.",
+  },
 ];
 
 export const cricketGlossary = [
-  { term: "Powerplay", beginner: "First 6 overs of a T20 where only 2 fielders can wait near the boundary.", expert: "Mandatory fielding restriction maximizing batting intent while incentivizing wicket-taking swing/seam." },
-  { term: "Required Run Rate (RRR)", beginner: "Average runs needed per over from now until the end to win.", expert: "Runs needed ÷ remaining overs (runs / remaining legal balls × 6). Sensitive to dot-ball clusters." },
-  { term: "Economy Rate", beginner: "Average runs a bowler gives away in one over (6 legal balls).", expert: "Runs conceded (excl. byes/leg-byes/penalties) ÷ (legal balls ÷ 6)." },
-  { term: "Strike Rate", beginner: "How many runs a batter scores per 100 balls faced.", expert: "(Runs scored ÷ balls faced excluding wides) × 100." },
-  { term: "No-ball & Wide", beginner: "Illegal deliveries that give the batting team 1 extra run and must be bowled again.", expert: "Do not increment legalBalls; next ball after a no-ball is a free hit in limited-overs cricket." },
-  { term: "DLS (Duckworth-Lewis-Stern)", beginner: "A rain-delay formula that adjusts targets fairly when overs are lost.", expert: "Resource-percentage model comparing wickets in hand and overs remaining for both sides." },
+  {
+    term: "Powerplay",
+    beginner: "First 6 overs of a T20 where only 2 fielders can wait near the boundary.",
+    expert:
+      "Mandatory fielding restriction maximizing batting intent while incentivizing wicket-taking swing/seam.",
+  },
+  {
+    term: "Required Run Rate (RRR)",
+    beginner: "Average runs needed per over from now until the end to win.",
+    expert:
+      "Runs needed ÷ remaining overs (runs / remaining legal balls × 6). Sensitive to dot-ball clusters.",
+  },
+  {
+    term: "Economy Rate",
+    beginner: "Average runs a bowler gives away in one over (6 legal balls).",
+    expert: "Runs conceded (excl. byes/leg-byes/penalties) ÷ (legal balls ÷ 6).",
+  },
+  {
+    term: "Strike Rate",
+    beginner: "How many runs a batter scores per 100 balls faced.",
+    expert: "(Runs scored ÷ balls faced excluding wides) × 100.",
+  },
+  {
+    term: "No-ball & Wide",
+    beginner: "Illegal deliveries that give the batting team 1 extra run and must be bowled again.",
+    expert:
+      "Do not increment legalBalls; next ball after a no-ball is a free hit in limited-overs cricket.",
+  },
+  {
+    term: "DLS (Duckworth-Lewis-Stern)",
+    beginner: "A rain-delay formula that adjusts targets fairly when overs are lost.",
+    expert:
+      "Resource-percentage model comparing wickets in hand and overs remaining for both sides.",
+  },
 ];
 
 export const teamMeta = teams;

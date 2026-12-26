@@ -20,9 +20,7 @@ export function FanBottomNav() {
     >
       {items.map((item) => {
         const active =
-          item.to === "/"
-            ? pathname === "/" || pathname === "/home"
-            : pathname.startsWith(item.to);
+          item.to === "/" ? pathname === "/" || pathname === "/home" : pathname.startsWith(item.to);
         return (
           <Link
             key={item.to}

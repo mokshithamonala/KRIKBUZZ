@@ -25,7 +25,8 @@ function AdminMultiCamPage() {
         <div>
           <h2 className="font-display text-3xl font-bold uppercase">Camera Sources</h2>
           <p className="text-sm text-muted-foreground">
-            Toggle active angles or rename labels. Live ingest URLs require an HLS/WebRTC video provider.
+            Toggle active angles or rename labels. Live ingest URLs require an HLS/WebRTC video
+            provider.
           </p>
         </div>
         <Button asChild variant="glass" size="sm">
@@ -65,9 +66,7 @@ function AdminMultiCamPage() {
               <div className="flex gap-2">
                 <Input
                   value={draftNames[cam.id] ?? cam.name}
-                  onChange={(e) =>
-                    setDraftNames((prev) => ({ ...prev, [cam.id]: e.target.value }))
-                  }
+                  onChange={(e) => setDraftNames((prev) => ({ ...prev, [cam.id]: e.target.value }))}
                 />
                 <Button
                   variant="glass"

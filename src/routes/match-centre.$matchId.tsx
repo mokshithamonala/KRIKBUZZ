@@ -7,7 +7,10 @@ export const Route = createFileRoute("/match-centre/$matchId")({
   head: () => ({
     meta: [
       { title: "Match Detail | KRIKBUZZ LIVE" },
-      { name: "description", content: "Live match centre detail view with scorecard, timeline, and AI insights." },
+      {
+        name: "description",
+        content: "Live match centre detail view with scorecard, timeline, and AI insights.",
+      },
     ],
   }),
   component: MatchDetail,

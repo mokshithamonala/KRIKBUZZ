@@ -46,14 +46,7 @@ export const Route = createFileRoute("/live-matches")({
 
 type HubTab = "live" | "schedule" | "results" | "series" | "replays";
 type ScheduleFilter =
-  | "ALL"
-  | "International"
-  | "T20 Leagues"
-  | "Domestic"
-  | "Women"
-  | "Test"
-  | "ODI"
-  | "T20";
+  "ALL" | "International" | "T20 Leagues" | "Domestic" | "Women" | "Test" | "ODI" | "T20";
 
 const HUB_TABS: { id: HubTab; label: string; icon: typeof Radio }[] = [
   { id: "live", label: "Live Scores", icon: Radio },
@@ -126,9 +119,7 @@ function LiveMatchesPage() {
         ? formatOvers(innings1State.legalBalls)
         : "0.0";
   const cpcScore =
-    matchState.battingTeam === "CPC"
-      ? `${matchState.totalRuns}/${matchState.wickets}`
-      : "—";
+    matchState.battingTeam === "CPC" ? `${matchState.totalRuns}/${matchState.wickets}` : "—";
   const cpcOvers =
     matchState.battingTeam === "CPC" ? formatOvers(matchState.legalBalls) : "Yet to bat";
 
@@ -187,7 +178,8 @@ function LiveMatchesPage() {
             Live Scores & Schedule
           </h1>
           <p className="mt-1 text-sm text-[#68756F]">
-            Follow the live Demo Premier League fixture, inspect the Dec 2026 – Jan 2027 schedule, and explore series.
+            Follow the live Demo Premier League fixture, inspect the Dec 2026 – Jan 2027 schedule,
+            and explore series.
           </p>
         </div>
         <span className="rounded-full border border-[#E1E7E3] bg-[#F4F7F5] px-3 py-1 text-xs font-semibold text-[#173D32]">
@@ -241,7 +233,9 @@ function LiveMatchesPage() {
                   <span className="h-1.5 w-1.5 rounded-full bg-[#C83C49] animate-pulse" />
                   {matchState.status === "COMPLETED" ? "Completed" : "Demo Live"}
                 </span>
-                <span className="font-medium text-[#68756F]">Demo Premier League · Match 24 · T20</span>
+                <span className="font-medium text-[#68756F]">
+                  Demo Premier League · Match 24 · T20
+                </span>
               </div>
               <span className="text-[#68756F]">Skyline Oval (Demo Venue)</span>
             </div>
@@ -260,11 +254,15 @@ function LiveMatchesPage() {
                   </div>
                   <div className="text-right tabular-nums">
                     <span className="font-display text-3xl font-extrabold text-[#18231F]">
-                      {isMasked ? "—" : matchState.battingTeam === "HBH" ? (
+                      {isMasked ? (
+                        "—"
+                      ) : matchState.battingTeam === "HBH" ? (
                         <>
                           <AnimatedNumber value={matchState.totalRuns} />/{matchState.wickets}
                         </>
-                      ) : hbhScore}
+                      ) : (
+                        hbhScore
+                      )}
                     </span>
                     <span className="ml-2 text-xs font-medium text-[#68756F]">
                       {isMasked ? "" : `(${hbhOvers} ov)`}
@@ -284,14 +282,22 @@ function LiveMatchesPage() {
                   </div>
                   <div className="text-right tabular-nums">
                     <span className="font-display text-3xl font-extrabold text-[#18231F]">
-                      {isMasked ? "—" : matchState.battingTeam === "CPC" ? (
+                      {isMasked ? (
+                        "—"
+                      ) : matchState.battingTeam === "CPC" ? (
                         <>
                           <AnimatedNumber value={matchState.totalRuns} />/{matchState.wickets}
                         </>
-                      ) : cpcScore}
+                      ) : (
+                        cpcScore
+                      )}
                     </span>
                     <span className="ml-2 text-xs font-medium text-[#68756F]">
-                      {isMasked ? "" : matchState.battingTeam === "CPC" ? `(${cpcOvers} ov)` : "Yet to bat"}
+                      {isMasked
+                        ? ""
+                        : matchState.battingTeam === "CPC"
+                          ? `(${cpcOvers} ov)`
+                          : "Yet to bat"}
                     </span>
                   </div>
                 </div>
@@ -331,7 +337,8 @@ function LiveMatchesPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="flex items-center gap-2 text-base font-bold text-[#18231F]">
-                  <Server className="size-4 text-[#087F5B]" /> Real-World Live Scores (External Feed)
+                  <Server className="size-4 text-[#087F5B]" /> Real-World Live Scores (External
+                  Feed)
                 </h2>
                 <p className="mt-1 text-xs text-[#68756F]">
                   {liveFeed?.available && liveFeed.matches.length > 0
@@ -347,7 +354,9 @@ function LiveMatchesPage() {
               <div className="mt-4 grid gap-4 md:grid-cols-2">
                 {liveFeed.matches.map((lm) => (
                   <div key={lm.id} className="rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] p-4">
-                    <div className="text-[11px] font-bold uppercase text-[#087F5B]">{lm.match_type}</div>
+                    <div className="text-[11px] font-bold uppercase text-[#087F5B]">
+                      {lm.match_type}
+                    </div>
                     <div className="mt-0.5 text-sm font-bold text-[#18231F]">{lm.name}</div>
                     <div className="text-xs text-[#68756F]">{lm.venue}</div>
                     <div className="mt-1.5 text-xs font-semibold text-[#173D32]">{lm.status}</div>
@@ -410,9 +419,12 @@ function LiveMatchesPage() {
 
           {filteredSchedule.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[#E1E7E3] bg-white p-12 text-center">
-              <p className="text-sm font-bold text-[#18231F]">No scheduled fixtures match this filter</p>
+              <p className="text-sm font-bold text-[#18231F]">
+                No scheduled fixtures match this filter
+              </p>
               <p className="mt-1 text-xs text-[#68756F]">
-                The imported schedule covers International fixtures from Dec 26, 2026 to Jan 6, 2027.
+                The imported schedule covers International fixtures from Dec 26, 2026 to Jan 6,
+                2027.
               </p>
               <Button
                 variant="outline"
@@ -465,7 +477,8 @@ function LiveMatchesPage() {
                               key={d.id}
                               className="rounded-md border border-[#E1E7E3] bg-white px-2 py-0.5 text-[11px] font-medium text-[#173D32]"
                             >
-                              Day {d.dayNumber}: {d.dateLabel.replace(" 2026", "").replace(" 2027", "")}
+                              Day {d.dayNumber}:{" "}
+                              {d.dateLabel.replace(" 2026", "").replace(" 2027", "")}
                             </span>
                           ))}
                         </div>
@@ -509,7 +522,9 @@ function LiveMatchesPage() {
                             </span>
                             <span className="text-[#68756F]">{item.series}</span>
                           </div>
-                          <div className="mt-1 text-sm font-bold text-[#18231F]">{item.matchTitle}</div>
+                          <div className="mt-1 text-sm font-bold text-[#18231F]">
+                            {item.matchTitle}
+                          </div>
                           <div className="mt-0.5 flex items-center gap-1 text-xs text-[#68756F]">
                             <MapPin className="size-3 text-[#087F5B]" />
                             {item.venue}, {item.city}
@@ -553,7 +568,9 @@ function LiveMatchesPage() {
               <Trophy className="mx-auto size-8 text-[#D4A72C]" />
               <h3 className="mt-3 text-base font-bold text-[#18231F]">No completed results yet</h3>
               <p className="mt-1 max-w-md mx-auto text-xs text-[#68756F]">
-                The Demo Premier League Match 24 is currently in progress. Upcoming international fixtures in the Dec 2026 – Jan 2027 schedule will never show fabricated completed scores.
+                The Demo Premier League Match 24 is currently in progress. Upcoming international
+                fixtures in the Dec 2026 – Jan 2027 schedule will never show fabricated completed
+                scores.
               </p>
               <Button
                 variant="outline"
@@ -598,7 +615,8 @@ function LiveMatchesPage() {
               </div>
               <h3 className="mt-2.5 text-base font-bold text-[#18231F]">{s.series}</h3>
               <p className="mt-1 text-xs text-[#68756F]">
-                {s.uniqueMatchesCount} match{s.uniqueMatchesCount === 1 ? "" : "es"} · {s.firstDate} to {s.lastDate}
+                {s.uniqueMatchesCount} match{s.uniqueMatchesCount === 1 ? "" : "es"} · {s.firstDate}{" "}
+                to {s.lastDate}
               </p>
               <button
                 type="button"
@@ -627,7 +645,8 @@ function LiveMatchesPage() {
                 ECN Continental Cup T20I 2024 — Finals Day
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-[#68756F]">
-                Streamed exclusively in the Historical Replay tab via authorized YouTube embed. Intentionally separated from Demo Premier League scoring.
+                Streamed exclusively in the Historical Replay tab via authorized YouTube embed.
+                Intentionally separated from Demo Premier League scoring.
               </p>
             </div>
             <div className="mt-5 flex flex-wrap gap-2.5">

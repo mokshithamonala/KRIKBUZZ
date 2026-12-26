@@ -27,7 +27,9 @@ export function CatchUpPanel() {
   const [replaying, setReplaying] = useState(false);
 
   const runs = missedDeliveries.reduce((sum, e) => sum + e.runsOffBat + e.extras, 0);
-  const boundaries = missedDeliveries.filter((e) => e.runsOffBat === 4 || e.runsOffBat === 6).length;
+  const boundaries = missedDeliveries.filter(
+    (e) => e.runsOffBat === 4 || e.runsOffBat === 6,
+  ).length;
   const wickets = missedDeliveries.filter((e) => e.isWicket).length;
   const hidden = preferences.spoiler.enabled && preferences.spoiler.hideSummaries;
 
@@ -66,10 +68,16 @@ export function CatchUpPanel() {
                   You were away. Here&apos;s what happened.
                 </h2>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Sequence #{matchState.sequence} · {missedDeliveries.length} missed deliver{missedDeliveries.length === 1 ? "y" : "ies"} queued in ascending order
+                  Sequence #{matchState.sequence} · {missedDeliveries.length} missed deliver
+                  {missedDeliveries.length === 1 ? "y" : "ies"} queued in ascending order
                 </p>
               </div>
-              <Button variant="ghost" size="icon" onClick={() => setCatchUpOpen(false)} aria-label="Close catch-up">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setCatchUpOpen(false)}
+                aria-label="Close catch-up"
+              >
                 <X className="size-4" />
               </Button>
             </header>
@@ -77,42 +85,57 @@ export function CatchUpPanel() {
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
               {hidden ? (
                 <div className="rounded-2xl border border-gold/40 bg-gold/10 p-4 text-sm text-gold">
-                  Spoiler Shield is hiding the catch-up summary. Disable Spoiler Shield in Settings or click Reveal inside Match Centre to view outcomes.
+                  Spoiler Shield is hiding the catch-up summary. Disable Spoiler Shield in Settings
+                  or click Reveal inside Match Centre to view outcomes.
                 </div>
               ) : (
                 <>
                   <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
                     <div className="rounded-xl bg-background/60 p-3 text-center">
-                      <p className="font-display text-3xl font-bold text-primary-glow">{missedDeliveries.length}</p>
-                      <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">Missed Balls</p>
+                      <p className="font-display text-3xl font-bold text-primary-glow">
+                        {missedDeliveries.length}
+                      </p>
+                      <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">
+                        Missed Balls
+                      </p>
                     </div>
                     <div className="rounded-xl bg-background/60 p-3 text-center">
                       <p className="font-display text-3xl font-bold text-pitch">{runs}</p>
-                      <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">Runs</p>
+                      <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">
+                        Runs
+                      </p>
                     </div>
                     <div className="rounded-xl bg-background/60 p-3 text-center">
                       <p className="font-display text-3xl font-bold text-gold">{boundaries}</p>
-                      <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">Boundaries</p>
+                      <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">
+                        Boundaries
+                      </p>
                     </div>
                     <div className="hidden rounded-xl bg-background/60 p-3 text-center sm:block">
                       <p className="font-display text-3xl font-bold text-live">{wickets}</p>
-                      <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">Wickets</p>
+                      <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">
+                        Wickets
+                      </p>
                     </div>
                   </div>
 
                   <div className="flex gap-2 rounded-full bg-background/60 p-1">
-                    {([
-                      { id: "summary", label: "Quick Summary" },
-                      { id: "balls", label: "Ball-by-Ball" },
-                      { id: "ai", label: "AI Recap" },
-                    ] as const).map((tab) => (
+                    {(
+                      [
+                        { id: "summary", label: "Quick Summary" },
+                        { id: "balls", label: "Ball-by-Ball" },
+                        { id: "ai", label: "AI Recap" },
+                      ] as const
+                    ).map((tab) => (
                       <button
                         key={tab.id}
                         type="button"
                         onClick={() => setMode(tab.id)}
                         className={cn(
                           "flex-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors",
-                          mode === tab.id ? "bg-brand text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                          mode === tab.id
+                            ? "bg-brand text-primary-foreground"
+                            : "text-muted-foreground hover:text-foreground",
                         )}
                       >
                         {tab.label}
@@ -123,10 +146,15 @@ export function CatchUpPanel() {
                   {mode === "summary" ? (
                     <div className="rounded-2xl bg-secondary/50 p-4 text-sm leading-relaxed">
                       <p className="font-semibold">
-                        Current state before replay: {teams[matchState.battingTeam].name} {matchState.totalRuns}/{matchState.wickets} ({formatOvers(matchState.legalBalls)} ov)
+                        Current state before replay: {teams[matchState.battingTeam].name}{" "}
+                        {matchState.totalRuns}/{matchState.wickets} (
+                        {formatOvers(matchState.legalBalls)} ov)
                       </p>
                       <p className="mt-2 text-muted-foreground">
-                        While you were away, {runs} runs were scored across {missedDeliveries.length} deliveries with {boundaries} boundary shot(s) and {wickets} wicket(s). Replaying will advance your sequence safely without duplicates or skipped balls.
+                        While you were away, {runs} runs were scored across{" "}
+                        {missedDeliveries.length} deliveries with {boundaries} boundary shot(s) and{" "}
+                        {wickets} wicket(s). Replaying will advance your sequence safely without
+                        duplicates or skipped balls.
                       </p>
                     </div>
                   ) : null}
@@ -138,19 +166,28 @@ export function CatchUpPanel() {
                           key={d.eventId}
                           className={cn(
                             "flex items-start gap-3 rounded-xl border p-3 text-sm",
-                            d.isWicket ? "border-live/50 bg-live/10" : d.runsOffBat >= 4 ? "border-primary/40 bg-primary/10" : "bg-secondary/40",
+                            d.isWicket
+                              ? "border-live/50 bg-live/10"
+                              : d.runsOffBat >= 4
+                                ? "border-primary/40 bg-primary/10"
+                                : "bg-secondary/40",
                           )}
                         >
                           <div className="flex flex-col items-center gap-1">
                             <BallChip value={d.outcome === "dot" ? "0" : d.outcome} />
-                            <span className="text-[0.65rem] tabular-nums text-muted-foreground">{d.overLabel}</span>
+                            <span className="text-[0.65rem] tabular-nums text-muted-foreground">
+                              {d.overLabel}
+                            </span>
                           </div>
                           <div className="min-w-0 flex-1">
                             <p className="font-semibold">
-                              {d.bowler} to {d.batter} · {d.isWicket ? "WICKET" : `${d.runsOffBat + d.extras} run(s)`}
+                              {d.bowler} to {d.batter} ·{" "}
+                              {d.isWicket ? "WICKET" : `${d.runsOffBat + d.extras} run(s)`}
                             </p>
                             <p className="mt-0.5 text-xs text-muted-foreground">{d.commentary}</p>
-                            <p className="mt-1 text-[0.65rem] text-muted-foreground">Seq #{d.sequence} · {d.speedKmh ?? 138} km/h</p>
+                            <p className="mt-1 text-[0.65rem] text-muted-foreground">
+                              Seq #{d.sequence} · {d.speedKmh ?? 138} km/h
+                            </p>
                           </div>
                         </li>
                       ))}
@@ -164,7 +201,13 @@ export function CatchUpPanel() {
                         Grounded AI Catch-Up Recap (Demo)
                       </p>
                       <p className="text-foreground/90">
-                        Momentum swung sharply toward the batting side during the missed stretch: {runs} runs came off {missedDeliveries.length} balls ({boundaries} boundaries, {wickets} wicket(s)). Replaying now updates the deterministic scoreboard through sequence #{missedDeliveries[missedDeliveries.length - 1]?.sequence ?? matchState.sequence}.
+                        Momentum swung sharply toward the batting side during the missed stretch:{" "}
+                        {runs} runs came off {missedDeliveries.length} balls ({boundaries}{" "}
+                        boundaries, {wickets} wicket(s)). Replaying now updates the deterministic
+                        scoreboard through sequence #
+                        {missedDeliveries[missedDeliveries.length - 1]?.sequence ??
+                          matchState.sequence}
+                        .
                       </p>
                       <p className="text-xs text-muted-foreground">
                         Summary derived directly from queued event payloads — no invented facts.
@@ -181,11 +224,21 @@ export function CatchUpPanel() {
                 Mark as read
               </Button>
               <div className="flex flex-wrap gap-2">
-                <Button variant="glass" size="sm" onClick={() => void handleReplay()} disabled={replaying || missedDeliveries.length === 0}>
+                <Button
+                  variant="glass"
+                  size="sm"
+                  onClick={() => void handleReplay()}
+                  disabled={replaying || missedDeliveries.length === 0}
+                >
                   <PlayCircle className="size-4" />
                   {replaying ? "Replaying..." : "Replay missed events"}
                 </Button>
-                <Button variant="hero" size="sm" onClick={jumpToLatestBall} disabled={replaying || missedDeliveries.length === 0}>
+                <Button
+                  variant="hero"
+                  size="sm"
+                  onClick={jumpToLatestBall}
+                  disabled={replaying || missedDeliveries.length === 0}
+                >
                   <FastForward className="size-4" />
                   Jump to latest
                 </Button>

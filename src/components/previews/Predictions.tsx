@@ -37,14 +37,18 @@ export function Predictions() {
             />
             <span className="relative flex items-center gap-3">
               <TeamCrest code={o.code} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">{teams[o.code].name}</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                {teams[o.code].name}
+              </span>
               {pick === o.code ? <Check className="size-4 text-pitch" /> : null}
               <span className="font-display text-xl font-bold tabular-nums">{o.chance}%</span>
             </span>
           </button>
         ))}
         <p className="text-xs text-muted-foreground" aria-live="polite">
-          {pick ? `Pick locked: ${teams[pick].name}. +50 demo points if they win.` : "Tap a team to lock a practice pick."}
+          {pick
+            ? `Pick locked: ${teams[pick].name}. +50 demo points if they win.`
+            : "Tap a team to lock a practice pick."}
         </p>
       </div>
 
@@ -58,7 +62,9 @@ export function Predictions() {
               row.name.startsWith("You") && "ring-1 ring-primary",
             )}
           >
-            <span className="w-5 font-display text-lg font-bold text-muted-foreground">{i + 1}</span>
+            <span className="w-5 font-display text-lg font-bold text-muted-foreground">
+              {i + 1}
+            </span>
             {i === 0 ? <Trophy className="size-4 shrink-0 text-gold" /> : null}
             <span className="min-w-0 flex-1 truncate">{row.name}</span>
             <span className="font-semibold tabular-nums">{row.points.toLocaleString("en-US")}</span>

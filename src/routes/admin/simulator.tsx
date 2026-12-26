@@ -1,12 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  Gamepad2,
-  Pause,
-  Play,
-  RotateCcw,
-  Send,
-} from "lucide-react";
+import { ArrowRight, Gamepad2, Pause, Play, RotateCcw, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -35,55 +28,110 @@ const KEYPAD: {
     key: "0",
     label: "0",
     tone: "border-border bg-surface-elevated text-foreground hover:border-primary",
-    patch: { runsOffBat: 0, extras: 0, extraType: "none", isWicket: false, commentary: "Tight length ball, defended back to the bowler." },
+    patch: {
+      runsOffBat: 0,
+      extras: 0,
+      extraType: "none",
+      isWicket: false,
+      commentary: "Tight length ball, defended back to the bowler.",
+    },
   },
   {
     key: "1",
     label: "1",
     tone: "border-border bg-surface-elevated text-foreground hover:border-primary",
-    patch: { runsOffBat: 1, extras: 0, extraType: "none", isWicket: false, commentary: "Tapped into the gap for a brisk single." },
+    patch: {
+      runsOffBat: 1,
+      extras: 0,
+      extraType: "none",
+      isWicket: false,
+      commentary: "Tapped into the gap for a brisk single.",
+    },
   },
   {
     key: "2",
     label: "2",
     tone: "border-border bg-surface-elevated text-foreground hover:border-primary",
-    patch: { runsOffBat: 2, extras: 0, extraType: "none", isWicket: false, commentary: "Driven deep into the outfield, batters sprint back for two." },
+    patch: {
+      runsOffBat: 2,
+      extras: 0,
+      extraType: "none",
+      isWicket: false,
+      commentary: "Driven deep into the outfield, batters sprint back for two.",
+    },
   },
   {
     key: "3",
     label: "3",
     tone: "border-border bg-surface-elevated text-foreground hover:border-primary",
-    patch: { runsOffBat: 3, extras: 0, extraType: "none", isWicket: false, commentary: "Timed well into the deep pocket, three runs taken." },
+    patch: {
+      runsOffBat: 3,
+      extras: 0,
+      extraType: "none",
+      isWicket: false,
+      commentary: "Timed well into the deep pocket, three runs taken.",
+    },
   },
   {
     key: "4",
     label: "4",
     tone: "border-primary/60 bg-primary/15 text-primary-glow hover:bg-primary/25",
-    patch: { runsOffBat: 4, extras: 0, extraType: "none", isWicket: false, commentary: "FOUR! Timed crisply through extra cover to the rope!" },
+    patch: {
+      runsOffBat: 4,
+      extras: 0,
+      extraType: "none",
+      isWicket: false,
+      commentary: "FOUR! Timed crisply through extra cover to the rope!",
+    },
   },
   {
     key: "6",
     label: "6",
     tone: "border-pitch/60 bg-pitch/15 text-pitch hover:bg-pitch/25",
-    patch: { runsOffBat: 6, extras: 0, extraType: "none", isWicket: false, commentary: "SIX! Launched cleanly over deep midwicket into the crowd!" },
+    patch: {
+      runsOffBat: 6,
+      extras: 0,
+      extraType: "none",
+      isWicket: false,
+      commentary: "SIX! Launched cleanly over deep midwicket into the crowd!",
+    },
   },
   {
     key: "W",
     label: "W",
     tone: "border-live/60 bg-live/15 text-live hover:bg-live/25",
-    patch: { runsOffBat: 0, extras: 0, extraType: "none", isWicket: true, dismissalType: "caught", commentary: "OUT! Lofted straight to long-on, massive breakthrough!" },
+    patch: {
+      runsOffBat: 0,
+      extras: 0,
+      extraType: "none",
+      isWicket: true,
+      dismissalType: "caught",
+      commentary: "OUT! Lofted straight to long-on, massive breakthrough!",
+    },
   },
   {
     key: "WD",
     label: "WD",
     tone: "border-gold/50 bg-gold/12 text-gold hover:bg-gold/22",
-    patch: { runsOffBat: 0, extras: 1, extraType: "wide", isWicket: false, commentary: "Wide called — straying down the leg side." },
+    patch: {
+      runsOffBat: 0,
+      extras: 1,
+      extraType: "wide",
+      isWicket: false,
+      commentary: "Wide called — straying down the leg side.",
+    },
   },
   {
     key: "NB",
     label: "NB",
     tone: "border-purple/50 bg-purple/12 text-purple hover:bg-purple/22",
-    patch: { runsOffBat: 1, extras: 1, extraType: "no-ball", isWicket: false, commentary: "No-ball for overstepping! Free hit coming up." },
+    patch: {
+      runsOffBat: 1,
+      extras: 1,
+      extraType: "no-ball",
+      isWicket: false,
+      commentary: "No-ball for overstepping! Free hit coming up.",
+    },
   },
 ];
 
@@ -131,28 +179,64 @@ function AdminSimulatorPage() {
           ...(input.commentary ? { commentary: input.commentary } : {}),
         });
         applySimulatorDelivery(input);
-        toast.success(`Server broadcasted ${remote.overLabel} · ${remote.outcome} (Seq #${remote.seq})`);
+        toast.success(
+          `Server broadcasted ${remote.overLabel} · ${remote.outcome} (Seq #${remote.seq})`,
+        );
         return;
       } catch (err) {
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-          toast.error("Admin sign-in required to emit server deliveries (HTTP " + err.status + ").");
+          toast.error(
+            "Admin sign-in required to emit server deliveries (HTTP " + err.status + ").",
+          );
           return;
         }
       }
     }
     const emitted = applySimulatorDelivery(input);
-    toast.success(`Broadcasted ${emitted.overLabel} · ${emitted.outcome.toUpperCase()} (Seq #${emitted.sequence})`);
+    toast.success(
+      `Broadcasted ${emitted.overLabel} · ${emitted.outcome.toUpperCase()} (Seq #${emitted.sequence})`,
+    );
   };
 
   useEffect(() => {
     if (!autoPlay) return;
     const id = window.setInterval(() => {
       const options: DeliveryInput[] = [
-        { runsOffBat: 0, extras: 0, extraType: "none", isWicket: false, commentary: "Dot ball! Excellent yorker." },
-        { runsOffBat: 1, extras: 0, extraType: "none", isWicket: false, commentary: "Single to long-on, strike rotated." },
-        { runsOffBat: 2, extras: 0, extraType: "none", isWicket: false, commentary: "Two runs clipped through square leg." },
-        { runsOffBat: 4, extras: 0, extraType: "none", isWicket: false, commentary: "FOUR! Crisp drive pierces the infield!" },
-        { runsOffBat: 6, extras: 0, extraType: "none", isWicket: false, commentary: "SIX! High and handsome over cow corner!" },
+        {
+          runsOffBat: 0,
+          extras: 0,
+          extraType: "none",
+          isWicket: false,
+          commentary: "Dot ball! Excellent yorker.",
+        },
+        {
+          runsOffBat: 1,
+          extras: 0,
+          extraType: "none",
+          isWicket: false,
+          commentary: "Single to long-on, strike rotated.",
+        },
+        {
+          runsOffBat: 2,
+          extras: 0,
+          extraType: "none",
+          isWicket: false,
+          commentary: "Two runs clipped through square leg.",
+        },
+        {
+          runsOffBat: 4,
+          extras: 0,
+          extraType: "none",
+          isWicket: false,
+          commentary: "FOUR! Crisp drive pierces the infield!",
+        },
+        {
+          runsOffBat: 6,
+          extras: 0,
+          extraType: "none",
+          isWicket: false,
+          commentary: "SIX! High and handsome over cow corner!",
+        },
       ];
       const pick = options[Math.floor(Math.random() * options.length)]!;
       applySimulatorDelivery({ ...pick, timestamp: new Date().toISOString() });
@@ -176,8 +260,8 @@ function AdminSimulatorPage() {
               </span>
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              Striker: <strong className="text-foreground">{matchState.striker}</strong> · Non-striker:{" "}
-              {matchState.nonStriker} · Bowler:{" "}
+              Striker: <strong className="text-foreground">{matchState.striker}</strong> ·
+              Non-striker: {matchState.nonStriker} · Bowler:{" "}
               <strong className="text-foreground">{matchState.currentBowler}</strong>
             </p>
           </div>
@@ -392,7 +476,10 @@ function AdminSimulatorPage() {
             </p>
             <div className="divide-y divide-border/55">
               {matchState.events.slice(0, 5).map((ev) => (
-                <div key={ev.eventId} className="flex items-center justify-between gap-2 py-2.5 text-sm">
+                <div
+                  key={ev.eventId}
+                  className="flex items-center justify-between gap-2 py-2.5 text-sm"
+                >
                   <div className="min-w-0 truncate">
                     <span className="mr-2 font-mono text-xs font-semibold text-gold">
                       {ev.overLabel}

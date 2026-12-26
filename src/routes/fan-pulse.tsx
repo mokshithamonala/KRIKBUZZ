@@ -34,12 +34,48 @@ export const Route = createFileRoute("/fan-pulse")({
 });
 
 const PULSE_REACTIONS = [
-  { key: "six", label: "SIX!", icon: Zap, tone: "text-pitch border-pitch/40 bg-pitch/10", base: 2418 },
-  { key: "four", label: "FOUR!", icon: Sparkles, tone: "text-primary-glow border-primary/40 bg-primary/10", base: 1842 },
-  { key: "wicket", label: "WICKET!", icon: Flame, tone: "text-live border-live/40 bg-live/10", base: 1294 },
-  { key: "amazing", label: "Amazing", icon: Trophy, tone: "text-gold border-gold/40 bg-gold/10", base: 982 },
-  { key: "pressure", label: "Pressure", icon: Gauge, tone: "text-purple border-purple/40 bg-purple/10", base: 745 },
-  { key: "comeback", label: "Comeback", icon: TrendingUp, tone: "text-foreground border-border bg-secondary/70", base: 618 },
+  {
+    key: "six",
+    label: "SIX!",
+    icon: Zap,
+    tone: "text-pitch border-pitch/40 bg-pitch/10",
+    base: 2418,
+  },
+  {
+    key: "four",
+    label: "FOUR!",
+    icon: Sparkles,
+    tone: "text-primary-glow border-primary/40 bg-primary/10",
+    base: 1842,
+  },
+  {
+    key: "wicket",
+    label: "WICKET!",
+    icon: Flame,
+    tone: "text-live border-live/40 bg-live/10",
+    base: 1294,
+  },
+  {
+    key: "amazing",
+    label: "Amazing",
+    icon: Trophy,
+    tone: "text-gold border-gold/40 bg-gold/10",
+    base: 982,
+  },
+  {
+    key: "pressure",
+    label: "Pressure",
+    icon: Gauge,
+    tone: "text-purple border-purple/40 bg-purple/10",
+    base: 745,
+  },
+  {
+    key: "comeback",
+    label: "Comeback",
+    icon: TrendingUp,
+    tone: "text-foreground border-border bg-secondary/70",
+    base: 618,
+  },
 ] as const;
 
 function FanPulsePage() {
@@ -70,14 +106,26 @@ function FanPulsePage() {
       { over: "16", hype: 82, hbhPct: 56 },
       { over: "17", hype: 76, hbhPct: 54 },
       { over: "18", hype: 91, hbhPct: 58 },
-      { over: formatOvers(matchState.legalBalls), hype: Math.min(99, 88 + (totalReactions % 10)), hbhPct: 58 },
+      {
+        over: formatOvers(matchState.legalBalls),
+        hype: Math.min(99, 88 + (totalReactions % 10)),
+        hbhPct: 58,
+      },
     ],
     [matchState.legalBalls, totalReactions],
   );
 
   const hbhShare = Math.min(
     75,
-    Math.max(40, Math.round(58 + ((counts["six"] ?? 0) - 2418) * 0.4 + ((counts["four"] ?? 0) - 1842) * 0.2 - ((counts["wicket"] ?? 0) - 1294) * 0.5)),
+    Math.max(
+      40,
+      Math.round(
+        58 +
+          ((counts["six"] ?? 0) - 2418) * 0.4 +
+          ((counts["four"] ?? 0) - 1842) * 0.2 -
+          ((counts["wicket"] ?? 0) - 1294) * 0.5,
+      ),
+    ),
   );
 
   return (
@@ -93,9 +141,12 @@ function FanPulsePage() {
         <Reveal className="glass rounded-3xl p-6 lg:col-span-5">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div>
-              <p className="text-[0.65rem] font-semibold uppercase tracking-widest text-pitch">Match 24 · Live Energy</p>
+              <p className="text-[0.65rem] font-semibold uppercase tracking-widest text-pitch">
+                Match 24 · Live Energy
+              </p>
               <h3 className="font-display text-2xl font-bold uppercase">
-                {teams[matchState.battingTeam].code} {matchState.totalRuns}/{matchState.wickets} ({formatOvers(matchState.legalBalls)})
+                {teams[matchState.battingTeam].code} {matchState.totalRuns}/{matchState.wickets} (
+                {formatOvers(matchState.legalBalls)})
               </h3>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold tabular-nums text-primary-glow">
@@ -106,12 +157,17 @@ function FanPulsePage() {
           <FanPulse />
         </Reveal>
 
-        <Reveal delay={0.08} className="glass flex flex-col justify-between rounded-3xl p-6 lg:col-span-7">
+        <Reveal
+          delay={0.08}
+          className="glass flex flex-col justify-between rounded-3xl p-6 lg:col-span-7"
+        >
           <div>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-display text-2xl font-bold uppercase">Tap Your Reaction</h3>
-                <p className="text-sm text-muted-foreground">Instant crowd pulses update local momentum bars and sentiment share.</p>
+                <p className="text-sm text-muted-foreground">
+                  Instant crowd pulses update local momentum bars and sentiment share.
+                </p>
               </div>
               {recentBurst ? (
                 <motion.span
@@ -142,7 +198,9 @@ function FanPulsePage() {
                         {(counts[item.key] ?? 0).toLocaleString("en-US")}
                       </span>
                     </div>
-                    <span className="text-sm font-semibold uppercase tracking-wide">{item.label}</span>
+                    <span className="text-sm font-semibold uppercase tracking-wide">
+                      {item.label}
+                    </span>
                   </motion.button>
                 );
               })}
@@ -182,10 +240,14 @@ function FanPulsePage() {
       <Reveal className="glass rounded-3xl p-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-[0.65rem] font-semibold uppercase tracking-widest text-primary-glow">Sentiment Timeline</p>
+            <p className="text-[0.65rem] font-semibold uppercase tracking-widest text-primary-glow">
+              Sentiment Timeline
+            </p>
             <h3 className="font-display text-3xl font-bold uppercase">Crowd Hype vs Win Belief</h3>
           </div>
-          <span className="text-xs text-muted-foreground">Hover any over for simulated reaction index</span>
+          <span className="text-xs text-muted-foreground">
+            Hover any over for simulated reaction index
+          </span>
         </div>
         <div className="h-72 w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -201,7 +263,12 @@ function FanPulsePage() {
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
-              <XAxis dataKey="over" stroke="rgba(255,255,255,0.5)" fontSize={12} tickFormatter={(v: string) => `Ov ${v}`} />
+              <XAxis
+                dataKey="over"
+                stroke="rgba(255,255,255,0.5)"
+                fontSize={12}
+                tickFormatter={(v: string) => `Ov ${v}`}
+              />
               <YAxis stroke="rgba(255,255,255,0.5)" fontSize={12} domain={[0, 100]} />
               <Tooltip
                 contentStyle={{
@@ -211,8 +278,22 @@ function FanPulsePage() {
                   color: "#fff",
                 }}
               />
-              <Area type="monotone" dataKey="hype" name="Crowd Hype" stroke="oklch(0.66 0.2 252)" fill="url(#hypeGrad)" strokeWidth={2.5} />
-              <Area type="monotone" dataKey="hbhPct" name="HBH Belief %" stroke="oklch(0.76 0.17 158)" fill="url(#hbhGrad)" strokeWidth={2} />
+              <Area
+                type="monotone"
+                dataKey="hype"
+                name="Crowd Hype"
+                stroke="oklch(0.66 0.2 252)"
+                fill="url(#hypeGrad)"
+                strokeWidth={2.5}
+              />
+              <Area
+                type="monotone"
+                dataKey="hbhPct"
+                name="HBH Belief %"
+                stroke="oklch(0.76 0.17 158)"
+                fill="url(#hbhGrad)"
+                strokeWidth={2}
+              />
             </AreaChart>
           </ResponsiveContainer>
         </div>

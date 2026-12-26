@@ -153,7 +153,10 @@ export function applyDeliveryToState(
   const extraType = input.extraType ?? "none";
   const legal = isLegalDelivery(extraType);
   const runsOffBat = Math.max(0, Math.floor(input.runsOffBat));
-  const extras = Math.max(0, Math.floor(input.extras ?? (extraType === "wide" || extraType === "no-ball" ? 1 : 0)));
+  const extras = Math.max(
+    0,
+    Math.floor(input.extras ?? (extraType === "wide" || extraType === "no-ball" ? 1 : 0)),
+  );
   const totalDeliveryRuns = runsOffBat + extras;
   const nextLegalBalls = prev.legalBalls + (legal ? 1 : 0);
   const over = Math.floor(prev.legalBalls / 6);
@@ -184,14 +187,24 @@ export function applyDeliveryToState(
     outcome,
     commentary:
       input.commentary ??
-      buildDefaultCommentary(prev.currentBowler, prev.striker, runsOffBat, extraType, extras, Boolean(input.isWicket), input.dismissalType),
+      buildDefaultCommentary(
+        prev.currentBowler,
+        prev.striker,
+        runsOffBat,
+        extraType,
+        extras,
+        Boolean(input.isWicket),
+        input.dismissalType,
+      ),
     ...(input.tacticalNote ? { tacticalNote: input.tacticalNote } : {}),
     speedKmh: input.speedKmh ?? 138.4,
     line: input.line ?? "off",
     length: input.length ?? "good",
     shotZone: input.shotZone ?? (runsOffBat >= 4 ? 120 : 210),
     shotDistance: input.shotDistance ?? (runsOffBat === 6 ? 1.05 : runsOffBat === 4 ? 0.98 : 0.45),
-    shotType: input.shotType ?? (input.isWicket ? "Dismissal" : runsOffBat >= 4 ? "Boundary drive" : "Worked shot"),
+    shotType:
+      input.shotType ??
+      (input.isWicket ? "Dismissal" : runsOffBat >= 4 ? "Boundary drive" : "Worked shot"),
     variation: input.variation ?? "Stock delivery",
     isDemoData: true,
   };
@@ -212,7 +225,8 @@ export function applyDeliveryToState(
   const bowlers: Record<string, BowlerInningsStat> = { ...prev.bowlers };
   const bowlerStat = { ...getOrCreateBowler(bowlers, prev.currentBowler) };
   if (legal) bowlerStat.legalBalls += 1;
-  const bowlerCountsRuns = extraType !== "bye" && extraType !== "leg-bye" && extraType !== "penalty";
+  const bowlerCountsRuns =
+    extraType !== "bye" && extraType !== "leg-bye" && extraType !== "penalty";
   if (bowlerCountsRuns) bowlerStat.runs += totalDeliveryRuns;
   if (extraType === "wide") bowlerStat.wides += 1;
   if (extraType === "no-ball") bowlerStat.noBalls += 1;
@@ -298,8 +312,7 @@ export function applyDeliveryToState(
   }
 
   // Strike rotation for odd runs off bat or bye/leg-bye
-  const runningRuns =
-    extraType === "bye" || extraType === "leg-bye" ? extras : runsOffBat;
+  const runningRuns = extraType === "bye" || extraType === "leg-bye" ? extras : runsOffBat;
   if (!input.isWicket && runningRuns % 2 === 1) {
     [nextStriker, nextNonStriker] = [nextNonStriker, nextStriker];
   }
@@ -373,9 +386,11 @@ function buildDefaultCommentary(
   isWicket: boolean,
   dismissalType?: DismissalType,
 ): string {
-  if (isWicket) return `${bowler} to ${batter}, OUT! (${dismissalType ?? "caught"}) Big breakthrough.`;
+  if (isWicket)
+    return `${bowler} to ${batter}, OUT! (${dismissalType ?? "caught"}) Big breakthrough.`;
   if (extraType === "wide") return `${bowler} to ${batter}, wide ball (+${extras}).`;
-  if (extraType === "no-ball") return `${bowler} to ${batter}, no-ball (+${extras + runsOffBat}). Free hit next.`;
+  if (extraType === "no-ball")
+    return `${bowler} to ${batter}, no-ball (+${extras + runsOffBat}). Free hit next.`;
   if (extraType === "bye") return `${bowler} to ${batter}, ${extras} bye(s).`;
   if (extraType === "leg-bye") return `${bowler} to ${batter}, ${extras} leg-bye(s).`;
   if (runsOffBat === 6) return `${bowler} to ${batter}, SIX! Launched cleanly over the rope.`;
@@ -397,7 +412,11 @@ export function runsToBucket(runs: number): PredictionBucket {
 export function scorePrediction(
   predicted: PredictionBucket,
   actualRuns: number,
-): { actualBucket: PredictionBucket; points: 0 | 3 | 10; status: "CORRECT" | "ADJACENT" | "INCORRECT" } {
+): {
+  actualBucket: PredictionBucket;
+  points: 0 | 3 | 10;
+  status: "CORRECT" | "ADJACENT" | "INCORRECT";
+} {
   const actualBucket = runsToBucket(actualRuns);
   if (predicted === actualBucket) {
     return { actualBucket, points: 10, status: "CORRECT" };
@@ -443,7 +462,11 @@ export function computePressureBreakdown(
     10,
     98,
   );
-  const bowlingPressure = clamp(100 - battingPressure + Math.round((partnershipStability - 50) * 0.25), 8, 96);
+  const bowlingPressure = clamp(
+    100 - battingPressure + Math.round((partnershipStability - 50) * 0.25),
+    8,
+    96,
+  );
 
   const factors = [
     `Required rate ${rrr.toFixed(2)} vs current rate ${crr.toFixed(2)} (gap ${rrrDelta >= 0 ? "+" : ""}${rrrDelta.toFixed(2)}).`,

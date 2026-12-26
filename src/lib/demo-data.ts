@@ -177,15 +177,69 @@ export const bowlingCard = [
 
 export type BallKind = "run" | "four" | "six" | "wicket" | "dot";
 
-export const commentary: { over: string; kind: BallKind; result: string; title: string; text: string }[] = [
-  { over: "18.2", kind: "run", result: "1", title: "Sandhu to Mehra, 1 run", text: "Slower ball into the pitch, worked calmly to deep midwicket. Carter back on strike." },
-  { over: "18.1", kind: "four", result: "4", title: "Sandhu to Mehra, FOUR", text: "Full and wide, and Mehra carves it over point. One bounce into the boards." },
-  { over: "17.6", kind: "dot", result: "0", title: "Rahim to Carter, no run", text: "Yorker on the base of off stump, dug out back to the bowler." },
-  { over: "17.5", kind: "dot", result: "0", title: "Rahim to Carter, no run", text: "Beaten outside off. Good change of pace, Carter swings and misses." },
-  { over: "17.4", kind: "run", result: "1", title: "Rahim to Mehra, 1 run", text: "Pushed down to long-on for an easy single." },
-  { over: "17.3", kind: "four", result: "4", title: "Rahim to Mehra, FOUR", text: "Short and it sits up. Pulled hard in front of square, no chance for the sweeper." },
-  { over: "17.2", kind: "run", result: "1", title: "Rahim to Carter, 1 run", text: "Tapped into the off side and they scamper through." },
-  { over: "17.1", kind: "six", result: "6", title: "Rahim to Carter, SIX", text: "Length ball in the slot and Carter launches it straight back over the sight screen." },
+export const commentary: {
+  over: string;
+  kind: BallKind;
+  result: string;
+  title: string;
+  text: string;
+}[] = [
+  {
+    over: "18.2",
+    kind: "run",
+    result: "1",
+    title: "Sandhu to Mehra, 1 run",
+    text: "Slower ball into the pitch, worked calmly to deep midwicket. Carter back on strike.",
+  },
+  {
+    over: "18.1",
+    kind: "four",
+    result: "4",
+    title: "Sandhu to Mehra, FOUR",
+    text: "Full and wide, and Mehra carves it over point. One bounce into the boards.",
+  },
+  {
+    over: "17.6",
+    kind: "dot",
+    result: "0",
+    title: "Rahim to Carter, no run",
+    text: "Yorker on the base of off stump, dug out back to the bowler.",
+  },
+  {
+    over: "17.5",
+    kind: "dot",
+    result: "0",
+    title: "Rahim to Carter, no run",
+    text: "Beaten outside off. Good change of pace, Carter swings and misses.",
+  },
+  {
+    over: "17.4",
+    kind: "run",
+    result: "1",
+    title: "Rahim to Mehra, 1 run",
+    text: "Pushed down to long-on for an easy single.",
+  },
+  {
+    over: "17.3",
+    kind: "four",
+    result: "4",
+    title: "Rahim to Mehra, FOUR",
+    text: "Short and it sits up. Pulled hard in front of square, no chance for the sweeper.",
+  },
+  {
+    over: "17.2",
+    kind: "run",
+    result: "1",
+    title: "Rahim to Carter, 1 run",
+    text: "Tapped into the off side and they scamper through.",
+  },
+  {
+    over: "17.1",
+    kind: "six",
+    result: "6",
+    title: "Rahim to Carter, SIX",
+    text: "Length ball in the slot and Carter launches it straight back over the sight screen.",
+  },
 ];
 
 export const oversHBH = [8, 11, 6, 14, 9, 12, 7, 10, 5, 13, 9, 11, 8, 15, 12, 10, 9, 12, 5];
@@ -200,12 +254,36 @@ export const matchStats = [
 ];
 
 export const journey = [
-  { over: "Toss", title: "Chargers bat first", text: "Capital Chargers win the toss and choose to bat under lights." },
-  { over: "20.0", title: "Chargers post 201/6", text: "A late surge of 26 from the last two overs sets a target of 202." },
-  { over: "6.0", title: "Powerplay: 60/1", text: "Hurricanes stay three runs ahead of the Chargers at the same stage." },
-  { over: "11.2", title: "Mehra reaches fifty", text: "Fifty from 29 balls, brought up with a six over long-off." },
-  { over: "14.3", title: "Okafor falls, 144/4", text: "Trapped in front by Rahim. Carter walks in with 58 still needed." },
-  { over: "18.2", title: "16 needed from 10", text: "Mehra and Carter have added 42 from 23 balls." },
+  {
+    over: "Toss",
+    title: "Chargers bat first",
+    text: "Capital Chargers win the toss and choose to bat under lights.",
+  },
+  {
+    over: "20.0",
+    title: "Chargers post 201/6",
+    text: "A late surge of 26 from the last two overs sets a target of 202.",
+  },
+  {
+    over: "6.0",
+    title: "Powerplay: 60/1",
+    text: "Hurricanes stay three runs ahead of the Chargers at the same stage.",
+  },
+  {
+    over: "11.2",
+    title: "Mehra reaches fifty",
+    text: "Fifty from 29 balls, brought up with a six over long-off.",
+  },
+  {
+    over: "14.3",
+    title: "Okafor falls, 144/4",
+    text: "Trapped in front by Rahim. Carter walks in with 58 still needed.",
+  },
+  {
+    over: "18.2",
+    title: "16 needed from 10",
+    text: "Mehra and Carter have added 42 from 23 balls.",
+  },
 ];
 
 export const leaderboard = [

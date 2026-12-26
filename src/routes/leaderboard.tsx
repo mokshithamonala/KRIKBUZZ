@@ -19,13 +19,7 @@ export const Route = createFileRoute("/leaderboard")({
   component: LeaderboardPage,
 });
 
-const SCOPES: LeaderboardEntry["scope"][] = [
-  "global",
-  "match",
-  "weekly",
-  "monthly",
-  "all-time",
-];
+const SCOPES: LeaderboardEntry["scope"][] = ["global", "match", "weekly", "monthly", "all-time"];
 
 function LeaderboardPage() {
   const [scope, setScope] = useState<LeaderboardEntry["scope"]>("global");

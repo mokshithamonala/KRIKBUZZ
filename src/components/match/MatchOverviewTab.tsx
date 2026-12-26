@@ -12,10 +12,14 @@ export function MatchOverviewTab({
   innings1State: EngineMatchState | null;
 }) {
   const meta = DEMO_MATCH_OVERVIEW;
-  const resultText = getMatchResultText(innings1State, matchState.innings === 2 ? matchState : null);
-  const potm = matchState.status === "COMPLETED"
-    ? computePlayerOfTheMatch(innings1State, matchState.innings === 2 ? matchState : null)
-    : null;
+  const resultText = getMatchResultText(
+    innings1State,
+    matchState.innings === 2 ? matchState : null,
+  );
+  const potm =
+    matchState.status === "COMPLETED"
+      ? computePlayerOfTheMatch(innings1State, matchState.innings === 2 ? matchState : null)
+      : null;
 
   const statusLabel =
     matchState.status === "COMPLETED"
@@ -57,7 +61,10 @@ export function MatchOverviewTab({
           <h3 className="text-sm font-bold text-[#18231F]">Match Information</h3>
         </div>
         <div className="divide-y divide-[#E1E7E3] text-sm">
-          <InfoRow label="Match" value={`Match ${meta.matchNumber} · Harbour Hurricanes vs Capital Chargers`} />
+          <InfoRow
+            label="Match"
+            value={`Match ${meta.matchNumber} · Harbour Hurricanes vs Capital Chargers`}
+          />
           <InfoRow label="Tournament / Series" value={meta.tournament} />
           <InfoRow label="Format & Status" value={`${meta.format} · ${statusLabel}`} />
           <InfoRow
@@ -89,10 +96,7 @@ export function MatchOverviewTab({
               </span>
             }
           />
-          <InfoRow
-            label="On-Field Umpires"
-            value={meta.umpires.join(" · ")}
-          />
+          <InfoRow label="On-Field Umpires" value={meta.umpires.join(" · ")} />
           <InfoRow label="Third Umpire" value={meta.thirdUmpire} />
           <InfoRow label="Match Referee" value={meta.matchReferee} />
           <InfoRow label="Playing Conditions" value={meta.playingConditions} />
@@ -104,7 +108,8 @@ export function MatchOverviewTab({
       <div className="rounded-xl border border-[#E1E7E3] bg-white shadow-[var(--shadow-card)] overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E1E7E3] bg-[#F4F7F5] px-5 py-3">
           <h3 className="flex items-center gap-2 text-sm font-bold text-[#18231F]">
-            <Shield className="h-4 w-4 text-[#087F5B]" /> Venue Guide · {meta.venueGuide.stadiumName}
+            <Shield className="h-4 w-4 text-[#087F5B]" /> Venue Guide ·{" "}
+            {meta.venueGuide.stadiumName}
           </h3>
           <span className="rounded-full border border-[#D4A72C]/40 bg-[#D4A72C]/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#7A5B0B]">
             Fictional Demo Venue

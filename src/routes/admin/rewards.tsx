@@ -59,7 +59,12 @@ function AdminRewardsPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor="rw-name">Item Name</Label>
-            <Input id="rw-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Champions Scarf" />
+            <Input
+              id="rw-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g., Champions Scarf"
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="rw-cat">Category</Label>
@@ -93,7 +98,12 @@ function AdminRewardsPage() {
           </div>
           <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
             <Label htmlFor="rw-desc">Description</Label>
-            <Input id="rw-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Short item details" />
+            <Input
+              id="rw-desc"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Short item details"
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="rw-cost">Points Cost</Label>
@@ -149,7 +159,9 @@ function AdminRewardsPage() {
                     </div>
                   </td>
                   <td className="px-4 py-3 capitalize">{item.category}</td>
-                  <td className="px-4 py-3 uppercase text-xs font-semibold text-gold">{item.rarity}</td>
+                  <td className="px-4 py-3 uppercase text-xs font-semibold text-gold">
+                    {item.rarity}
+                  </td>
                   <td className="px-4 py-3 font-mono tabular-nums">{item.pointsCost} pts</td>
                   <td className="px-4 py-3 font-mono tabular-nums">{item.stock}</td>
                 </tr>

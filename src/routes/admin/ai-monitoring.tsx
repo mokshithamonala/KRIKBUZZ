@@ -16,9 +16,7 @@ function AdminAIMonitoringPage() {
   const answered = aiLogs.filter((l) => l.status === "answered").length;
   const unanswered = aiLogs.filter((l) => l.status === "unanswered").length;
   const avgLatency =
-    aiLogs.length > 0
-      ? Math.round(aiLogs.reduce((s, l) => s + l.latencyMs, 0) / aiLogs.length)
-      : 0;
+    aiLogs.length > 0 ? Math.round(aiLogs.reduce((s, l) => s + l.latencyMs, 0) / aiLogs.length) : 0;
   const groundedPct =
     aiLogs.length > 0
       ? Math.round((aiLogs.filter((l) => l.grounded).length / aiLogs.length) * 100)
@@ -40,16 +38,32 @@ function AdminAIMonitoringPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <AdminKpiCard label="Total Queries" value={aiLogs.length} tone="purple" />
-        <AdminKpiCard label="Grounded Rate" value={`${groundedPct}%`} sub={`${answered} answered`} tone="pitch" />
-        <AdminKpiCard label="Avg Latency" value={`${avgLatency} ms`} sub="Simulated response time" tone="primary" />
-        <AdminKpiCard label="Unanswered" value={unanswered} sub="Flagged out-of-scope" tone="gold" />
+        <AdminKpiCard
+          label="Grounded Rate"
+          value={`${groundedPct}%`}
+          sub={`${answered} answered`}
+          tone="pitch"
+        />
+        <AdminKpiCard
+          label="Avg Latency"
+          value={`${avgLatency} ms`}
+          sub="Simulated response time"
+          tone="primary"
+        />
+        <AdminKpiCard
+          label="Unanswered"
+          value={unanswered}
+          sub="Flagged out-of-scope"
+          tone="gold"
+        />
       </div>
 
       <div className="glass rounded-3xl p-5">
         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
           <Cpu className="size-4 text-primary-glow" />
           <span>
-            Active Engine: <strong className="text-foreground">demo-grounded-engine</strong> (reads local verified match state; never fabricates scores).
+            Active Engine: <strong className="text-foreground">demo-grounded-engine</strong> (reads
+            local verified match state; never fabricates scores).
           </span>
           <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-gold/15 px-2.5 py-0.5 text-gold">
             <ShieldAlert className="size-3" /> Server-side Gemini API proxy required for production

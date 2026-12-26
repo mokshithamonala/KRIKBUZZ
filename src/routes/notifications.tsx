@@ -1,12 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  Bell,
-  BellOff,
-  CheckCheck,
-  Eye,
-  Shield,
-  Trash2,
-} from "lucide-react";
+import { Bell, BellOff, CheckCheck, Eye, Shield, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { DemoBadge, Reveal, SectionHeading } from "@/components/site/primitives";
@@ -50,9 +43,7 @@ function NotificationsPage() {
 
   const filtered = useMemo(
     () =>
-      category === "all"
-        ? notifications
-        : notifications.filter((n) => n.category === category),
+      category === "all" ? notifications : notifications.filter((n) => n.category === category),
     [category, notifications],
   );
 
@@ -108,7 +99,11 @@ function NotificationsPage() {
             size="sm"
             onClick={() => updatePreferences({ quietMode: !preferences.quietMode })}
           >
-            {preferences.quietMode ? <Bell className="size-3.5" /> : <BellOff className="size-3.5" />}
+            {preferences.quietMode ? (
+              <Bell className="size-3.5" />
+            ) : (
+              <BellOff className="size-3.5" />
+            )}
             {preferences.quietMode ? "Disable Quiet Mode" : "Quiet Mode"}
           </Button>
           <Button variant="glass" size="sm" onClick={markAllNotificationsRead}>
@@ -141,7 +136,9 @@ function NotificationsPage() {
           <div className="glass flex flex-col items-center justify-center rounded-3xl p-12 text-center text-muted-foreground">
             <Bell className="mb-2 size-8 opacity-40" />
             <p className="font-semibold text-foreground">No alerts in this category</p>
-            <p className="mt-1 text-sm">Deliveries triggered in the Admin Ball Simulator appear here automatically.</p>
+            <p className="mt-1 text-sm">
+              Deliveries triggered in the Admin Ball Simulator appear here automatically.
+            </p>
           </div>
         ) : (
           filtered.map((n, idx) => {

@@ -181,7 +181,9 @@ function AdminMatchesPage() {
                     </p>
                     <p className="text-xs text-muted-foreground">{m.series}</p>
                   </td>
-                  <td className="px-4 py-3">{m.format} ({m.maxOvers})</td>
+                  <td className="px-4 py-3">
+                    {m.format} ({m.maxOvers})
+                  </td>
                   <td className="px-4 py-3 text-xs text-muted-foreground">{m.venue}</td>
                   <td className="px-4 py-3 font-mono text-xs">
                     {m.homeScore ?? "—"} / {m.awayScore ?? "—"}
@@ -191,7 +193,11 @@ function AdminMatchesPage() {
                       aria-label={`Status for ${m.home} vs ${m.away}`}
                       value={m.status}
                       onChange={(e) => {
-                        updateMatchStatus(m.id, e.target.value as DetailedMatchStatus, "Updated by Admin");
+                        updateMatchStatus(
+                          m.id,
+                          e.target.value as DetailedMatchStatus,
+                          "Updated by Admin",
+                        );
                         toast.success(`Status updated to ${e.target.value}`);
                       }}
                       className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-semibold"

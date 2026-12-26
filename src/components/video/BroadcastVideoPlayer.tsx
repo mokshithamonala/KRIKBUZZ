@@ -136,7 +136,9 @@ export function BroadcastVideoPlayer({
   matchStatus = "HISTORICAL REPLAY",
   className,
 }: BroadcastVideoPlayerProps) {
-  const [config, setConfig] = useState<HackathonVideoConfig>(() => buildMatchFallbackConfig(matchId));
+  const [config, setConfig] = useState<HackathonVideoConfig>(() =>
+    buildMatchFallbackConfig(matchId),
+  );
   const [activeFeedId, setActiveFeedId] = useState<string>("main");
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [embedError, setEmbedError] = useState<string | null>(null);
@@ -412,9 +414,7 @@ export function BroadcastVideoPlayer({
           </span>
           <span aria-hidden="true">·</span>
           <span>
-            {config.synchronized
-              ? "Synced to ball timeline"
-              : "Independent historical footage"}
+            {config.synchronized ? "Synced to ball timeline" : "Independent historical footage"}
           </span>
           <span aria-hidden="true">·</span>
           <span className="text-muted-foreground/80">

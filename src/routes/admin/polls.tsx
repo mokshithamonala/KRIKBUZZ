@@ -56,7 +56,11 @@ function AdminPollsPage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <Input value={opt1} onChange={(e) => setOpt1(e.target.value)} placeholder="Option 1" />
             <Input value={opt2} onChange={(e) => setOpt2(e.target.value)} placeholder="Option 2" />
-            <Input value={opt3} onChange={(e) => setOpt3(e.target.value)} placeholder="Option 3 (optional)" />
+            <Input
+              value={opt3}
+              onChange={(e) => setOpt3(e.target.value)}
+              placeholder="Option 3 (optional)"
+            />
           </div>
           <div className="flex justify-end">
             <Button onClick={handlePublish}>
@@ -77,7 +81,9 @@ function AdminPollsPage() {
                   <span className="rounded-full bg-secondary px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-widest">
                     {poll.status}
                   </span>
-                  <h3 className="mt-2 font-display text-xl font-bold uppercase leading-tight">{poll.question}</h3>
+                  <h3 className="mt-2 font-display text-xl font-bold uppercase leading-tight">
+                    {poll.question}
+                  </h3>
                 </div>
                 {poll.status === "open" ? (
                   <Button
@@ -105,7 +111,10 @@ function AdminPollsPage() {
                         </span>
                       </div>
                       <div className="h-2 overflow-hidden rounded-full bg-secondary">
-                        <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
+                        <div
+                          className="h-full rounded-full bg-primary"
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
                     </div>
                   );

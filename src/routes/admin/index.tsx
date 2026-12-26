@@ -10,15 +10,7 @@ import {
   Video,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { AdminKpiCard } from "@/components/layout/AdminShell";
 import { Button } from "@/components/ui/button";
@@ -55,7 +47,9 @@ function AdminOverviewPage() {
   const liveMatches = matches.filter((m) => m.status === "LIVE").length;
   const openReports = chatReports.filter((r) => r.status === "pending").length;
   const openAnomalies = anomalies.filter((a) => a.status !== "resolved").length;
-  const pendingWinners = rewardTransactions.filter((t) => t.verificationStatus === "pending").length;
+  const pendingWinners = rewardTransactions.filter(
+    (t) => t.verificationStatus === "pending",
+  ).length;
   const backendConfigured = isBackendConfigured();
   const [servicesHealth, setServicesHealth] = useState<ServicesHealthResponse | null>(null);
 
@@ -114,7 +108,11 @@ function AdminOverviewPage() {
       ]
     : [
         { name: "Frontend Cricket Engine", state: "Demo Ready", ok: true },
-        { name: "Realtime Event Stream", state: connectionStatus, ok: connectionStatus !== "OFFLINE" },
+        {
+          name: "Realtime Event Stream",
+          state: connectionStatus,
+          ok: connectionStatus !== "OFFLINE",
+        },
         {
           name: "FastAPI Backend API",
           state: backendConfigured ? "Unreachable" : "Not Configured (Demo)",
@@ -135,7 +133,8 @@ function AdminOverviewPage() {
               {teams[matchState.battingTeam].code} {matchState.totalRuns}/{matchState.wickets}
             </h2>
             <span className="text-sm text-muted-foreground tabular-nums">
-              ({formatOvers(matchState.legalBalls)} ov) · Seq #{matchState.sequence} · {matchState.status}
+              ({formatOvers(matchState.legalBalls)} ov) · Seq #{matchState.sequence} ·{" "}
+              {matchState.status}
             </span>
           </div>
           <p className="text-xs text-muted-foreground">
@@ -173,11 +172,36 @@ function AdminOverviewPage() {
 
       {/* KPI Row */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <AdminKpiCard label="Live Demo Matches" value={liveMatches} sub={`${matches.length} total fixtures`} tone="live" />
-        <AdminKpiCard label="Roster Users" value={usersList.length} sub="Active dataset" tone="primary" />
-        <AdminKpiCard label="Moderation Queue" value={openReports} sub="Pending reports" tone="gold" />
-        <AdminKpiCard label="Open Anomalies" value={openAnomalies} sub="Integrity review" tone="purple" />
-        <AdminKpiCard label="AI Queries" value={aiLogs.length} sub={`${pendingWinners} reward reviews`} tone="pitch" />
+        <AdminKpiCard
+          label="Live Demo Matches"
+          value={liveMatches}
+          sub={`${matches.length} total fixtures`}
+          tone="live"
+        />
+        <AdminKpiCard
+          label="Roster Users"
+          value={usersList.length}
+          sub="Active dataset"
+          tone="primary"
+        />
+        <AdminKpiCard
+          label="Moderation Queue"
+          value={openReports}
+          sub="Pending reports"
+          tone="gold"
+        />
+        <AdminKpiCard
+          label="Open Anomalies"
+          value={openAnomalies}
+          sub="Integrity review"
+          tone="purple"
+        />
+        <AdminKpiCard
+          label="AI Queries"
+          value={aiLogs.length}
+          sub={`${pendingWinners} reward reviews`}
+          tone="pitch"
+        />
       </div>
 
       {/* Charts + Service Health */}
@@ -186,7 +210,9 @@ function AdminOverviewPage() {
           <div className="mb-5 flex items-center justify-between gap-2">
             <div>
               <h3 className="text-lg font-bold tracking-tight">Sample Engagement Windows</h3>
-              <p className="text-sm text-muted-foreground">Illustrative predictions & chat volume (demo data)</p>
+              <p className="text-sm text-muted-foreground">
+                Illustrative predictions & chat volume (demo data)
+              </p>
             </div>
           </div>
           <div className="h-72 w-full">
@@ -204,7 +230,12 @@ function AdminOverviewPage() {
                     fontSize: "13px",
                   }}
                 />
-                <Bar dataKey="predictions" name="Predictions" fill="oklch(0.72 0.16 218)" radius={[5, 5, 0, 0]} />
+                <Bar
+                  dataKey="predictions"
+                  name="Predictions"
+                  fill="oklch(0.72 0.16 218)"
+                  radius={[5, 5, 0, 0]}
+                />
                 <Bar dataKey="chat" name="Chat" fill="oklch(0.78 0.17 154)" radius={[5, 5, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -218,10 +249,7 @@ function AdminOverviewPage() {
           </h3>
           <div className="divide-y divide-border/55">
             {serviceHealth.map((svc) => (
-              <div
-                key={svc.name}
-                className="flex items-center justify-between gap-3 py-3 text-sm"
-              >
+              <div key={svc.name} className="flex items-center justify-between gap-3 py-3 text-sm">
                 <span className="truncate font-medium text-foreground/90">{svc.name}</span>
                 <span
                   className={
@@ -230,7 +258,11 @@ function AdminOverviewPage() {
                       : "inline-flex shrink-0 items-center gap-1.5 font-semibold text-gold"
                   }
                 >
-                  {svc.ok ? <CheckCircle2 className="size-4" /> : <AlertTriangle className="size-4" />}
+                  {svc.ok ? (
+                    <CheckCircle2 className="size-4" />
+                  ) : (
+                    <AlertTriangle className="size-4" />
+                  )}
                   {svc.state}
                 </span>
               </div>
@@ -254,7 +286,10 @@ function AdminOverviewPage() {
       <section className="ott-panel rounded-2xl p-6">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-bold tracking-tight">Recent Audit Log</h3>
-          <Link to="/admin/audit-logs" className="text-sm font-semibold text-primary hover:underline">
+          <Link
+            to="/admin/audit-logs"
+            className="text-sm font-semibold text-primary hover:underline"
+          >
             View All
           </Link>
         </div>

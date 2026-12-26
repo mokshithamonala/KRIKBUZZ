@@ -99,7 +99,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       let message = `Request failed (${res.status})`;
       let code = "HTTP_ERROR";
       if (isJson && payload && typeof payload === "object") {
-        const errObj = (payload as { error?: { code?: string; message?: string }; detail?: string });
+        const errObj = payload as { error?: { code?: string; message?: string }; detail?: string };
         if (errObj.error?.message) {
           message = errObj.error.message;
           code = errObj.error.code ?? code;

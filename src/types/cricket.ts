@@ -16,53 +16,20 @@ export type MatchFormat = "T20" | "ODI" | "TEST";
 
 export type ExtraType = "none" | "wide" | "no-ball" | "bye" | "leg-bye" | "penalty";
 
-export type DismissalType =
-  | "bowled"
-  | "caught"
-  | "lbw"
-  | "run-out"
-  | "stumped"
-  | "hit-wicket";
+export type DismissalType = "bowled" | "caught" | "lbw" | "run-out" | "stumped" | "hit-wicket";
 
-export type DeliveryOutcome =
-  | "dot"
-  | "1"
-  | "2"
-  | "3"
-  | "4"
-  | "6"
-  | "W"
-  | "WD"
-  | "NB"
-  | "B"
-  | "LB";
+export type DeliveryOutcome = "dot" | "1" | "2" | "3" | "4" | "6" | "W" | "WD" | "NB" | "B" | "LB";
 
 export type CommentaryStyle =
-  | "beginner"
-  | "expert"
-  | "exciting"
-  | "statistical"
-  | "simple"
-  | "tactical";
+  "beginner" | "expert" | "exciting" | "statistical" | "simple" | "tactical";
 
-export type CommentaryLanguage =
-  | "en"
-  | "hi"
-  | "te"
-  | "ta"
-  | "ml"
-  | "kn";
+export type CommentaryLanguage = "en" | "hi" | "te" | "ta" | "ml" | "kn";
 
 export type ConnectivityMode = "NORMAL" | "DATA_SAVER" | "EMERGENCY";
 
 export type ExplanationLevel = "beginner" | "intermediate" | "expert";
 
-export type ConnectionStatus =
-  | "LIVE_DEMO"
-  | "CONNECTED"
-  | "RECONNECTING"
-  | "REPLAYING"
-  | "OFFLINE";
+export type ConnectionStatus = "LIVE_DEMO" | "CONNECTED" | "RECONNECTING" | "REPLAYING" | "OFFLINE";
 
 export interface User {
   id: string;
@@ -87,12 +54,7 @@ export interface User {
 }
 
 export type FanLevelName =
-  | "Rookie"
-  | "Rising Fan"
-  | "Super Fan"
-  | "Cricket Expert"
-  | "Elite Supporter"
-  | "Legend";
+  "Rookie" | "Rising Fan" | "Super Fan" | "Cricket Expert" | "Elite Supporter" | "Legend";
 
 export interface PlayerProfile {
   id: string;

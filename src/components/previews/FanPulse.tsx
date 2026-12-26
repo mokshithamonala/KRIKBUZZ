@@ -2,7 +2,9 @@ import { motion } from "framer-motion";
 import { Flame, Hand, Heart, Zap } from "lucide-react";
 import { useState } from "react";
 
-const bars = [0.5, 0.8, 0.65, 1, 0.75, 0.9, 0.55, 0.85, 0.7, 0.95, 0.6, 0.8, 0.5, 0.9, 0.7, 1, 0.6, 0.75];
+const bars = [
+  0.5, 0.8, 0.65, 1, 0.75, 0.9, 0.55, 0.85, 0.7, 0.95, 0.6, 0.8, 0.5, 0.9, 0.7, 1, 0.6, 0.75,
+];
 const reactions = [
   { key: "fire", label: "Fire", icon: Flame, start: 1284 },
   { key: "clap", label: "Clap", icon: Hand, start: 942 },
@@ -52,7 +54,9 @@ export function FanPulse() {
             className="flex flex-col items-center gap-1 rounded-xl bg-secondary/70 py-2.5 transition-colors hover:bg-accent"
           >
             <r.icon className="size-5 text-gold" />
-            <span className="text-xs font-semibold tabular-nums">{(counts[r.key] ?? 0).toLocaleString("en-US")}</span>
+            <span className="text-xs font-semibold tabular-nums">
+              {(counts[r.key] ?? 0).toLocaleString("en-US")}
+            </span>
           </motion.button>
         ))}
       </div>

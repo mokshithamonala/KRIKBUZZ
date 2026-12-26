@@ -1,0 +1,6 @@
+{
+  "name": "Krikbuzz Live",
+  "description": "KRIKBUZZ LIVE is an intelligent cricket experience platform with Never Miss a Ball, AI Cricket Explainer, Spoiler Shield, and a stadium-grade match centre.",
+  "requestFramePermissions": [],
+  "capabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

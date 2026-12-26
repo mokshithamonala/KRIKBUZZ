@@ -1,14 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  CloudRain,
-  Coffee,
-  Flag,
-  Gamepad2,
-  Pause,
-  Play,
-  Radio,
-  RotateCcw,
-} from "lucide-react";
+import { CloudRain, Coffee, Flag, Gamepad2, Pause, Play, Radio, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 
 import { DemoBadge } from "@/components/site/primitives";
@@ -52,7 +43,8 @@ function AdminLiveControlPage() {
               {teams[matchState.battingTeam].code} {matchState.totalRuns}/{matchState.wickets}
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              Overs {formatOvers(matchState.legalBalls)} · Target {matchState.target ?? "—"} · Last Sequence #{matchState.sequence} · Updated {lastUpdatedAt}
+              Overs {formatOvers(matchState.legalBalls)} · Target {matchState.target ?? "—"} · Last
+              Sequence #{matchState.sequence} · Updated {lastUpdatedAt}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -75,13 +67,19 @@ function AdminLiveControlPage() {
           <Button variant="glass" onClick={() => setStatus("SUSPENDED", "Temporary halt")}>
             <Pause className="size-4" /> Pause Match
           </Button>
-          <Button variant="glass" onClick={() => setStatus("RAIN_DELAY", "Covers on due to shower")}>
+          <Button
+            variant="glass"
+            onClick={() => setStatus("RAIN_DELAY", "Covers on due to shower")}
+          >
             <CloudRain className="size-4" /> Rain Delay
           </Button>
           <Button variant="glass" onClick={() => setStatus("INNINGS_BREAK", "Innings break")}>
             <Coffee className="size-4" /> Innings Break
           </Button>
-          <Button variant="destructive" onClick={() => setStatus("COMPLETED", "Match concluded by Admin")}>
+          <Button
+            variant="destructive"
+            onClick={() => setStatus("COMPLETED", "Match concluded by Admin")}
+          >
             <Flag className="size-4" /> End Match
           </Button>
         </div>

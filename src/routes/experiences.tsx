@@ -43,7 +43,14 @@ function XpProgressRing({ percent, levelName }: { percent: number; levelName: st
   return (
     <div className="relative inline-flex size-28 shrink-0 items-center justify-center">
       <svg className="size-full -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
-        <circle cx="50" cy="50" r={radius} fill="none" stroke="oklch(1 0 0 / 10%)" strokeWidth="7" />
+        <circle
+          cx="50"
+          cy="50"
+          r={radius}
+          fill="none"
+          stroke="oklch(1 0 0 / 10%)"
+          strokeWidth="7"
+        />
         <motion.circle
           cx="50"
           cy="50"
@@ -145,8 +152,8 @@ function ExperiencesPage() {
               {currentLevel.name}
             </h1>
             <p className="mt-1.5 text-sm text-muted-foreground tabular-nums">
-              {rewardBalance.toLocaleString("en-US")} virtual points ·{" "}
-              {unlockedBadges}/{achievementBadges.length} badges unlocked
+              {rewardBalance.toLocaleString("en-US")} virtual points · {unlockedBadges}/
+              {achievementBadges.length} badges unlocked
             </p>
           </div>
         </div>
@@ -195,7 +202,9 @@ function ExperiencesPage() {
                     <item.icon className="size-5" />
                   </span>
                   <h3 className="mt-4 text-xl font-bold tracking-tight">{item.title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{item.text}</p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                    {item.text}
+                  </p>
                 </div>
                 <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-primary transition-transform group-hover:translate-x-0.5">
                   {item.cta} <ArrowRight className="size-4" />
@@ -214,7 +223,8 @@ function ExperiencesPage() {
               Virtual Goodies & Collectibles
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Original digital cricket cosmetics & trophies earned via XP. Non-monetary collectibles only.
+              Original digital cricket cosmetics & trophies earned via XP. Non-monetary collectibles
+              only.
             </p>
           </div>
           <Button asChild variant="glass">
@@ -253,7 +263,12 @@ function ExperiencesPage() {
                     <p className="font-score text-xl font-bold text-gold">
                       {r.pointsCost.toLocaleString("en-US")}
                     </p>
-                    <p className={cn("text-xs font-medium", canAfford ? "text-pitch" : "text-muted-foreground")}>
+                    <p
+                      className={cn(
+                        "text-xs font-medium",
+                        canAfford ? "text-pitch" : "text-muted-foreground",
+                      )}
+                    >
                       {canAfford ? "Ready" : "Locked"}
                     </p>
                   </div>
@@ -286,7 +301,9 @@ function ExperiencesPage() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 text-base font-bold">
-                    <Award className={cn("size-4", b.unlocked ? "text-gold" : "text-muted-foreground")} />
+                    <Award
+                      className={cn("size-4", b.unlocked ? "text-gold" : "text-muted-foreground")}
+                    />
                     {b.name}
                   </span>
                   {b.unlocked ? (
@@ -295,7 +312,9 @@ function ExperiencesPage() {
                     <Lock className="size-4 shrink-0 text-muted-foreground" />
                   )}
                 </div>
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{b.description}</p>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  {b.description}
+                </p>
                 <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-surface-elevated">
                   <div
                     className={cn("h-full rounded-full", b.unlocked ? "bg-gold" : "bg-primary")}

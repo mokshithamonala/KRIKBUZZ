@@ -35,7 +35,8 @@ function AdminAuditLogsPage() {
             <FileText className="size-6 text-primary-glow" /> Audit Logs
           </h2>
           <p className="text-sm text-muted-foreground">
-            Append-only log of admin state changes during this session (immutable backend storage required for production compliance).
+            Append-only log of admin state changes during this session (immutable backend storage
+            required for production compliance).
           </p>
         </div>
         <DemoBadge label={`${auditLogs.length} entries`} />
@@ -69,10 +70,14 @@ function AdminAuditLogsPage() {
                 <tr key={log.id} className="hover:bg-secondary/30">
                   <td className="px-4 py-3 font-mono text-muted-foreground">{log.timestamp}</td>
                   <td className="px-4 py-3 font-semibold">{log.actor}</td>
-                  <td className="px-4 py-3 font-mono font-semibold text-primary-glow">{log.action}</td>
+                  <td className="px-4 py-3 font-mono font-semibold text-primary-glow">
+                    {log.action}
+                  </td>
                   <td className="px-4 py-3 font-mono">{log.resource}</td>
                   <td className="px-4 py-3 text-muted-foreground">
-                    {log.previousState && log.newState ? `${log.previousState} → ${log.newState} · ` : ""}
+                    {log.previousState && log.newState
+                      ? `${log.previousState} → ${log.newState} · `
+                      : ""}
                     {log.note ?? "—"}
                   </td>
                   <td className="px-4 py-3">

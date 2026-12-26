@@ -111,18 +111,42 @@ function heroOutcomeMeta(val: string | null): { display: string; caption: string
     case "B":
       return { display: "B", caption: "BYE", tone: "border-[#E1E7E3] bg-[#F4F7F5] text-[#173D32]" };
     case "LB":
-      return { display: "LB", caption: "LEG BYE", tone: "border-[#E1E7E3] bg-[#F4F7F5] text-[#173D32]" };
+      return {
+        display: "LB",
+        caption: "LEG BYE",
+        tone: "border-[#E1E7E3] bg-[#F4F7F5] text-[#173D32]",
+      };
     case "dot":
     case "0":
-      return { display: "0", caption: "DOT BALL", tone: "border-[#E1E7E3] bg-[#F4F7F5] text-[#68756F]" };
+      return {
+        display: "0",
+        caption: "DOT BALL",
+        tone: "border-[#E1E7E3] bg-[#F4F7F5] text-[#68756F]",
+      };
     case "1":
-      return { display: "1", caption: "SINGLE", tone: "border-[#087F5B]/30 bg-[#087F5B]/10 text-[#087F5B]" };
+      return {
+        display: "1",
+        caption: "SINGLE",
+        tone: "border-[#087F5B]/30 bg-[#087F5B]/10 text-[#087F5B]",
+      };
     case "2":
-      return { display: "2", caption: "TWO RUNS", tone: "border-[#087F5B]/30 bg-[#087F5B]/10 text-[#087F5B]" };
+      return {
+        display: "2",
+        caption: "TWO RUNS",
+        tone: "border-[#087F5B]/30 bg-[#087F5B]/10 text-[#087F5B]",
+      };
     case "3":
-      return { display: "3", caption: "THREE RUNS", tone: "border-[#087F5B]/30 bg-[#087F5B]/10 text-[#087F5B]" };
+      return {
+        display: "3",
+        caption: "THREE RUNS",
+        tone: "border-[#087F5B]/30 bg-[#087F5B]/10 text-[#087F5B]",
+      };
     default:
-      return { display: val, caption: "BALL", tone: "border-[#E1E7E3] bg-[#F4F7F5] text-[#18231F]" };
+      return {
+        display: val,
+        caption: "BALL",
+        tone: "border-[#E1E7E3] bg-[#F4F7F5] text-[#18231F]",
+      };
   }
 }
 
@@ -191,9 +215,9 @@ export function BroadcastScoreboard({
   const resolvedOutcome =
     latestOutcome !== undefined
       ? latestOutcome
-      : matchState.events[0]?.outcome ??
+      : (matchState.events[0]?.outcome ??
         matchState.currentOverBalls[matchState.currentOverBalls.length - 1] ??
-        null;
+        null);
   const heroBall = heroOutcomeMeta(resolvedOutcome);
 
   const activePartnership =
@@ -253,11 +277,8 @@ export function BroadcastScoreboard({
         : "0.0 overs";
 
   const cpcDisplayScore =
-    matchState.battingTeam === "CPC"
-      ? `${matchState.totalRuns}/${matchState.wickets}`
-      : "—";
-  const cpcDisplayOvers =
-    matchState.battingTeam === "CPC" ? `${overs} overs` : "Yet to bat";
+    matchState.battingTeam === "CPC" ? `${matchState.totalRuns}/${matchState.wickets}` : "—";
+  const cpcDisplayOvers = matchState.battingTeam === "CPC" ? `${overs} overs` : "Yet to bat";
 
   const isDemoTeams =
     (matchState.battingTeam === "HBH" || matchState.battingTeam === "CPC") &&
@@ -270,9 +291,7 @@ export function BroadcastScoreboard({
           <Shield className="size-5 text-[#A57E12]" />
           <div>
             <p className="text-sm font-bold text-[#18231F]">Spoiler Shield Active</p>
-            <p className="text-xs text-[#68756F]">
-              {matchMeta.series} · Live scores hidden
-            </p>
+            <p className="text-xs text-[#68756F]">{matchMeta.series} · Live scores hidden</p>
           </div>
         </div>
         <Button size="sm" onClick={onReveal} className="bg-[#087F5B] text-white hover:bg-[#173D32]">
@@ -302,7 +321,10 @@ export function BroadcastScoreboard({
             )}
           >
             {effectiveStatus === "LIVE" || effectiveStatus === "REPLAY_LIVE" ? (
-              <span className="h-1.5 w-1.5 rounded-full bg-[#C83C49] animate-pulse" aria-hidden="true" />
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-[#C83C49] animate-pulse"
+                aria-hidden="true"
+              />
             ) : null}
             {matchState.status === "INNINGS_BREAK"
               ? "Innings Break"
@@ -401,7 +423,11 @@ export function BroadcastScoreboard({
             )}
           </div>
           <p className="mt-1 text-xs font-medium tabular-nums text-[#68756F]">
-            {isDemoTeams ? cpcDisplayOvers : innings1Summary ? `${innings1Summary.overs} overs` : "Yet to bat"}
+            {isDemoTeams
+              ? cpcDisplayOvers
+              : innings1Summary
+                ? `${innings1Summary.overs} overs`
+                : "Yet to bat"}
           </p>
         </div>
       </div>

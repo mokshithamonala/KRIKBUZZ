@@ -50,7 +50,8 @@ export function BallVisionAnalytics({
 
   // Plot STRICTLY released overs (zero future overs!)
   const overData = useMemo(() => {
-    const inn1Overs = matchState.innings === 1 ? matchState.overTotals : innings1State?.overTotals ?? [];
+    const inn1Overs =
+      matchState.innings === 1 ? matchState.overTotals : (innings1State?.overTotals ?? []);
     const inn2Overs = matchState.innings === 2 ? matchState.overTotals : [];
     const count = Math.max(inn1Overs.length, inn2Overs.length);
     let cum1 = 0;
@@ -116,7 +117,12 @@ export function BallVisionAnalytics({
   const totalBalls = matchState.events.length;
   const dotPct =
     totalBalls > 0
-      ? Math.round((matchState.events.filter((e) => e.runsOffBat === 0 && e.extras === 0 && !e.isWicket).length / totalBalls) * 100)
+      ? Math.round(
+          (matchState.events.filter((e) => e.runsOffBat === 0 && e.extras === 0 && !e.isWicket)
+            .length /
+            totalBalls) *
+            100,
+        )
       : 0;
   const boundaryRuns = matchState.events.reduce(
     (s, e) => s + (e.runsOffBat === 4 || e.runsOffBat === 6 ? e.runsOffBat : 0),
@@ -135,7 +141,8 @@ export function BallVisionAnalytics({
       <div className="flex items-start gap-3 rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] px-4 py-3 text-xs text-[#68756F]">
         <Info className="mt-0.5 size-4 shrink-0 text-[#087F5B]" />
         <p>
-          All charts derive strictly from released ball-by-ball events (zero future overs plotted). Optical shot coordinates and Hawk-Eye trajectories are never fabricated.
+          All charts derive strictly from released ball-by-ball events (zero future overs plotted).
+          Optical shot coordinates and Hawk-Eye trajectories are never fabricated.
         </p>
       </div>
 
@@ -214,7 +221,9 @@ export function BallVisionAnalytics({
                   </div>
                   <span className="shrink-0 font-display text-base font-bold tabular-nums text-[#087F5B]">
                     {b.runs}
-                    <span className="font-sans text-xs font-normal text-[#68756F]">({b.balls})</span>
+                    <span className="font-sans text-xs font-normal text-[#68756F]">
+                      ({b.balls})
+                    </span>
                   </span>
                 </div>
               ))}
@@ -226,8 +235,18 @@ export function BallVisionAnalytics({
       {/* Pressure & Boundary KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-4">
         {[
-          { label: "Batting Pressure", value: pressure.battingPressure, unit: "/100", color: "bg-[#087F5B]" },
-          { label: "Bowling Control", value: pressure.bowlingPressure, unit: "/100", color: "bg-[#173D32]" },
+          {
+            label: "Batting Pressure",
+            value: pressure.battingPressure,
+            unit: "/100",
+            color: "bg-[#087F5B]",
+          },
+          {
+            label: "Bowling Control",
+            value: pressure.bowlingPressure,
+            unit: "/100",
+            color: "bg-[#173D32]",
+          },
           { label: "Boundary Run %", value: boundaryPct, unit: "%", color: "bg-[#D4A72C]" },
           { label: "Dot Ball %", value: dotPct, unit: "%", color: "bg-[#68756F]" },
         ].map((kpi) => (
@@ -237,7 +256,9 @@ export function BallVisionAnalytics({
           >
             <p className="text-xs font-semibold text-[#68756F]">{kpi.label}</p>
             <div className="mt-1.5 flex items-baseline gap-1 tabular-nums">
-              <span className="font-display text-3xl font-extrabold text-[#18231F]">{kpi.value}</span>
+              <span className="font-display text-3xl font-extrabold text-[#18231F]">
+                {kpi.value}
+              </span>
               <span className="text-xs text-[#68756F]">{kpi.unit}</span>
             </div>
             <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-[#F4F7F5]">
@@ -316,9 +337,21 @@ export function BallVisionAnalytics({
                     <YAxis stroke="#68756F" fontSize={11} />
                     <Tooltip contentStyle={TOOLTIP_STYLE} />
                     <Legend wrapperStyle={{ fontSize: "12px" }} />
-                    <Bar dataKey="inn1Runs" name="HBH" fill="#087F5B" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                    <Bar
+                      dataKey="inn1Runs"
+                      name="HBH"
+                      fill="#087F5B"
+                      radius={[4, 4, 0, 0]}
+                      isAnimationActive={false}
+                    />
                     {matchState.innings === 2 && (
-                      <Bar dataKey="inn2Runs" name="CPC" fill="#C83C49" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                      <Bar
+                        dataKey="inn2Runs"
+                        name="CPC"
+                        fill="#C83C49"
+                        radius={[4, 4, 0, 0]}
+                        isAnimationActive={false}
+                      />
                     )}
                   </BarChart>
                 </ResponsiveContainer>
@@ -387,7 +420,10 @@ export function BallVisionAnalytics({
               <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-xs tabular-nums text-[#68756F]">
                 {outcomeMix.map((item) => (
                   <span key={item.name} className="inline-flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                    <span
+                      className="size-2.5 rounded-full"
+                      style={{ backgroundColor: item.color }}
+                    />
                     {item.name}: <strong className="text-[#18231F]">{item.value}</strong>
                   </span>
                 ))}

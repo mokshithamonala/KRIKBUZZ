@@ -50,9 +50,7 @@ export function PlayerPortrait({
         className,
       )}
       style={
-        isNumeric
-          ? { backgroundColor: bg, width: size, height: size }
-          : { backgroundColor: bg }
+        isNumeric ? { backgroundColor: bg, width: size, height: size } : { backgroundColor: bg }
       }
       role="img"
       aria-label={`Illustrated portrait of ${name}`}
@@ -61,12 +59,16 @@ export function PlayerPortrait({
         {/* Subtle diagonal stadium band */}
         <path d="M0 44 L64 28 L64 64 L0 64 Z" fill={jersey} opacity="0.12" />
         {/* Shoulders / Jersey */}
-        <path
-          d="M12 64 C12 48, 22 44, 32 44 C42 44, 52 48, 52 64 Z"
-          fill={jersey}
-        />
+        <path d="M12 64 C12 48, 22 44, 32 44 C42 44, 52 48, 52 64 Z" fill={jersey} />
         {/* Collar V-Stripe */}
-        <path d="M25 45 L32 54 L39 45" fill="none" stroke={jerseyAccent} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path
+          d="M25 45 L32 54 L39 45"
+          fill="none"
+          stroke={jerseyAccent}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
         {/* Neck */}
         <rect x="27" y="36" width="10" height="10" rx="4" fill={skin} />
         {/* Head */}

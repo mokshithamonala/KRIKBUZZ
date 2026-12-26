@@ -113,11 +113,31 @@ describe("cricket-engine deterministic calculations", () => {
     expect(runsToBucket(11)).toBe("11+");
     expect(runsToBucket(24)).toBe("11+");
 
-    expect(scorePrediction("0-5", 4)).toEqual({ actualBucket: "0-5", points: 10, status: "CORRECT" });
-    expect(scorePrediction("0-5", 7)).toEqual({ actualBucket: "6-10", points: 3, status: "ADJACENT" });
-    expect(scorePrediction("0-5", 12)).toEqual({ actualBucket: "11+", points: 0, status: "INCORRECT" });
-    expect(scorePrediction("6-10", 14)).toEqual({ actualBucket: "11+", points: 3, status: "ADJACENT" });
-    expect(scorePrediction("11+", 3)).toEqual({ actualBucket: "0-5", points: 0, status: "INCORRECT" });
+    expect(scorePrediction("0-5", 4)).toEqual({
+      actualBucket: "0-5",
+      points: 10,
+      status: "CORRECT",
+    });
+    expect(scorePrediction("0-5", 7)).toEqual({
+      actualBucket: "6-10",
+      points: 3,
+      status: "ADJACENT",
+    });
+    expect(scorePrediction("0-5", 12)).toEqual({
+      actualBucket: "11+",
+      points: 0,
+      status: "INCORRECT",
+    });
+    expect(scorePrediction("6-10", 14)).toEqual({
+      actualBucket: "11+",
+      points: 3,
+      status: "ADJACENT",
+    });
+    expect(scorePrediction("11+", 3)).toEqual({
+      actualBucket: "0-5",
+      points: 0,
+      status: "INCORRECT",
+    });
   });
 
   it("deduplicates and orders events ascending by sequence", () => {

@@ -78,23 +78,37 @@ function PollsPage() {
         text="Cast one locked vote per poll and watch crowd splits update immediately. Admins can publish or close polls from the Command Centre."
         action={
           <DemoBadge
-            label={sourceMode === "backend" ? "Backend-connected polls" : "One vote per poll (demo)"}
+            label={
+              sourceMode === "backend" ? "Backend-connected polls" : "One vote per poll (demo)"
+            }
           />
         }
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="glass rounded-2xl p-5">
-          <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">Open Polls</p>
-          <p className="mt-1 font-display text-4xl font-bold tabular-nums text-pitch">{openCount}</p>
+          <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">
+            Open Polls
+          </p>
+          <p className="mt-1 font-display text-4xl font-bold tabular-nums text-pitch">
+            {openCount}
+          </p>
         </div>
         <div className="glass rounded-2xl p-5">
-          <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">Your Votes Cast</p>
-          <p className="mt-1 font-display text-4xl font-bold tabular-nums text-primary-glow">{votedCount}</p>
+          <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">
+            Your Votes Cast
+          </p>
+          <p className="mt-1 font-display text-4xl font-bold tabular-nums text-primary-glow">
+            {votedCount}
+          </p>
         </div>
         <div className="glass rounded-2xl p-5">
-          <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">Next Rapid Close</p>
-          <p className="mt-1 font-display text-4xl font-bold tabular-nums text-gold">00:{String(countdown).padStart(2, "0")}</p>
+          <p className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">
+            Next Rapid Close
+          </p>
+          <p className="mt-1 font-display text-4xl font-bold tabular-nums text-gold">
+            00:{String(countdown).padStart(2, "0")}
+          </p>
         </div>
       </div>
 
@@ -105,7 +119,11 @@ function PollsPage() {
           const isClosed = poll.status === "closed";
 
           return (
-            <Reveal key={poll.id} delay={idx * 0.05} className="glass flex flex-col justify-between rounded-3xl p-6">
+            <Reveal
+              key={poll.id}
+              delay={idx * 0.05}
+              className="glass flex flex-col justify-between rounded-3xl p-6"
+            >
               <div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <span
@@ -117,14 +135,20 @@ function PollsPage() {
                     )}
                   >
                     {isClosed ? <Lock className="size-3" /> : <Clock className="size-3" />}
-                    {isClosed ? "Closed" : poll.id === "poll-3" ? `Closes in ${countdown}s` : poll.closesInLabel}
+                    {isClosed
+                      ? "Closed"
+                      : poll.id === "poll-3"
+                        ? `Closes in ${countdown}s`
+                        : poll.closesInLabel}
                   </span>
                   <span className="text-xs font-medium tabular-nums text-muted-foreground">
                     {totalVotes.toLocaleString("en-US")} votes
                   </span>
                 </div>
 
-                <h3 className="font-display text-2xl font-bold uppercase leading-tight">{poll.question}</h3>
+                <h3 className="font-display text-2xl font-bold uppercase leading-tight">
+                  {poll.question}
+                </h3>
 
                 <div className="mt-5 space-y-3">
                   {poll.options.map((option) => {
@@ -178,7 +202,11 @@ function PollsPage() {
               <div className="mt-5 flex items-center justify-between border-t border-border/50 pt-3 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1">
                   <Vote className="size-3.5" />
-                  {pickedOptionId ? "Vote locked (single-vote rule)" : isClosed ? "Voting closed" : "Single choice"}
+                  {pickedOptionId
+                    ? "Vote locked (single-vote rule)"
+                    : isClosed
+                      ? "Voting closed"
+                      : "Single choice"}
                 </span>
                 <span>Match 24</span>
               </div>

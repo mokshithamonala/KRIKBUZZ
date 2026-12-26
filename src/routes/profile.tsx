@@ -31,7 +31,8 @@ export const Route = createFileRoute("/profile")({
 const TEAM_CODES = Object.keys(teams) as TeamCode[];
 
 function ProfilePage() {
-  const { user, updateProfile, rewardBalance, predictions, quizScores, isAuthenticated } = useKrikbuzz();
+  const { user, updateProfile, rewardBalance, predictions, quizScores, isAuthenticated } =
+    useKrikbuzz();
 
   const [displayName, setDisplayName] = useState(user.displayName);
   const [username, setUsername] = useState(user.username);
@@ -155,7 +156,10 @@ function ProfilePage() {
               </span>
             </div>
             <div className="h-2.5 overflow-hidden rounded-full bg-secondary">
-              <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${levelPct}%` }} />
+              <div
+                className="h-full rounded-full bg-brand transition-all"
+                style={{ width: `${levelPct}%` }}
+              />
             </div>
           </div>
 
@@ -164,13 +168,17 @@ function ProfilePage() {
               <p className="flex items-center gap-1 text-[0.65rem] uppercase tracking-widest text-muted-foreground">
                 <Gift className="size-3 text-gold" /> Wallet
               </p>
-              <p className="mt-1 font-display text-3xl font-bold tabular-nums text-gold">{rewardBalance}</p>
+              <p className="mt-1 font-display text-3xl font-bold tabular-nums text-gold">
+                {rewardBalance}
+              </p>
             </div>
             <div className="rounded-2xl bg-background/40 p-3.5">
               <p className="flex items-center gap-1 text-[0.65rem] uppercase tracking-widest text-muted-foreground">
                 <Target className="size-3 text-primary-glow" /> Predictions
               </p>
-              <p className="mt-1 font-display text-3xl font-bold tabular-nums">{predictions.length}</p>
+              <p className="mt-1 font-display text-3xl font-bold tabular-nums">
+                {predictions.length}
+              </p>
             </div>
             <div className="rounded-2xl bg-background/40 p-3.5">
               <p className="flex items-center gap-1 text-[0.65rem] uppercase tracking-widest text-muted-foreground">
@@ -184,7 +192,9 @@ function ProfilePage() {
               <p className="flex items-center gap-1 text-[0.65rem] uppercase tracking-widest text-muted-foreground">
                 <Star className="size-3 text-purple" /> Accuracy
               </p>
-              <p className="mt-1 font-display text-3xl font-bold tabular-nums">{user.predictionAccuracy}%</p>
+              <p className="mt-1 font-display text-3xl font-bold tabular-nums">
+                {user.predictionAccuracy}%
+              </p>
             </div>
           </div>
 
@@ -302,7 +312,9 @@ function ProfilePage() {
           </div>
 
           <div className="flex items-center justify-between border-t border-border/60 pt-4">
-            <p className="text-xs text-muted-foreground">Stored in client session state (demo mode).</p>
+            <p className="text-xs text-muted-foreground">
+              Stored in client session state (demo mode).
+            </p>
             <Button onClick={handleSave}>
               <Save className="size-4" />
               Save Profile

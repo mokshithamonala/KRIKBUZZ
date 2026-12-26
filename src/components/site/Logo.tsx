@@ -22,13 +22,7 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-export function Logo({
-  className,
-  showLive = false,
-}: {
-  className?: string;
-  showLive?: boolean;
-}) {
+export function Logo({ className, showLive = false }: { className?: string; showLive?: boolean }) {
   return (
     <span className={cn("inline-flex items-center gap-2 whitespace-nowrap", className)}>
       <LogoMark />

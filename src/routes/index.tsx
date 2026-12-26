@@ -130,13 +130,9 @@ export function HomeDashboardContent() {
         ? `${formatOvers(innings1State.legalBalls)} overs`
         : "0.0 overs";
   const cpcScore =
-    matchState.battingTeam === "CPC"
-      ? `${matchState.totalRuns}/${matchState.wickets}`
-      : "—";
+    matchState.battingTeam === "CPC" ? `${matchState.totalRuns}/${matchState.wickets}` : "—";
   const cpcOvers =
-    matchState.battingTeam === "CPC"
-      ? `${formatOvers(matchState.legalBalls)} overs`
-      : "Yet to bat";
+    matchState.battingTeam === "CPC" ? `${formatOvers(matchState.legalBalls)} overs` : "Yet to bat";
 
   const latestBall = matchState.events[0]?.outcome ?? null;
 
@@ -156,7 +152,10 @@ export function HomeDashboardContent() {
           <div className="flex flex-col justify-between rounded-2xl border border-[#E1E7E3] bg-white p-6 shadow-[var(--shadow-card)] sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#087F5B]/12 px-3 py-1 text-xs font-bold text-[#087F5B]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#C83C49] animate-pulse" aria-hidden="true" />
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-[#C83C49] animate-pulse"
+                  aria-hidden="true"
+                />
                 {matchState.status === "COMPLETED" ? "Completed" : "Demo Live"}
               </span>
               <span className="text-xs font-semibold text-[#68756F]">
@@ -247,7 +246,11 @@ export function HomeDashboardContent() {
                     <Play className="size-3.5 fill-current" /> Open Match Centre
                   </Link>
                 </Button>
-                <Button asChild variant="outline" className="border-[#E1E7E3] bg-white text-[#18231F]">
+                <Button
+                  asChild
+                  variant="outline"
+                  className="border-[#E1E7E3] bg-white text-[#18231F]"
+                >
                   <Link to="/live-matches">Full Schedule</Link>
                 </Button>
               </div>
@@ -281,7 +284,9 @@ export function HomeDashboardContent() {
                     </span>
                     <span className="text-[#68756F]">{item.relativeLabel}</span>
                   </div>
-                  <p className="mt-2 truncate text-[11px] font-medium text-[#68756F]">{item.series}</p>
+                  <p className="mt-2 truncate text-[11px] font-medium text-[#68756F]">
+                    {item.series}
+                  </p>
                   <h3 className="mt-1 text-sm font-bold text-[#18231F]">{item.matchTitle}</h3>
                 </div>
                 <div className="mt-3 space-y-1 border-t border-[#E1E7E3] pt-2.5 text-[11px] text-[#68756F]">
@@ -291,7 +296,9 @@ export function HomeDashboardContent() {
                   </div>
                   <div className="flex items-center gap-1 font-semibold text-[#173D32]">
                     <Calendar className="size-3 shrink-0 text-[#087F5B]" />
-                    <span>{item.istTime} IST · {item.gmtTime}</span>
+                    <span>
+                      {item.istTime} IST · {item.gmtTime}
+                    </span>
                   </div>
                 </div>
               </Link>
@@ -321,7 +328,8 @@ export function HomeDashboardContent() {
                   ECN Continental Cup T20I 2024 Finals Day
                 </h3>
                 <p className="mt-2 max-w-xl text-sm text-white/80">
-                  Streamed exclusively inside our Historical Replay tab with Watch on YouTube fallback. Independent from Demo Premier League Match 24.
+                  Streamed exclusively inside our Historical Replay tab with Watch on YouTube
+                  fallback. Independent from Demo Premier League Match 24.
                 </p>
               </div>
               <div className="mt-6">
@@ -435,7 +443,8 @@ export function HomeDashboardContent() {
                 Over {Math.floor(matchState.legalBalls / 6) + 2} Window Open
               </h3>
               <p className="mt-1.5 text-xs text-[#68756F]">
-                Pick the run range before the over begins. Exact match awards 10 points; adjacent bucket awards 3 points.
+                Pick the run range before the over begins. Exact match awards 10 points; adjacent
+                bucket awards 3 points.
               </p>
             </div>
             <div className="mt-5 grid grid-cols-3 gap-3 text-center font-display text-2xl font-extrabold tabular-nums text-[#173D32]">
@@ -465,7 +474,11 @@ export function HomeDashboardContent() {
             <div className="mt-5 rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] p-4 text-sm font-medium text-[#18231F]">
               {liveQuiz?.questions[0]?.prompt ?? "Join the live quiz challenge."}
             </div>
-            <Button asChild variant="outline" className="mt-5 w-full border-[#E1E7E3] text-[#18231F]">
+            <Button
+              asChild
+              variant="outline"
+              className="mt-5 w-full border-[#E1E7E3] text-[#18231F]"
+            >
               <Link to="/quiz-arena">Enter Quiz Arena</Link>
             </Button>
           </div>
@@ -498,7 +511,10 @@ export function HomeDashboardContent() {
                   to="/rewards"
                   className="flex flex-col gap-2.5 rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] p-3 transition-colors hover:border-[#D4A72C]"
                 >
-                  <CollectibleArt kind={inferCollectibleKind(r.name, r.category)} className="h-24" />
+                  <CollectibleArt
+                    kind={inferCollectibleKind(r.name, r.category)}
+                    className="h-24"
+                  />
                   <div>
                     <p className="truncate text-xs font-bold text-[#18231F]">{r.name}</p>
                     <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-[#7A5B0B]">

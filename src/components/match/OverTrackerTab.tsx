@@ -92,8 +92,7 @@ export function OverTrackerTab({
   const allGroups = useMemo(() => {
     const g1 = buildOverGroups(matchState.innings === 1 ? matchState : innings1State);
     const g2 = matchState.innings === 2 ? buildOverGroups(matchState) : [];
-    const combined =
-      inningsFilter === 1 ? g1 : inningsFilter === 2 ? g2 : [...g1, ...g2];
+    const combined = inningsFilter === 1 ? g1 : inningsFilter === 2 ? g2 : [...g1, ...g2];
     return newestFirst ? [...combined].reverse() : combined;
   }, [innings1State, inningsFilter, matchState, newestFirst]);
 
@@ -103,7 +102,8 @@ export function OverTrackerTab({
         <div>
           <div className="text-sm font-bold text-[#18231F]">Over Tracker</div>
           <div className="text-xs text-[#68756F]">
-            Only completed and live released overs appear here ({allGroups.length} over{allGroups.length === 1 ? "" : "s"}).
+            Only completed and live released overs appear here ({allGroups.length} over
+            {allGroups.length === 1 ? "" : "s"}).
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -157,8 +157,12 @@ export function OverTrackerTab({
                 >
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-lg bg-[#173D32] text-white">
-                      <span className="text-[9px] font-semibold uppercase leading-none opacity-80">OV</span>
-                      <span className="text-sm font-extrabold tabular-nums leading-tight">{ov.overNumber}</span>
+                      <span className="text-[9px] font-semibold uppercase leading-none opacity-80">
+                        OV
+                      </span>
+                      <span className="text-sm font-extrabold tabular-nums leading-tight">
+                        {ov.overNumber}
+                      </span>
                     </div>
                     <div>
                       <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-[#18231F]">
@@ -192,7 +196,9 @@ export function OverTrackerTab({
                       <div className="text-sm font-extrabold tabular-nums text-[#173D32]">
                         {ov.endScore}/{ov.endWickets}
                       </div>
-                      <div className="text-[11px] tabular-nums text-[#68756F]">CRR {ov.crr.toFixed(2)}</div>
+                      <div className="text-[11px] tabular-nums text-[#68756F]">
+                        CRR {ov.crr.toFixed(2)}
+                      </div>
                     </div>
                     {isOpen ? (
                       <ChevronUp className="h-4 w-4 text-[#68756F]" />

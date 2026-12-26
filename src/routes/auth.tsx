@@ -1,12 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import {
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  LogOut,
-  ShieldAlert,
-  ShieldCheck,
-} from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, LogOut, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -163,7 +156,8 @@ function AuthPage() {
               Every Ball. Every Insight.
             </h1>
             <p className="text-base leading-relaxed text-foreground/85">
-              Sign in to lock predictions, join live quizzes, track your XP, collect virtual goodies, and customize Spoiler Shield.
+              Sign in to lock predictions, join live quizzes, track your XP, collect virtual
+              goodies, and customize Spoiler Shield.
             </p>
             <p className="pt-2 text-xs text-muted-foreground">
               {isLiveApi
@@ -390,7 +384,12 @@ function AuthPage() {
                 placeholder="fan@krikbuzz.live"
               />
               <div className="flex gap-2">
-                <Button type="button" variant="glass" className="flex-1" onClick={() => setView("login")}>
+                <Button
+                  type="button"
+                  variant="glass"
+                  className="flex-1"
+                  onClick={() => setView("login")}
+                >
                   Back
                 </Button>
                 <Button type="submit" className="flex-1" disabled={busy}>
@@ -403,7 +402,8 @@ function AuthPage() {
               <CheckCircle2 className="mx-auto size-10 text-pitch" />
               <h2 className="font-display text-2xl font-bold">Check Your Email</h2>
               <p className="text-xs text-muted-foreground">
-                Next step instructions were prepared for <strong className="text-foreground">{email}</strong>.
+                Next step instructions were prepared for{" "}
+                <strong className="text-foreground">{email}</strong>.
               </p>
               <Button className="w-full" onClick={() => setView("login")}>
                 Back to Sign In

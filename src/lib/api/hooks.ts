@@ -5,7 +5,14 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { isBackendConfigured } from "./client";
-import { healthApi, leaderboardApi, matchesApi, multicamApi, pollsApi, rewardsApi } from "./endpoints";
+import {
+  healthApi,
+  leaderboardApi,
+  matchesApi,
+  multicamApi,
+  pollsApi,
+  rewardsApi,
+} from "./endpoints";
 
 export function useBackendHealthQuery(enabled = true) {
   return useQuery({

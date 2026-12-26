@@ -30,21 +30,20 @@ export function ProScorecard({ matchMeta, matchState, innings1State = null }: Pr
             onClick={() => setInningsView(1)}
             className={cn(
               "rounded-lg px-4 py-2 text-xs font-bold tabular-nums transition-colors sm:text-sm",
-              inningsView === 1
-                ? "bg-[#087F5B] text-white"
-                : "text-[#68756F] hover:text-[#18231F]",
+              inningsView === 1 ? "bg-[#087F5B] text-white" : "text-[#68756F] hover:text-[#18231F]",
             )}
           >
-            1st Inn · HBH {inn1Data ? `${inn1Data.totalRuns}/${inn1Data.wickets} (${formatOvers(inn1Data.legalBalls)})` : "—"}
+            1st Inn · HBH{" "}
+            {inn1Data
+              ? `${inn1Data.totalRuns}/${inn1Data.wickets} (${formatOvers(inn1Data.legalBalls)})`
+              : "—"}
           </button>
           <button
             type="button"
             onClick={() => setInningsView(2)}
             className={cn(
               "rounded-lg px-4 py-2 text-xs font-bold tabular-nums transition-colors sm:text-sm",
-              inningsView === 2
-                ? "bg-[#087F5B] text-white"
-                : "text-[#68756F] hover:text-[#18231F]",
+              inningsView === 2 ? "bg-[#087F5B] text-white" : "text-[#68756F] hover:text-[#18231F]",
             )}
           >
             2nd Inn · CPC{" "}
@@ -64,7 +63,8 @@ export function ProScorecard({ matchMeta, matchState, innings1State = null }: Pr
             {inningsView === 2 ? "Capital Chargers — Yet to bat" : "Innings data not started"}
           </h3>
           <p className="mt-1 text-xs text-[#68756F]">
-            The 2nd innings scorecard will populate automatically once Harbour Hurricanes complete their innings.
+            The 2nd innings scorecard will populate automatically once Harbour Hurricanes complete
+            their innings.
           </p>
         </div>
       ) : (
@@ -162,8 +162,9 @@ function InningsScorecardTables({ state }: { state: EngineMatchState }) {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E1E7E3] bg-[#F4F7F5] px-5 py-3 text-xs tabular-nums">
           <span className="text-[#68756F]">
-            Extras: <strong className="font-bold text-[#18231F]">{totalExtras}</strong>{" "}
-            (w {state.extras.wides}, nb {state.extras.noBalls}, b {state.extras.byes}, lb {state.extras.legByes})
+            Extras: <strong className="font-bold text-[#18231F]">{totalExtras}</strong> (w{" "}
+            {state.extras.wides}, nb {state.extras.noBalls}, b {state.extras.byes}, lb{" "}
+            {state.extras.legByes})
           </span>
           <span className="font-bold text-[#173D32]">
             Total: {state.totalRuns}/{state.wickets} ({formatOvers(state.legalBalls)} ov)
@@ -225,13 +226,17 @@ function InningsScorecardTables({ state }: { state: EngineMatchState }) {
                     <td className="px-3 py-3 text-right tabular-nums text-[#68756F]">
                       {formatOvers(bw.legalBalls)}
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums text-[#68756F]">{bw.maidens}</td>
+                    <td className="px-3 py-3 text-right tabular-nums text-[#68756F]">
+                      {bw.maidens}
+                    </td>
                     <td className="px-3 py-3 text-right tabular-nums text-[#68756F]">{bw.runs}</td>
                     <td className="px-3 py-3 text-right font-bold tabular-nums text-[#173D32]">
                       {bw.wickets}
                     </td>
                     <td className="px-3 py-3 text-right tabular-nums text-[#68756F]">{bw.wides}</td>
-                    <td className="px-3 py-3 text-right tabular-nums text-[#68756F]">{bw.noBalls}</td>
+                    <td className="px-3 py-3 text-right tabular-nums text-[#68756F]">
+                      {bw.noBalls}
+                    </td>
                     <td className="px-5 py-3 text-right tabular-nums text-[#18231F]">{econ}</td>
                   </tr>
                 );
@@ -270,7 +275,10 @@ function InningsScorecardTables({ state }: { state: EngineMatchState }) {
           <h4 className="mb-3 text-sm font-bold text-[#18231F]">Partnerships</h4>
           <div className="space-y-3">
             {state.partnerships.map((p, idx) => (
-              <div key={`${p.batter1}-${p.batter2}-${idx}`} className="space-y-1 text-xs tabular-nums">
+              <div
+                key={`${p.batter1}-${p.batter2}-${idx}`}
+                className="space-y-1 text-xs tabular-nums"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate font-medium text-[#18231F]">
                     {p.batter1} & {p.batter2}
@@ -284,8 +292,13 @@ function InningsScorecardTables({ state }: { state: EngineMatchState }) {
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-[#F4F7F5]">
                   <div
-                    className={cn("h-full rounded-full", p.active ? "bg-[#087F5B]" : "bg-[#68756F]/45")}
-                    style={{ width: `${Math.max(4, Math.round((p.runs / maxPartnership) * 100))}%` }}
+                    className={cn(
+                      "h-full rounded-full",
+                      p.active ? "bg-[#087F5B]" : "bg-[#68756F]/45",
+                    )}
+                    style={{
+                      width: `${Math.max(4, Math.round((p.runs / maxPartnership) * 100))}%`,
+                    }}
                   />
                 </div>
               </div>

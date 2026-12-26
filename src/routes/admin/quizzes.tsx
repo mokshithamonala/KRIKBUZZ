@@ -75,7 +75,12 @@ function AdminQuizzesPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="qz-title">Quiz Title</Label>
-            <Input id="qz-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Powerplay Trivia" />
+            <Input
+              id="qz-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g., Powerplay Trivia"
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="qz-time">Time Limit (seconds)</Label>
@@ -90,12 +95,25 @@ function AdminQuizzesPage() {
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="qz-prompt">Question Prompt</Label>
-            <Input id="qz-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Enter cricket question..." />
+            <Input
+              id="qz-prompt"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="Enter cricket question..."
+            />
           </div>
           <Input value={optA} onChange={(e) => setOptA(e.target.value)} placeholder="Option 1" />
           <Input value={optB} onChange={(e) => setOptB(e.target.value)} placeholder="Option 2" />
-          <Input value={optC} onChange={(e) => setOptC(e.target.value)} placeholder="Option 3 (optional)" />
-          <Input value={optD} onChange={(e) => setOptD(e.target.value)} placeholder="Option 4 (optional)" />
+          <Input
+            value={optC}
+            onChange={(e) => setOptC(e.target.value)}
+            placeholder="Option 3 (optional)"
+          />
+          <Input
+            value={optD}
+            onChange={(e) => setOptD(e.target.value)}
+            placeholder="Option 4 (optional)"
+          />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -128,7 +146,9 @@ function AdminQuizzesPage() {
                 <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[0.65rem] font-semibold uppercase tracking-widest">
                   {q.category} · {q.status}
                 </span>
-                <span className="text-xs text-muted-foreground">{q.questions.length} question(s)</span>
+                <span className="text-xs text-muted-foreground">
+                  {q.questions.length} question(s)
+                </span>
               </div>
               <h3 className="font-display text-2xl font-bold uppercase">{q.title}</h3>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -141,7 +161,11 @@ function AdminQuizzesPage() {
                   <Play className="size-3.5" /> Start Live
                 </Button>
               ) : (
-                <Button variant="glass" size="sm" onClick={() => toggleQuizStatus(q.id, "completed")}>
+                <Button
+                  variant="glass"
+                  size="sm"
+                  onClick={() => toggleQuizStatus(q.id, "completed")}
+                >
                   <Square className="size-3.5" /> End Quiz
                 </Button>
               )}

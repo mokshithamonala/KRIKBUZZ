@@ -67,8 +67,12 @@ export function AnimatedPitchStage({
       <div className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-b from-[#0E2921]/85 via-[#0E2921]/40 to-transparent px-4 py-3 text-xs sm:px-5">
         <div className="flex items-center gap-2 font-semibold text-white">
           <Radio className="size-3.5 text-[#D4A72C]" />
-          <span>{battingCode} vs {bowlingCode}</span>
-          <span className="text-white/45" aria-hidden="true">·</span>
+          <span>
+            {battingCode} vs {bowlingCode}
+          </span>
+          <span className="text-white/45" aria-hidden="true">
+            ·
+          </span>
           <span className="text-white/85">Event-Driven Pitch Stage</span>
         </div>
         <span className="text-[11px] font-medium text-white/75">Simulated demo view</span>
@@ -96,8 +100,24 @@ export function AnimatedPitchStage({
         </defs>
 
         <rect x="0" y="0" width="800" height="360" fill="#173D32" />
-        <ellipse cx="400" cy="198" rx="374" ry="148" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="2" />
-        <ellipse cx="400" cy="198" rx="354" ry="136" fill="url(#kbEmeraldTurf)" stroke="rgba(255,255,255,0.55)" strokeWidth="2.5" />
+        <ellipse
+          cx="400"
+          cy="198"
+          rx="374"
+          ry="148"
+          fill="none"
+          stroke="rgba(255,255,255,0.16)"
+          strokeWidth="2"
+        />
+        <ellipse
+          cx="400"
+          cy="198"
+          rx="354"
+          ry="136"
+          fill="url(#kbEmeraldTurf)"
+          stroke="rgba(255,255,255,0.55)"
+          strokeWidth="2.5"
+        />
 
         {/* Mowing stripes */}
         <clipPath id="kbEmeraldOval">
@@ -130,7 +150,9 @@ export function AnimatedPitchStage({
 
         {/* Outcome pulse ring */}
         <AnimatePresence mode="wait">
-          {!isMasked && latestEvent && (style.kind === "four" || style.kind === "six" || style.kind === "wicket") ? (
+          {!isMasked &&
+          latestEvent &&
+          (style.kind === "four" || style.kind === "six" || style.kind === "wicket") ? (
             <motion.ellipse
               key={`pulse-${eventKey}`}
               cx="400"
@@ -153,7 +175,16 @@ export function AnimatedPitchStage({
 
         {/* 22-yard pitch strip */}
         <g transform="translate(400, 198)">
-          <rect x="-13" y="-58" width="26" height="116" rx="4" fill="url(#kbClayPitch)" stroke="rgba(255,255,255,0.55)" strokeWidth="1" />
+          <rect
+            x="-13"
+            y="-58"
+            width="26"
+            height="116"
+            rx="4"
+            fill="url(#kbClayPitch)"
+            stroke="rgba(255,255,255,0.55)"
+            strokeWidth="1"
+          />
           <line x1="-22" y1="-41" x2="22" y2="-41" stroke="#FFFFFF" strokeWidth="1.5" />
           <line x1="-22" y1="41" x2="22" y2="41" stroke="#FFFFFF" strokeWidth="1.5" />
           <g fill="#18231F">

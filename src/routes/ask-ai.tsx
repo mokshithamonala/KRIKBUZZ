@@ -1,15 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import {
-  BookOpen,
-  Bot,
-  Copy,
-  Mic,
-  Plus,
-  Send,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
+import { BookOpen, Bot, Copy, Mic, Plus, Send, Sparkles, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { DemoBadge, SectionHeading } from "@/components/site/primitives";
@@ -26,7 +17,10 @@ export const Route = createFileRoute("/ask-ai")({
   head: () => ({
     meta: [
       { title: "Ask the Match AI | KRIKBUZZ LIVE" },
-      { name: "description", content: "Krikbuzz AI — grounded cricket intelligence assistant and explainer." },
+      {
+        name: "description",
+        content: "Krikbuzz AI — grounded cricket intelligence assistant and explainer.",
+      },
     ],
   }),
   component: AskAiPage,
@@ -47,9 +41,21 @@ const SUGGESTED = [
 const EXPLAIN_ACTIONS = [
   { label: "Explain This Ball", q: "Explain this ball", type: "explain-ball" as const },
   { label: "Explain This Over", q: "Explain this over", type: "explain-over" as const },
-  { label: "Explain This Field", q: "Why has the captain placed three fielders on the leg side?", type: "explain-field" as const },
-  { label: "Explain Partnership", q: "Explain the current partnership", type: "explain-partnership" as const },
-  { label: "Explain Situation", q: "Explain the current match situation", type: "explain-situation" as const },
+  {
+    label: "Explain This Field",
+    q: "Why has the captain placed three fielders on the leg side?",
+    type: "explain-field" as const,
+  },
+  {
+    label: "Explain Partnership",
+    q: "Explain the current partnership",
+    type: "explain-partnership" as const,
+  },
+  {
+    label: "Explain Situation",
+    q: "Explain the current match situation",
+    type: "explain-situation" as const,
+  },
 ];
 
 type Turn = { id: string; role: "user" | "ai"; text: string; resp?: AIResponse };
@@ -60,9 +66,9 @@ function AskAiPage() {
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [conversations, setConversations] = useState<{ id: string; title: string; turns: Turn[] }[]>([
-    { id: "conv-1", title: "Match 24 Live Chat", turns: [] },
-  ]);
+  const [conversations, setConversations] = useState<
+    { id: string; title: string; turns: Turn[] }[]
+  >([{ id: "conv-1", title: "Match 24 Live Chat", turns: [] }]);
   const [activeConvId, setActiveConvId] = useState("conv-1");
 
   const activeConv = conversations.find((c) => c.id === activeConvId) ?? conversations[0]!;
@@ -77,7 +83,13 @@ function AskAiPage() {
     const userTurn: Turn = { id: `u-${Date.now()}`, role: "user", text: q };
     setConversations((list) =>
       list.map((c) =>
-        c.id === activeConv.id ? { ...c, title: c.turns.length === 0 ? q.slice(0, 28) : c.title, turns: [...c.turns, userTurn] } : c,
+        c.id === activeConv.id
+          ? {
+              ...c,
+              title: c.turns.length === 0 ? q.slice(0, 28) : c.title,
+              turns: [...c.turns, userTurn],
+            }
+          : c,
       ),
     );
     setThinking(true);
@@ -116,7 +128,9 @@ function AskAiPage() {
     }
     setConversations((list) =>
       list.map((c) =>
-        c.id === activeConv.id ? { ...c, turns: [...c.turns, { id: resp.id, role: "ai", text: resp.answer, resp }] } : c,
+        c.id === activeConv.id
+          ? { ...c, turns: [...c.turns, { id: resp.id, role: "ai", text: resp.answer, resp }] }
+          : c,
       ),
     );
     logAIQuery({
@@ -140,8 +154,30 @@ function AskAiPage() {
 
   function handleVoiceInput() {
     if (typeof window === "undefined") return;
-    const SpeechRec = (window as unknown as { SpeechRecognition?: new () => { lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; start: () => void }; webkitSpeechRecognition?: new () => { lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; start: () => void } }).SpeechRecognition ??
-      (window as unknown as { webkitSpeechRecognition?: new () => { lang: string; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; start: () => void } }).webkitSpeechRecognition;
+    const SpeechRec =
+      (
+        window as unknown as {
+          SpeechRecognition?: new () => {
+            lang: string;
+            onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+            start: () => void;
+          };
+          webkitSpeechRecognition?: new () => {
+            lang: string;
+            onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+            start: () => void;
+          };
+        }
+      ).SpeechRecognition ??
+      (
+        window as unknown as {
+          webkitSpeechRecognition?: new () => {
+            lang: string;
+            onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+            start: () => void;
+          };
+        }
+      ).webkitSpeechRecognition;
     if (!SpeechRec) {
       setInput("Who is the highest scorer?");
       return;
@@ -189,7 +225,9 @@ function AskAiPage() {
                   onClick={() => setActiveConvId(c.id)}
                   className={cn(
                     "w-full truncate rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors",
-                    c.id === activeConv.id ? "bg-primary/20 text-primary-glow" : "text-muted-foreground hover:bg-secondary",
+                    c.id === activeConv.id
+                      ? "bg-primary/20 text-primary-glow"
+                      : "text-muted-foreground hover:bg-secondary",
                   )}
                 >
                   {c.title}
@@ -207,13 +245,17 @@ function AskAiPage() {
                 className="mt-1.5 w-full rounded-lg border bg-background/70 px-2.5 py-2 text-xs font-normal text-foreground"
               >
                 {matches.slice(0, 5).map((m) => (
-                  <option key={m.id} value={m.id}>{m.series}</option>
+                  <option key={m.id} value={m.id}>
+                    {m.series}
+                  </option>
                 ))}
               </select>
             </label>
 
             <div>
-              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Level</p>
+              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Level
+              </p>
               <div className="grid grid-cols-3 gap-1">
                 {(["beginner", "intermediate", "expert"] as ExplanationLevel[]).map((l) => (
                   <button
@@ -222,7 +264,9 @@ function AskAiPage() {
                     onClick={() => updatePreferences({ explanationLevel: l })}
                     className={cn(
                       "rounded-md py-1 text-[0.65rem] font-semibold capitalize",
-                      preferences.explanationLevel === l ? "bg-brand text-primary-foreground" : "bg-secondary text-muted-foreground",
+                      preferences.explanationLevel === l
+                        ? "bg-brand text-primary-foreground"
+                        : "bg-secondary text-muted-foreground",
                     )}
                   >
                     {l}
@@ -235,11 +279,15 @@ function AskAiPage() {
               Language
               <select
                 value={preferences.commentaryLanguage}
-                onChange={(e) => updatePreferences({ commentaryLanguage: e.target.value as CommentaryLanguage })}
+                onChange={(e) =>
+                  updatePreferences({ commentaryLanguage: e.target.value as CommentaryLanguage })
+                }
                 className="mt-1.5 w-full rounded-lg border bg-background/70 px-2.5 py-2 text-xs font-normal text-foreground"
               >
                 {(Object.keys(commentaryLanguageLabels) as CommentaryLanguage[]).map((k) => (
-                  <option key={k} value={k}>{commentaryLanguageLabels[k]}</option>
+                  <option key={k} value={k}>
+                    {commentaryLanguageLabels[k]}
+                  </option>
                 ))}
               </select>
             </label>
@@ -271,7 +319,8 @@ function AskAiPage() {
               {activeConv.turns.length === 0 ? (
                 <div className="space-y-4 py-6">
                   <p className="text-center text-sm text-muted-foreground">
-                    Ask anything about Match 24 — responses pull directly from the live demo match state.
+                    Ask anything about Match 24 — responses pull directly from the live demo match
+                    state.
                   </p>
                   <div className="flex flex-wrap justify-center gap-2">
                     {SUGGESTED.map((s) => (
@@ -292,7 +341,10 @@ function AskAiPage() {
                     key={turn.id}
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className={cn("flex gap-3", turn.role === "user" ? "justify-end" : "justify-start")}
+                    className={cn(
+                      "flex gap-3",
+                      turn.role === "user" ? "justify-end" : "justify-start",
+                    )}
                   >
                     {turn.role === "ai" ? (
                       <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-brand text-primary-foreground">
@@ -312,7 +364,10 @@ function AskAiPage() {
                         <div className="space-y-2 border-t border-white/10 pt-2 text-xs">
                           <div className="flex flex-wrap gap-1.5">
                             {turn.resp.verifiedFacts.map((f) => (
-                              <span key={f} className="rounded bg-pitch/15 px-2 py-0.5 text-[0.65rem] text-pitch">
+                              <span
+                                key={f}
+                                className="rounded bg-pitch/15 px-2 py-0.5 text-[0.65rem] text-pitch"
+                              >
                                 {f}
                               </span>
                             ))}
@@ -322,7 +377,9 @@ function AskAiPage() {
                             {turn.resp.tacticalInterpretation}
                           </p>
                           <div className="flex items-center justify-between pt-1">
-                            <span className="text-[0.6rem] text-muted-foreground">{turn.resp.latencyMs}ms · {turn.resp.timestamp}</span>
+                            <span className="text-[0.6rem] text-muted-foreground">
+                              {turn.resp.latencyMs}ms · {turn.resp.timestamp}
+                            </span>
                             <button
                               type="button"
                               onClick={() => {
@@ -357,7 +414,13 @@ function AskAiPage() {
                 placeholder="Ask Krikbuzz AI about scores, tactics, or cricket rules..."
                 aria-label="Ask Krikbuzz AI"
               />
-              <Button type="button" variant="glass" size="icon" onClick={handleVoiceInput} aria-label="Voice Ask the Match">
+              <Button
+                type="button"
+                variant="glass"
+                size="icon"
+                onClick={handleVoiceInput}
+                aria-label="Voice Ask the Match"
+              >
                 <Mic className="size-4" />
               </Button>
               <Button type="submit" variant="hero" disabled={thinking || !input.trim()}>

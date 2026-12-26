@@ -27,49 +27,49 @@ export const CPC_BOWLERS = [
 
 // Realistic T20 bowling rotation plans (max 4 overs each, no consecutive overs by same bowler)
 export const INNINGS_1_BOWLER_PLAN: readonly string[] = [
-  "Dev Sandhu",    // ov 1
+  "Dev Sandhu", // ov 1
   "Jack Whitlock", // ov 2
-  "Dev Sandhu",    // ov 3
-  "Aarav Bose",    // ov 4
+  "Dev Sandhu", // ov 3
+  "Aarav Bose", // ov 4
   "Pravin Naidoo", // ov 5
   "Jack Whitlock", // ov 6
-  "Imran Rahim",   // ov 7
+  "Imran Rahim", // ov 7
   "Pravin Naidoo", // ov 8
-  "Kofi Adeyemi",  // ov 9
-  "Imran Rahim",   // ov 10
+  "Kofi Adeyemi", // ov 9
+  "Imran Rahim", // ov 10
   "Pravin Naidoo", // ov 11
-  "Aarav Bose",    // ov 12
-  "Imran Rahim",   // ov 13
-  "Kofi Adeyemi",  // ov 14
+  "Aarav Bose", // ov 12
+  "Imran Rahim", // ov 13
+  "Kofi Adeyemi", // ov 14
   "Jack Whitlock", // ov 15
   "Pravin Naidoo", // ov 16
-  "Dev Sandhu",    // ov 17
-  "Aarav Bose",    // ov 18
-  "Dev Sandhu",    // ov 19
+  "Dev Sandhu", // ov 17
+  "Aarav Bose", // ov 18
+  "Dev Sandhu", // ov 19
   "Jack Whitlock", // ov 20
 ];
 
 export const INNINGS_2_BOWLER_PLAN: readonly string[] = [
-  "Benji Cole",   // ov 1
-  "Farhan Ali",   // ov 2
-  "Benji Cole",   // ov 3
-  "Liam Carter",  // ov 4
-  "Mateo Silva",  // ov 5
-  "Farhan Ali",   // ov 6
-  "Rohan Desai",  // ov 7
-  "Mateo Silva",  // ov 8
-  "Karan Joshi",  // ov 9
-  "Rohan Desai",  // ov 10
-  "Mateo Silva",  // ov 11
-  "Liam Carter",  // ov 12
-  "Rohan Desai",  // ov 13
-  "Karan Joshi",  // ov 14
-  "Farhan Ali",   // ov 15
-  "Mateo Silva",  // ov 16
-  "Benji Cole",   // ov 17
-  "Liam Carter",  // ov 18
-  "Benji Cole",   // ov 19
-  "Farhan Ali",   // ov 20
+  "Benji Cole", // ov 1
+  "Farhan Ali", // ov 2
+  "Benji Cole", // ov 3
+  "Liam Carter", // ov 4
+  "Mateo Silva", // ov 5
+  "Farhan Ali", // ov 6
+  "Rohan Desai", // ov 7
+  "Mateo Silva", // ov 8
+  "Karan Joshi", // ov 9
+  "Rohan Desai", // ov 10
+  "Mateo Silva", // ov 11
+  "Liam Carter", // ov 12
+  "Rohan Desai", // ov 13
+  "Karan Joshi", // ov 14
+  "Farhan Ali", // ov 15
+  "Mateo Silva", // ov 16
+  "Benji Cole", // ov 17
+  "Liam Carter", // ov 18
+  "Benji Cole", // ov 19
+  "Farhan Ali", // ov 20
 ];
 
 /**
@@ -269,9 +269,31 @@ interface RawBallSpec {
   shotZone: number;
 }
 
-const LINES: NonNullable<DeliveryInput["line"]>[] = ["off", "middle", "leg", "wide-off", "off", "middle"];
-const LENGTHS: NonNullable<DeliveryInput["length"]>[] = ["good", "full", "short", "yorker", "good", "full"];
-const SHOT_TYPES = ["Cover drive", "Pull shot", "Flick", "Straight punch", "Late cut", "Lofted drive", "Defensive push"];
+const LINES: NonNullable<DeliveryInput["line"]>[] = [
+  "off",
+  "middle",
+  "leg",
+  "wide-off",
+  "off",
+  "middle",
+];
+const LENGTHS: NonNullable<DeliveryInput["length"]>[] = [
+  "good",
+  "full",
+  "short",
+  "yorker",
+  "good",
+  "full",
+];
+const SHOT_TYPES = [
+  "Cover drive",
+  "Pull shot",
+  "Flick",
+  "Straight punch",
+  "Late cut",
+  "Lofted drive",
+  "Defensive push",
+];
 const DISMISSALS: DismissalType[] = ["caught", "bowled", "lbw", "caught", "caught"];
 
 /**
@@ -289,7 +311,11 @@ function seededRandom(seed: number): () => number {
   };
 }
 
-function buildInningsScript(seed: number, targetScoreBias: "high" | "chase", battingOrder: string[]): DeliveryInput[] {
+function buildInningsScript(
+  seed: number,
+  targetScoreBias: "high" | "chase",
+  battingOrder: string[],
+): DeliveryInput[] {
   const rng = seededRandom(seed);
   const script: DeliveryInput[] = [];
   let legalBalls = 0;
@@ -318,7 +344,8 @@ function buildInningsScript(seed: number, targetScoreBias: "high" | "chase", bat
       extraType = "leg-bye";
       extras = 1;
     } else {
-      const wicketProb = targetScoreBias === "chase" ? (isDeath ? 0.065 : 0.042) : isDeath ? 0.07 : 0.048;
+      const wicketProb =
+        targetScoreBias === "chase" ? (isDeath ? 0.065 : 0.042) : isDeath ? 0.07 : 0.048;
       const roll = rng();
       if (roll < wicketProb && wickets < 9) {
         wicket = DISMISSALS[Math.floor(rng() * DISMISSALS.length)]!;
@@ -331,10 +358,10 @@ function buildInningsScript(seed: number, targetScoreBias: "high" | "chase", bat
           else if (scoreRoll < 0.84) runs = 4;
           else runs = 6;
         } else if (isPowerplay) {
-          if (scoreRoll < 0.30) runs = 0;
+          if (scoreRoll < 0.3) runs = 0;
           else if (scoreRoll < 0.56) runs = 1;
           else if (scoreRoll < 0.68) runs = 2;
-          else if (scoreRoll < 0.90) runs = 4;
+          else if (scoreRoll < 0.9) runs = 4;
           else runs = 6;
         } else {
           if (scoreRoll < 0.28) runs = 0;
@@ -348,11 +375,25 @@ function buildInningsScript(seed: number, targetScoreBias: "high" | "chase", bat
     }
 
     const isPace = over < 4 || over >= 14;
-    const speed = isPace ? Number((133 + rng() * 13).toFixed(1)) : Number((86 + rng() * 10).toFixed(1));
+    const speed = isPace
+      ? Number((133 + rng() * 13).toFixed(1))
+      : Number((86 + rng() * 10).toFixed(1));
     const line = LINES[Math.floor(rng() * LINES.length)]!;
     const length = LENGTHS[Math.floor(rng() * LENGTHS.length)]!;
-    const shotType = wicket ? "Dismissal" : runs === 0 ? "Solid defence" : SHOT_TYPES[Math.floor(rng() * SHOT_TYPES.length)]!;
-    const variation = isPace ? (rng() < 0.25 ? "Off-cutter" : rng() < 0.45 ? "Hard length seam" : "Stock seam-up") : rng() < 0.35 ? "Flighted arm ball" : "Googly / slider";
+    const shotType = wicket
+      ? "Dismissal"
+      : runs === 0
+        ? "Solid defence"
+        : SHOT_TYPES[Math.floor(rng() * SHOT_TYPES.length)]!;
+    const variation = isPace
+      ? rng() < 0.25
+        ? "Off-cutter"
+        : rng() < 0.45
+          ? "Hard length seam"
+          : "Stock seam-up"
+      : rng() < 0.35
+        ? "Flighted arm ball"
+        : "Googly / slider";
     const shotZone = Math.floor(rng() * 360);
 
     const spec: RawBallSpec = {
@@ -374,26 +415,51 @@ function buildInningsScript(seed: number, targetScoreBias: "high" | "chase", bat
     script.push({
       runsOffBat: spec.runs,
       ...(spec.extraType ? { extraType: spec.extraType, extras: spec.extras ?? 1 } : {}),
-      ...(spec.wicket ? { isWicket: true, dismissalType: spec.wicket, ...(nextBatterName ? { nextBatter: nextBatterName } : {}) } : {}),
+      ...(spec.wicket
+        ? {
+            isWicket: true,
+            dismissalType: spec.wicket,
+            ...(nextBatterName ? { nextBatter: nextBatterName } : {}),
+          }
+        : {}),
       line: spec.line,
       length: spec.length,
       speedKmh: spec.speed,
       shotType: spec.shotType,
       variation: spec.variation,
       shotZone: spec.shotZone,
-      shotDistance: spec.runs === 6 ? 1.04 : spec.runs === 4 ? 0.96 : spec.runs >= 2 ? 0.58 : spec.runs === 1 ? 0.36 : 0.14,
+      shotDistance:
+        spec.runs === 6
+          ? 1.04
+          : spec.runs === 4
+            ? 0.96
+            : spec.runs >= 2
+              ? 0.58
+              : spec.runs === 1
+                ? 0.36
+                : 0.14,
     });
   }
 
   return script;
 }
 
-export const DEMO_INNINGS_1_SCRIPT: readonly DeliveryInput[] = buildInningsScript(20261226, "high", HBH_XI);
-export const DEMO_INNINGS_2_SCRIPT: readonly DeliveryInput[] = buildInningsScript(20261227, "chase", CPC_XI);
+export const DEMO_INNINGS_1_SCRIPT: readonly DeliveryInput[] = buildInningsScript(
+  20261226,
+  "high",
+  HBH_XI,
+);
+export const DEMO_INNINGS_2_SCRIPT: readonly DeliveryInput[] = buildInningsScript(
+  20261227,
+  "chase",
+  CPC_XI,
+);
 
 export function getBowlerForOver(innings: 1 | 2, legalBalls: number): string {
   const overIdx = Math.min(19, Math.floor(Math.max(0, legalBalls) / 6));
-  return innings === 1 ? (INNINGS_1_BOWLER_PLAN[overIdx] ?? CPC_BOWLERS[0]) : (INNINGS_2_BOWLER_PLAN[overIdx] ?? HBH_BOWLERS[0]);
+  return innings === 1
+    ? (INNINGS_1_BOWLER_PLAN[overIdx] ?? CPC_BOWLERS[0])
+    : (INNINGS_2_BOWLER_PLAN[overIdx] ?? HBH_BOWLERS[0]);
 }
 
 export interface PotmCandidate {
@@ -411,12 +477,33 @@ export function computePlayerOfTheMatch(
   innings1: EngineMatchState | null,
   innings2: EngineMatchState | null,
 ): PotmCandidate | null {
-  const byName = new Map<string, { team: "HBH" | "CPC"; runs: number; balls: number; fours: number; sixes: number; wickets: number; bowlRuns: number; bowlBalls: number }>();
+  const byName = new Map<
+    string,
+    {
+      team: "HBH" | "CPC";
+      runs: number;
+      balls: number;
+      fours: number;
+      sixes: number;
+      wickets: number;
+      bowlRuns: number;
+      bowlBalls: number;
+    }
+  >();
 
   const addBat = (team: "HBH" | "CPC", state: EngineMatchState | null) => {
     if (!state) return;
     Object.values(state.batters).forEach((b) => {
-      const existing = byName.get(b.name) ?? { team, runs: 0, balls: 0, fours: 0, sixes: 0, wickets: 0, bowlRuns: 0, bowlBalls: 0 };
+      const existing = byName.get(b.name) ?? {
+        team,
+        runs: 0,
+        balls: 0,
+        fours: 0,
+        sixes: 0,
+        wickets: 0,
+        bowlRuns: 0,
+        bowlBalls: 0,
+      };
       existing.runs += b.runs;
       existing.balls += b.balls;
       existing.fours += b.fours;
@@ -428,7 +515,16 @@ export function computePlayerOfTheMatch(
   const addBowl = (team: "HBH" | "CPC", state: EngineMatchState | null) => {
     if (!state) return;
     Object.values(state.bowlers).forEach((bw) => {
-      const existing = byName.get(bw.name) ?? { team, runs: 0, balls: 0, fours: 0, sixes: 0, wickets: 0, bowlRuns: 0, bowlBalls: 0 };
+      const existing = byName.get(bw.name) ?? {
+        team,
+        runs: 0,
+        balls: 0,
+        fours: 0,
+        sixes: 0,
+        wickets: 0,
+        bowlRuns: 0,
+        bowlBalls: 0,
+      };
       existing.wickets += bw.wickets;
       existing.bowlRuns += bw.runs;
       existing.bowlBalls += bw.legalBalls;

@@ -129,7 +129,8 @@ export function estimateWinProbability(input: WinProbabilityInput): WinProbabili
   const parRrr = 7.8 + (1 - resourceFactor) * 3.4;
   const rateAdvantage = (parRrr - rrr) * 0.42;
   const wicketBonus = (wicketsInHand - 5) * 0.22;
-  const crrMomentum = (crr - rrr) * 0.12 + (input.recentRunsLast12 - 16) * 0.06 - input.recentWicketsLast12 * 0.55;
+  const crrMomentum =
+    (crr - rrr) * 0.12 + (input.recentRunsLast12 - 16) * 0.06 - input.recentWicketsLast12 * 0.55;
   const batPct = clamp(Math.round(sigmoid(rateAdvantage + wicketBonus + crrMomentum) * 100), 2, 98);
 
   return {

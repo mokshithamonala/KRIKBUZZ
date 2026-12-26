@@ -13,7 +13,10 @@ export const Route = createFileRoute("/quiz-arena")({
   head: () => ({
     meta: [
       { title: "Quiz Arena | KRIKBUZZ LIVE" },
-      { name: "description", content: "Timed cricket quizzes and daily challenges with XP rewards." },
+      {
+        name: "description",
+        content: "Timed cricket quizzes and daily challenges with XP rewards.",
+      },
     ],
   }),
   component: QuizArenaPage,
@@ -88,9 +91,7 @@ function QuizArenaPage() {
   return (
     <div className="shell py-8 sm:py-10 space-y-8">
       <div>
-        <h1 className="font-sans text-3xl font-extrabold tracking-tight sm:text-4xl">
-          Quiz Arena
-        </h1>
+        <h1 className="font-sans text-3xl font-extrabold tracking-tight sm:text-4xl">Quiz Arena</h1>
         <p className="mt-1.5 text-base text-muted-foreground">
           Timed cricket challenges — single attempt per quiz to earn virtual XP cleanly.{" "}
           {submitNote ? <span className="text-primary">{submitNote}</span> : null}
@@ -157,7 +158,8 @@ function QuizArenaPage() {
             <div className="flex items-center justify-between gap-3 text-sm tabular-nums">
               <span className="font-medium text-muted-foreground">
                 Question <strong className="text-foreground">{qIndex + 1}</strong> of{" "}
-                {activeQuiz.questions.length} · Score <strong className="text-primary-glow">{score}</strong>
+                {activeQuiz.questions.length} · Score{" "}
+                <strong className="text-primary-glow">{score}</strong>
               </span>
               <span
                 className={cn(
@@ -196,14 +198,22 @@ function QuizArenaPage() {
                   onClick={() => submitAnswer(idx)}
                   className={cn(
                     "flex items-center justify-between rounded-xl border px-5 py-4 text-left text-base font-medium transition-colors",
-                    answered === null && "border-border bg-background/60 hover:border-primary/60 hover:bg-surface-elevated",
+                    answered === null &&
+                      "border-border bg-background/60 hover:border-primary/60 hover:bg-surface-elevated",
                     answered !== null && isCorrect && "border-pitch bg-pitch/15 text-pitch",
-                    answered !== null && isPicked && !isCorrect && "border-live bg-live/15 text-live",
+                    answered !== null &&
+                      isPicked &&
+                      !isCorrect &&
+                      "border-live bg-live/15 text-live",
                   )}
                 >
                   <span>{opt}</span>
-                  {answered !== null && isCorrect ? <CheckCircle2 className="size-5 shrink-0" /> : null}
-                  {answered !== null && isPicked && !isCorrect ? <XCircle className="size-5 shrink-0" /> : null}
+                  {answered !== null && isCorrect ? (
+                    <CheckCircle2 className="size-5 shrink-0" />
+                  ) : null}
+                  {answered !== null && isPicked && !isCorrect ? (
+                    <XCircle className="size-5 shrink-0" />
+                  ) : null}
                 </button>
               );
             })}

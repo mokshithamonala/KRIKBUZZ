@@ -59,9 +59,7 @@ export function AskMatchAI() {
           <Bot className="size-5 text-primary" />
           <h3 className="text-sm font-semibold">Ask the Match AI</h3>
         </div>
-        <span className="text-[0.7rem] text-muted-foreground">
-          Grounded in active match events
-        </span>
+        <span className="text-[0.7rem] text-muted-foreground">Grounded in active match events</span>
       </div>
 
       <div className="flex flex-wrap gap-2">

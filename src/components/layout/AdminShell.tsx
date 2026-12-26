@@ -60,8 +60,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const navList = (onClick?: () => void) => (
     <nav className="space-y-1 p-3" aria-label="Admin navigation">
       {adminNavItems.map((item) => {
-        const active =
-          item.to === "/admin" ? pathname === "/admin" : pathname.startsWith(item.to);
+        const active = item.to === "/admin" ? pathname === "/admin" : pathname.startsWith(item.to);
         return (
           <Link
             key={item.to}
@@ -106,7 +105,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <div className="flex min-w-0 items-center gap-3">
             <Sheet open={open} onOpenChange={setOpen}>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open admin menu">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="lg:hidden"
+                  aria-label="Open admin menu"
+                >
                   <Menu className="size-5" />
                 </Button>
               </SheetTrigger>
@@ -140,7 +144,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <div className="border-b border-gold/25 bg-gold/6 px-5 py-2.5 text-xs font-medium text-gold lg:px-8">
           <span className="inline-flex items-center gap-2">
             <ShieldAlert className="size-4 shrink-0" />
-            Demo Admin Command Centre: local frontend fixtures are shown until backend auth is connected. Server-side RBAC is enforced in production.
+            Demo Admin Command Centre: local frontend fixtures are shown until backend auth is
+            connected. Server-side RBAC is enforced in production.
           </span>
         </div>
 

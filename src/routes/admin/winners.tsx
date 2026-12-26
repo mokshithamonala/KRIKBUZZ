@@ -27,7 +27,8 @@ function AdminWinnersPage() {
             <Award className="size-6 text-gold" /> Winner Verification Queue
           </h2>
           <p className="text-sm text-muted-foreground">
-            Review reward redemptions and verify prediction history before approving fulfillment. All actions write to Audit Logs.
+            Review reward redemptions and verify prediction history before approving fulfillment.
+            All actions write to Audit Logs.
           </p>
         </div>
         <DemoBadge label="Demo verification ledger" />
@@ -62,9 +63,12 @@ function AdminWinnersPage() {
                   <span className="font-mono text-xs text-muted-foreground">{tx.id}</span>
                 </div>
                 <p className="text-base font-semibold">
-                  {tx.username} — <span className="text-primary-glow">{tx.rewardName}</span> ({tx.points} pts)
+                  {tx.username} — <span className="text-primary-glow">{tx.rewardName}</span> (
+                  {tx.points} pts)
                 </p>
-                {tx.notes ? <p className="text-xs text-muted-foreground">Note: {tx.notes}</p> : null}
+                {tx.notes ? (
+                  <p className="text-xs text-muted-foreground">Note: {tx.notes}</p>
+                ) : null}
               </div>
 
               {tx.verificationStatus === "pending" ? (
@@ -88,7 +92,11 @@ function AdminWinnersPage() {
                     variant="destructive"
                     size="sm"
                     onClick={() => {
-                      verifyTransaction(tx.id, "rejected", notes[tx.id] || "Rejected during integrity check");
+                      verifyTransaction(
+                        tx.id,
+                        "rejected",
+                        notes[tx.id] || "Rejected during integrity check",
+                      );
                       toast.success(`Rejected ${tx.rewardName}`);
                     }}
                   >

@@ -11,7 +11,12 @@ export function BallVision() {
   return (
     <div className="flex h-full flex-col gap-4">
       <div className="relative overflow-hidden rounded-xl bg-background/60 p-2">
-        <svg viewBox="0 0 320 180" className="w-full" role="img" aria-label="Ball path from the bowler to the stumps">
+        <svg
+          viewBox="0 0 320 180"
+          className="w-full"
+          role="img"
+          aria-label="Ball path from the bowler to the stumps"
+        >
           <defs>
             <linearGradient id="bv-pitch" x1="0" y1="0" x2="1" y2="0">
               <stop offset="0" stopColor="var(--pitch)" stopOpacity="0.12" />
@@ -57,10 +62,14 @@ export function BallVision() {
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="rounded-lg bg-secondary/70 px-3 py-2">
-            <dt className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">{s.label}</dt>
+            <dt className="text-[0.65rem] uppercase tracking-widest text-muted-foreground">
+              {s.label}
+            </dt>
             <dd className="font-display text-2xl font-bold">
               {s.value}
-              {s.unit ? <span className="ml-1 text-xs font-medium text-muted-foreground">{s.unit}</span> : null}
+              {s.unit ? (
+                <span className="ml-1 text-xs font-medium text-muted-foreground">{s.unit}</span>
+              ) : null}
             </dd>
           </div>
         ))}

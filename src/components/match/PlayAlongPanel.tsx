@@ -67,9 +67,7 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
   const [chatFeedback, setChatFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const nextOver = Math.floor(matchState.legalBalls / 6) + 2;
-  const currentPrediction = predictions.find(
-    (p) => p.matchId === matchId && p.over === nextOver,
-  );
+  const currentPrediction = predictions.find((p) => p.matchId === matchId && p.over === nextOver);
   const matchPolls = polls.filter((p) => p.matchId === matchId || p.status === "open").slice(0, 2);
 
   useEffect(() => {
@@ -170,7 +168,9 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <p className="text-xs font-semibold text-foreground">Over {nextOver} runs</p>
-                  <p className="text-[0.72rem] text-muted-foreground">Exact 10 pts · Adjacent 3 pts</p>
+                  <p className="text-[0.72rem] text-muted-foreground">
+                    Exact 10 pts · Adjacent 3 pts
+                  </p>
                 </div>
                 <span className="text-[0.7rem] font-medium tabular-nums text-gold">
                   {currentPrediction ? "Locked" : "Open"}
@@ -210,9 +210,7 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
                 disabled={!selectedBucket || Boolean(currentPrediction)}
                 onClick={handlePredict}
               >
-                {currentPrediction
-                  ? `Locked: ${currentPrediction.bucket} runs`
-                  : "Lock Prediction"}
+                {currentPrediction ? `Locked: ${currentPrediction.bucket} runs` : "Lock Prediction"}
               </Button>
 
               {predFeedback ? (
@@ -235,9 +233,7 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
               ) : null}
 
               <div className="border-t border-border/70 pt-3">
-                <p className="mb-2 text-[0.7rem] font-medium text-muted-foreground">
-                  Recent Picks
-                </p>
+                <p className="mb-2 text-[0.7rem] font-medium text-muted-foreground">Recent Picks</p>
                 <div className="space-y-1.5">
                   {predictions.slice(0, 4).map((p) => (
                     <div
@@ -322,14 +318,24 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
                           onClick={() => handleAnswer(idx)}
                           className={cn(
                             "flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors",
-                            pickedOpt === null && "border-border bg-background/50 hover:border-primary/60",
-                            pickedOpt !== null && correct && "border-pitch/70 bg-pitch/15 text-pitch",
-                            pickedOpt !== null && picked && !correct && "border-live/70 bg-live/15 text-live",
+                            pickedOpt === null &&
+                              "border-border bg-background/50 hover:border-primary/60",
+                            pickedOpt !== null &&
+                              correct &&
+                              "border-pitch/70 bg-pitch/15 text-pitch",
+                            pickedOpt !== null &&
+                              picked &&
+                              !correct &&
+                              "border-live/70 bg-live/15 text-live",
                           )}
                         >
                           <span>{opt}</span>
-                          {pickedOpt !== null && correct ? <CheckCircle2 className="size-3.5 shrink-0" /> : null}
-                          {pickedOpt !== null && picked && !correct ? <XCircle className="size-3.5 shrink-0" /> : null}
+                          {pickedOpt !== null && correct ? (
+                            <CheckCircle2 className="size-3.5 shrink-0" />
+                          ) : null}
+                          {pickedOpt !== null && picked && !correct ? (
+                            <XCircle className="size-3.5 shrink-0" />
+                          ) : null}
                         </button>
                       );
                     })}
@@ -361,7 +367,10 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
                   );
                   const userVoteId = pollVotes[poll.id];
                   return (
-                    <div key={poll.id} className="space-y-2.5 border-b border-border/60 pb-4 last:border-b-0 last:pb-0">
+                    <div
+                      key={poll.id}
+                      className="space-y-2.5 border-b border-border/60 pb-4 last:border-b-0 last:pb-0"
+                    >
                       <p className="text-xs font-semibold leading-snug text-foreground">
                         {poll.question}
                       </p>
@@ -377,7 +386,9 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
                               onClick={() => votePoll(poll.id, opt.id)}
                               className={cn(
                                 "relative w-full overflow-hidden rounded-lg border px-3 py-2 text-left text-xs transition-colors",
-                                voted ? "border-primary/70" : "border-border hover:border-primary/40",
+                                voted
+                                  ? "border-primary/70"
+                                  : "border-border hover:border-primary/40",
                               )}
                             >
                               <motion.span
@@ -400,7 +411,8 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
                         })}
                       </div>
                       <p className="text-[0.68rem] text-muted-foreground tabular-nums">
-                        {poll.options.reduce((s, o) => s + o.votes, 0).toLocaleString("en-US")} votes
+                        {poll.options.reduce((s, o) => s + o.votes, 0).toLocaleString("en-US")}{" "}
+                        votes
                         {userVoteId ? " · Recorded" : ""}
                       </p>
                     </div>

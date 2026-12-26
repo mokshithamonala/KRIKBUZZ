@@ -88,13 +88,17 @@ export function ChatPolls() {
               ) : null}
               <span className="relative flex justify-between gap-3">
                 <span>{p.label}</span>
-                {vote !== null ? <span className="font-semibold tabular-nums">{p.votes}%</span> : null}
+                {vote !== null ? (
+                  <span className="font-semibold tabular-nums">{p.votes}%</span>
+                ) : null}
               </span>
             </button>
           ))}
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          {vote === null ? "Vote to see sample results." : "Thanks. Results shown are sample numbers."}
+          {vote === null
+            ? "Vote to see sample results."
+            : "Thanks. Results shown are sample numbers."}
         </p>
       </div>
     </div>

@@ -52,7 +52,12 @@ function MatchCentre() {
       matchId="demo"
       mode={mode}
       onModeChange={(nextMode) =>
-        navigate({ to: ".", search: { tab: active, mode: nextMode }, replace: true, resetScroll: false })
+        navigate({
+          to: ".",
+          search: { tab: active, mode: nextMode },
+          replace: true,
+          resetScroll: false,
+        })
       }
       activeTab={active}
       onTabChange={(tab) =>

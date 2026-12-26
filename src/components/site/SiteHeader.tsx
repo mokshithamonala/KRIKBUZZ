@@ -13,12 +13,7 @@ import {
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -219,7 +214,12 @@ export function SiteHeader() {
                     )}
                     Spoiler Shield
                   </span>
-                  <span className={cn("text-[10px] font-bold uppercase", shieldOn ? "text-[#A57E12]" : "text-[#68756F]")}>
+                  <span
+                    className={cn(
+                      "text-[10px] font-bold uppercase",
+                      shieldOn ? "text-[#A57E12]" : "text-[#68756F]",
+                    )}
+                  >
                     {shieldOn ? "On" : "Off"}
                   </span>
                 </DropdownMenuItem>
@@ -255,7 +255,9 @@ export function SiteHeader() {
                 {accountNav.map((item) => (
                   <DropdownMenuItem key={item.to} asChild>
                     <Link to={item.to} className="flex items-center gap-2">
-                      {item.to === "/admin" ? <ShieldAlert className="size-3.5 text-[#A57E12]" /> : null}
+                      {item.to === "/admin" ? (
+                        <ShieldAlert className="size-3.5 text-[#A57E12]" />
+                      ) : null}
                       {item.label}
                     </Link>
                   </DropdownMenuItem>
@@ -286,7 +288,10 @@ export function SiteHeader() {
                   <Menu className="size-4" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="right" className="flex w-80 flex-col border-l border-[#E1E7E3] bg-white p-0">
+              <SheetContent
+                side="right"
+                className="flex w-80 flex-col border-l border-[#E1E7E3] bg-white p-0"
+              >
                 <SheetTitle className="flex h-16 items-center border-b border-[#E1E7E3] px-4">
                   <Logo showLive={hasLiveMatch} />
                 </SheetTitle>

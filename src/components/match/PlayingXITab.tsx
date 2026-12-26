@@ -110,13 +110,19 @@ function SquadRow({
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="truncate text-sm font-semibold text-[#18231F]">{player.name}</span>
           {player.isCaptain && (
-            <span className="rounded bg-[#087F5B] px-1.5 py-0.5 text-[10px] font-bold text-white">C</span>
+            <span className="rounded bg-[#087F5B] px-1.5 py-0.5 text-[10px] font-bold text-white">
+              C
+            </span>
           )}
           {player.isViceCaptain && (
-            <span className="rounded bg-[#173D32] px-1.5 py-0.5 text-[10px] font-bold text-white">VC</span>
+            <span className="rounded bg-[#173D32] px-1.5 py-0.5 text-[10px] font-bold text-white">
+              VC
+            </span>
           )}
           {player.isKeeper && (
-            <span className="rounded bg-[#D4A72C]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#7A5B0B]">WK</span>
+            <span className="rounded bg-[#D4A72C]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#7A5B0B]">
+              WK
+            </span>
           )}
         </div>
         <div className="text-xs text-[#68756F]">

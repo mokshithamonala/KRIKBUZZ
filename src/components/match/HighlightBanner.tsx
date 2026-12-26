@@ -36,11 +36,15 @@ export function HighlightBanner() {
         className={cn(
           "fixed left-1/2 top-20 z-[55] flex -translate-x-1/2 items-center gap-3 rounded-full border px-5 py-2.5 text-sm font-bold shadow-glow backdrop-blur-xl",
           lastDeliveredHighlight.kind === "wicket" && "border-live/60 bg-live/90 text-white",
-          lastDeliveredHighlight.kind === "six" && "border-pitch/60 bg-pitch/90 text-pitch-foreground",
-          lastDeliveredHighlight.kind === "four" && "border-primary/60 bg-primary/90 text-primary-foreground",
+          lastDeliveredHighlight.kind === "six" &&
+            "border-pitch/60 bg-pitch/90 text-pitch-foreground",
+          lastDeliveredHighlight.kind === "four" &&
+            "border-primary/60 bg-primary/90 text-primary-foreground",
         )}
       >
-        <span className="font-display text-xl uppercase tracking-wide">{lastDeliveredHighlight.label}</span>
+        <span className="font-display text-xl uppercase tracking-wide">
+          {lastDeliveredHighlight.label}
+        </span>
         <button type="button" onClick={clearHighlight} aria-label="Dismiss highlight">
           <X className="size-4" />
         </button>

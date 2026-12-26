@@ -74,8 +74,16 @@ export function MatchCard({ match }: { match: MatchSummary }) {
       </header>
 
       <div className="space-y-3">
-        <TeamRow code={match.home} {...scoreProps(match.homeScore, match.homeOvers)} masked={shouldMask} />
-        <TeamRow code={match.away} {...scoreProps(match.awayScore, match.awayOvers)} masked={shouldMask} />
+        <TeamRow
+          code={match.home}
+          {...scoreProps(match.homeScore, match.homeOvers)}
+          masked={shouldMask}
+        />
+        <TeamRow
+          code={match.away}
+          {...scoreProps(match.awayScore, match.awayOvers)}
+          masked={shouldMask}
+        />
       </div>
 
       {shouldMask ? (

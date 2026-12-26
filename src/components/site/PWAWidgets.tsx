@@ -30,16 +30,29 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
           Install iOS
         </Button>
         {showIOS ? (
-          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Install Krikbuzz Live on iOS">
+          <div
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Install Krikbuzz Live on iOS"
+          >
             <div className="glass-strong w-full max-w-sm rounded-2xl p-6">
               <div className="flex items-start justify-between gap-2">
-                <h3 className="font-display text-2xl font-bold uppercase">Install on iPhone / iPad</h3>
-                <Button variant="ghost" size="icon" onClick={() => setShowIOS(false)} aria-label="Close">
+                <h3 className="font-display text-2xl font-bold uppercase">
+                  Install on iPhone / iPad
+                </h3>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowIOS(false)}
+                  aria-label="Close"
+                >
                   <X className="size-4" />
                 </Button>
               </div>
               <p className="mt-3 text-sm text-muted-foreground">
-                1. Tap the <strong className="text-foreground">Share</strong> icon in Safari.<br />
+                1. Tap the <strong className="text-foreground">Share</strong> icon in Safari.
+                <br />
                 2. Select <strong className="text-foreground">Add to Home Screen</strong>.
               </p>
               <Button className="mt-5 w-full" onClick={() => setShowIOS(false)}>
@@ -71,7 +84,8 @@ export function OfflineIndicator() {
         <div>
           <p className="font-semibold text-gold">Offline — Cached scoreboard</p>
           <p className="text-muted-foreground">
-            {teams[matchState.battingTeam].code} {matchState.totalRuns}/{matchState.wickets} ({formatOvers(matchState.legalBalls)}) · Last updated {lastUpdatedAt}
+            {teams[matchState.battingTeam].code} {matchState.totalRuns}/{matchState.wickets} (
+            {formatOvers(matchState.legalBalls)}) · Last updated {lastUpdatedAt}
           </p>
         </div>
       </div>

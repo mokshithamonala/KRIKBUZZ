@@ -21,7 +21,10 @@ export function NotificationDrawer() {
 
   return (
     <Sheet open={notificationDrawerOpen} onOpenChange={setNotificationDrawerOpen}>
-      <SheetContent side="right" className="glass-strong flex w-full max-w-md flex-col border-l p-0">
+      <SheetContent
+        side="right"
+        className="glass-strong flex w-full max-w-md flex-col border-l p-0"
+      >
         <SheetHeader className="border-b p-5">
           <div className="flex items-center justify-between gap-2">
             <SheetTitle className="flex items-center gap-2 font-display text-2xl uppercase">
@@ -43,14 +46,18 @@ export function NotificationDrawer() {
 
         <div className="flex-1 space-y-2 overflow-y-auto p-4">
           {notifications.length === 0 ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">No notifications right now.</p>
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              No notifications right now.
+            </p>
           ) : (
             notifications.map((n) => (
               <div
                 key={n.id}
                 className={cn(
                   "rounded-xl border p-3.5 text-sm transition-colors",
-                  n.read ? "border-border bg-background/30 opacity-75" : "border-primary/40 bg-primary/10",
+                  n.read
+                    ? "border-border bg-background/30 opacity-75"
+                    : "border-primary/40 bg-primary/10",
                 )}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -62,7 +69,9 @@ export function NotificationDrawer() {
                     <p className="text-[0.65rem] font-semibold uppercase tracking-widest text-pitch">
                       {n.category} · {n.timestamp}
                     </p>
-                    <p className="mt-0.5 font-semibold">{shieldOn ? "Protected match alert" : n.title}</p>
+                    <p className="mt-0.5 font-semibold">
+                      {shieldOn ? "Protected match alert" : n.title}
+                    </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {shieldOn ? n.spoilerBody : n.body}
                     </p>
@@ -83,7 +92,12 @@ export function NotificationDrawer() {
         </div>
 
         <div className="border-t p-4">
-          <Button asChild variant="glass" className="w-full" onClick={() => setNotificationDrawerOpen(false)}>
+          <Button
+            asChild
+            variant="glass"
+            className="w-full"
+            onClick={() => setNotificationDrawerOpen(false)}
+          >
             <Link to="/notifications">Open full notification centre</Link>
           </Button>
         </div>

@@ -10,7 +10,10 @@ export const Route = createFileRoute("/match-journey")({
   head: () => ({
     meta: [
       { title: "Match Journey | KRIKBUZZ LIVE" },
-      { name: "description", content: "Dynamic delivery-by-delivery match journey derived from actual match events." },
+      {
+        name: "description",
+        content: "Dynamic delivery-by-delivery match journey derived from actual match events.",
+      },
     ],
   }),
   component: MatchJourneyPage,

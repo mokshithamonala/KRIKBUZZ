@@ -232,10 +232,10 @@ export const hackathonApi = {
     ),
 
   predict: (matchId: string, payload: HackathonPredictionPayload) =>
-    apiRequest<Record<string, unknown>>(
-      `/api/matches/${encodeURIComponent(matchId)}/predictions`,
-      { method: "POST", body: payload },
-    ),
+    apiRequest<Record<string, unknown>>(`/api/matches/${encodeURIComponent(matchId)}/predictions`, {
+      method: "POST",
+      body: payload,
+    }),
 
   leaderboard: (matchId: string) =>
     apiRequest<HackathonLeaderboardEntry[]>(
@@ -404,18 +404,22 @@ export const replayApi = {
     action: "pause" | "resume" | "restart" | "set_loop",
     loop?: boolean,
   ) =>
-    apiRequest<HistoricalReplayState>(
-      `/api/replays/${encodeURIComponent(replayId)}/control`,
-      {
-        method: "POST",
-        body: loop !== undefined ? { action, loop } : { action },
-      },
-    ),
+    apiRequest<HistoricalReplayState>(`/api/replays/${encodeURIComponent(replayId)}/control`, {
+      method: "POST",
+      body: loop !== undefined ? { action, loop } : { action },
+    }),
 };
 
 export type HackathonWsMessage =
   | HackathonBallEvent
-  | { type: "chat"; message: string; author?: string; userId?: string; id?: string; timestamp?: string }
+  | {
+      type: "chat";
+      message: string;
+      author?: string;
+      userId?: string;
+      id?: string;
+      timestamp?: string;
+    }
   | { type: "pong" }
   | { type: string; seq?: number; [key: string]: unknown };
 
@@ -428,7 +432,9 @@ export class HackathonWsClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly matchId: string;
   private readonly onMessage: (msg: HackathonWsMessage) => void;
-  private readonly onStatus?: (status: "connecting" | "connected" | "disconnected" | "error") => void;
+  private readonly onStatus?: (
+    status: "connecting" | "connected" | "disconnected" | "error",
+  ) => void;
 
   constructor(options: {
     matchId: string;

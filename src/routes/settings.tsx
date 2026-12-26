@@ -1,13 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  Bell,
-  Clock,
-  Globe,
-  RotateCcw,
-  Shield,
-  Sparkles,
-  Wifi,
-} from "lucide-react";
+import { Bell, Clock, Globe, RotateCcw, Shield, Sparkles, Wifi } from "lucide-react";
 import { toast } from "sonner";
 
 import { PWAInstallButton } from "@/components/site/PWAWidgets";
@@ -17,10 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
-import {
-  commentaryLanguageLabels,
-  commentaryStyleLabels,
-} from "@/data/platform-data";
+import { commentaryLanguageLabels, commentaryStyleLabels } from "@/data/platform-data";
 import { cn } from "@/lib/utils";
 import type {
   CommentaryLanguage,
@@ -44,7 +33,11 @@ const LEVELS: { value: ExplanationLevel; label: string; desc: string }[] = [
 const CONNECTIVITY: { value: ConnectivityMode; label: string; desc: string }[] = [
   { value: "NORMAL", label: "Normal", desc: "Full charts, animations, and rich previews" },
   { value: "DATA_SAVER", label: "Data Saver", desc: "Reduced imagery and lighter updates" },
-  { value: "EMERGENCY", label: "Emergency", desc: "Essential live score, overs, and required rate only" },
+  {
+    value: "EMERGENCY",
+    label: "Emergency",
+    desc: "Essential live score, overs, and required rate only",
+  },
 ];
 const NOTIF_LABELS: { key: NotificationCategory; label: string }[] = [
   { key: "wicket", label: "Wickets" },
@@ -60,13 +53,8 @@ const NOTIF_LABELS: { key: NotificationCategory; label: string }[] = [
 ];
 
 function SettingsPage() {
-  const {
-    preferences,
-    updatePreferences,
-    updateSpoiler,
-    manualRevealedIds,
-    resetReveals,
-  } = useKrikbuzz();
+  const { preferences, updatePreferences, updateSpoiler, manualRevealedIds, resetReveals } =
+    useKrikbuzz();
 
   return (
     <div className="shell-reading space-y-8 py-8 sm:py-10">
@@ -86,7 +74,9 @@ function SettingsPage() {
             </span>
             <div>
               <h3 className="font-display text-2xl font-bold uppercase">Spoiler Shield</h3>
-              <p className="text-xs text-muted-foreground">Mask scores, wickets, boundaries, and results until you manually reveal them.</p>
+              <p className="text-xs text-muted-foreground">
+                Mask scores, wickets, boundaries, and results until you manually reveal them.
+              </p>
             </div>
           </div>
           <Switch
@@ -100,13 +90,15 @@ function SettingsPage() {
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {([
-            ["hideLiveScores", "Hide live scores"],
-            ["hideWickets", "Hide wickets"],
-            ["hideBoundaries", "Hide boundaries"],
-            ["hideResults", "Hide final results"],
-            ["hideSummaries", "Hide match summaries"],
-          ] as const).map(([key, label]) => (
+          {(
+            [
+              ["hideLiveScores", "Hide live scores"],
+              ["hideWickets", "Hide wickets"],
+              ["hideBoundaries", "Hide boundaries"],
+              ["hideResults", "Hide final results"],
+              ["hideSummaries", "Hide match summaries"],
+            ] as const
+          ).map(([key, label]) => (
             <label
               key={key}
               className="flex cursor-pointer items-center justify-between rounded-xl border border-border/60 bg-background/40 px-3.5 py-2.5 text-sm"
@@ -155,7 +147,9 @@ function SettingsPage() {
           </span>
           <div>
             <h3 className="font-display text-2xl font-bold uppercase">Commentary & AI Explainer</h3>
-            <p className="text-xs text-muted-foreground">Choose commentary tone, preferred language, and AI explanation depth.</p>
+            <p className="text-xs text-muted-foreground">
+              Choose commentary tone, preferred language, and AI explanation depth.
+            </p>
           </div>
         </div>
 
@@ -233,8 +227,12 @@ function SettingsPage() {
             <Wifi className="size-5" />
           </span>
           <div>
-            <h3 className="font-display text-2xl font-bold uppercase">Low Internet Mode & Delay Sync</h3>
-            <p className="text-xs text-muted-foreground">Optimize for weak stadium networks or align updates with your TV stream.</p>
+            <h3 className="font-display text-2xl font-bold uppercase">
+              Low Internet Mode & Delay Sync
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Optimize for weak stadium networks or align updates with your TV stream.
+            </p>
           </div>
         </div>
 
@@ -259,7 +257,8 @@ function SettingsPage() {
 
         <div className="space-y-2 border-t border-border/60 pt-4">
           <Label className="flex items-center gap-1.5">
-            <Clock className="size-3.5" /> Match Delay Assistant: {preferences.timelineDelaySeconds}s behind live
+            <Clock className="size-3.5" /> Match Delay Assistant: {preferences.timelineDelaySeconds}
+            s behind live
           </Label>
           <Slider
             value={[preferences.timelineDelaySeconds]}
@@ -282,8 +281,12 @@ function SettingsPage() {
               <Bell className="size-5" />
             </span>
             <div>
-              <h3 className="font-display text-2xl font-bold uppercase">Notification Preferences</h3>
-              <p className="text-xs text-muted-foreground">Toggle individual alert categories and Quiet Mode.</p>
+              <h3 className="font-display text-2xl font-bold uppercase">
+                Notification Preferences
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Toggle individual alert categories and Quiet Mode.
+              </p>
             </div>
           </div>
           <PWAInstallButton />

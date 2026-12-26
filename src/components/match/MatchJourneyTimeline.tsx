@@ -224,7 +224,9 @@ export function MatchJourneyTimeline({ matchState }: MatchJourneyTimelineProps) 
                           <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-border/60 pt-4 text-sm sm:grid-cols-4 tabular-nums">
                             <div>
                               <dt className="text-xs text-muted-foreground">Runs off bat</dt>
-                              <dd className="mt-0.5 font-semibold text-foreground">{e.runsOffBat}</dd>
+                              <dd className="mt-0.5 font-semibold text-foreground">
+                                {e.runsOffBat}
+                              </dd>
                             </div>
                             <div>
                               <dt className="text-xs text-muted-foreground">Extras</dt>
@@ -238,7 +240,9 @@ export function MatchJourneyTimeline({ matchState }: MatchJourneyTimelineProps) 
                             </div>
                             <div>
                               <dt className="text-xs text-muted-foreground">Timestamp</dt>
-                              <dd className="mt-0.5 font-semibold text-foreground">{e.timestamp}</dd>
+                              <dd className="mt-0.5 font-semibold text-foreground">
+                                {e.timestamp}
+                              </dd>
                             </div>
                           </dl>
                         </motion.div>

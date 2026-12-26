@@ -104,7 +104,8 @@ function RewardsPage() {
             Virtual Goodies & Rewards
           </h1>
           <p className="mt-1.5 text-base text-muted-foreground">
-            Non-monetary digital cricket collectibles earned through predictions, quizzes, and live engagement.
+            Non-monetary digital cricket collectibles earned through predictions, quizzes, and live
+            engagement.
           </p>
         </div>
         <span className="rounded-lg border border-border bg-surface px-3.5 py-2 text-xs font-medium text-muted-foreground">
@@ -159,7 +160,8 @@ function RewardsPage() {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums text-muted-foreground">
               <span>
-                <strong className="text-foreground">{totalEarned.toLocaleString("en-US")}</strong> XP earned
+                <strong className="text-foreground">{totalEarned.toLocaleString("en-US")}</strong>{" "}
+                XP earned
               </span>
               <span>
                 Next tier at{" "}
@@ -207,7 +209,8 @@ function RewardsPage() {
             Achievement Badges
           </h2>
           <span className="text-sm text-muted-foreground tabular-nums">
-            {achievementBadges.filter((b) => b.unlocked).length} / {achievementBadges.length} unlocked
+            {achievementBadges.filter((b) => b.unlocked).length} / {achievementBadges.length}{" "}
+            unlocked
           </span>
         </div>
 
@@ -240,7 +243,9 @@ function RewardsPage() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-foreground">{b.name}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{b.description}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {b.description}
+                  </p>
                 </div>
                 <div className="mt-auto h-1.5 overflow-hidden rounded-full bg-surface-elevated">
                   <div
@@ -291,7 +296,9 @@ function RewardsPage() {
                   canAfford
                     ? "border-amber-400/65 bg-gradient-to-b from-[#0f221b] via-[#09151a] to-[#060c14] shadow-[0_0_28px_rgba(250,204,21,0.12)]"
                     : "border-border/75 bg-gradient-to-b from-[#0c1420] via-[#080f18] to-[#050911]",
-                  r.rarity === "legendary" && canAfford && "border-amber-300/80 shadow-[0_0_34px_rgba(251,191,36,0.2)]",
+                  r.rarity === "legendary" &&
+                    canAfford &&
+                    "border-amber-300/80 shadow-[0_0_34px_rgba(251,191,36,0.2)]",
                 )}
               >
                 {/* Top Spotlight Radiance for unlocked/affordable collectibles */}
@@ -326,7 +333,9 @@ function RewardsPage() {
                   <p className="text-xs font-medium capitalize text-muted-foreground">
                     {r.category} · Virtual Collectible
                   </p>
-                  <h3 className="mt-1 text-lg font-bold tracking-tight text-foreground">{r.name}</h3>
+                  <h3 className="mt-1 text-lg font-bold tracking-tight text-foreground">
+                    {r.name}
+                  </h3>
                   <p className="mt-1 text-sm text-muted-foreground">{r.description}</p>
                 </div>
 
@@ -363,9 +372,7 @@ function RewardsPage() {
 
       {/* Original Collectible Types Strip */}
       <section className="ott-panel rounded-2xl p-6">
-        <h3 className="mb-4 text-base font-bold text-foreground">
-          KRIKBUZZ Collectible Series
-        </h3>
+        <h3 className="mb-4 text-base font-bold text-foreground">KRIKBUZZ Collectible Series</h3>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
           {SHOWCASE_GOODIES.map((item) => (
             <div key={item.kind} className="flex flex-col items-center gap-2 text-center">
