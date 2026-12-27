@@ -38,7 +38,7 @@ import {
 } from "@/lib/api";
 import { formatOvers } from "@/lib/cricket-engine";
 import { teams } from "@/lib/demo-data";
-import { adaptRealMatchDetail } from "@/lib/real-match-adapter";
+import { adaptRealMatchDetail, normalizeRealMatchDetail } from "@/lib/real-match-adapter";
 import { cn } from "@/lib/utils";
 import type {
   CommentaryLanguage,
@@ -275,11 +275,28 @@ export function MatchCentreView({
           const payload = JSON.parse((ev as MessageEvent).data) as {
             detail?: RealCricketDetailResponse;
           };
-          if (payload?.detail && payload.detail.match?.id === effectiveMatchId && !cancelled) {
-            setRealDetail(payload.detail);
-            setRealStale(false);
-            setRealDetailError(null);
-            setRealDetailLoading(false);
+          if (payload?.detail && !cancelled) {
+            const normalizedSnap = normalizeRealMatchDetail(payload.detail);
+            if (normalizedSnap && normalizedSnap.match.id === effectiveMatchId) {
+              setRealDetail({
+                ...normalizedSnap,
+                available:
+                  payload.detail.available !== undefined ? Boolean(payload.detail.available) : true,
+                status:
+                  typeof payload.detail.status === "string" ? payload.detail.status : "connected",
+                attribution:
+                  typeof payload.detail.attribution === "string"
+                    ? payload.detail.attribution
+                    : normalizedSnap.match.attribution,
+                attributionUrl:
+                  typeof payload.detail.attributionUrl === "string"
+                    ? payload.detail.attributionUrl
+                    : normalizedSnap.match.attributionUrl,
+              });
+              setRealStale(false);
+              setRealDetailError(null);
+              setRealDetailLoading(false);
+            }
           }
         } catch {
           // ignore malformed frames
@@ -370,11 +387,16 @@ export function MatchCentreView({
   }
 
   const adaptedReal = useMemo(() => {
-    if (!isRealRoute || !realDetail || realDetail.match.id !== effectiveMatchId) return null;
-    return adaptRealMatchDetail(realDetail, {
-      stale: realStale,
-      delayedMessage: realDetailError,
-    });
+    if (!isRealRoute || !realDetail || realDetail.match?.id !== effectiveMatchId) return null;
+    try {
+      return adaptRealMatchDetail(realDetail, {
+        stale: realStale,
+        delayedMessage: realDetailError,
+      });
+    } catch (err) {
+      console.error("Failed to adapt real match detail payload:", err);
+      return null;
+    }
   }, [isRealRoute, realDetail, effectiveMatchId, realDetailError, realStale]);
 
   // Hydrate persisted real-match commentary & asynchronously generate entries for newest deliveries
@@ -563,7 +585,7 @@ export function MatchCentreView({
   const commentaryGroups = useMemo(() => {
     const groups: { key: string; innings: number; over: number; events: DeliveryEvent[] }[] = [];
     for (const ev of combinedCommentaryEvents) {
-      const ov = Number(ev.overLabel.split(".")[0] ?? 0);
+      const ov = Number((ev.overLabel ?? "0.0").split(".")[0] ?? 0);
       const inn = ev._trueInn;
       const key = `${inn}-${ov}`;
       const existing = groups[groups.length - 1];
@@ -584,7 +606,7 @@ export function MatchCentreView({
       const map = new Map<number, ScoreboardOverGroup>();
       const chronological = [...events].sort((a, b) => a.sequence - b.sequence);
       for (const ev of chronological) {
-        const ovIdx = Number(ev.overLabel.split(".")[0] ?? 0);
+        const ovIdx = Number((ev.overLabel ?? "0.0").split(".")[0] ?? 0);
         const ovNum = ovIdx + 1;
         const group =
           map.get(ovNum) ??
@@ -1054,7 +1076,12 @@ export function MatchCentreView({
               realDisplay
                 ? realStale
                   ? "Updates delayed · cached score"
-                  : `Updated ${new Date(realDisplay.fetchedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                  : (() => {
+                      const dt = realDisplay.fetchedAt ? new Date(realDisplay.fetchedAt) : null;
+                      return dt && !Number.isNaN(dt.getTime())
+                        ? `Updated ${dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                        : "Live feed connected";
+                    })()
                 : matchState.status === "COMPLETED"
                   ? "Match finished"
                   : `${demoPaused ? "Paused" : "Auto-updating every 3s"} · Inn ${matchState.innings}`

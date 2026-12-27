@@ -16,6 +16,7 @@ import {
   type RequestOptions,
 } from "./client";
 import { getFreshnessLabel, normalizeCricketMatch, type RawCricketMatch } from "../cricket-feed";
+import { normalizeRealMatchDetail } from "../real-match-adapter";
 import type { RealDeliveryEvent, RealMatchDetail } from "../sportscore";
 import type { AIAskPayload, AIAskResult, DemoSessionResponse } from "./types";
 
@@ -503,14 +504,33 @@ export const hackathonApi = {
     }
   },
 
-  liveCricketDetail: (matchId: string, signal?: AbortSignal) =>
-    liveCricketRequest<RealCricketDetailResponse>(
+  liveCricketDetail: async (
+    matchId: string,
+    signal?: AbortSignal,
+  ): Promise<RealCricketDetailResponse> => {
+    const raw = await liveCricketRequest<RealCricketDetailResponse>(
       `/api/live/cricket/${encodeURIComponent(matchId)}`,
       {
         timeoutMs: 15_000,
         ...(signal ? { signal } : {}),
       },
-    ),
+    );
+    const normalized = normalizeRealMatchDetail(raw);
+    if (!normalized) return raw;
+    return {
+      ...normalized,
+      available: raw?.available !== undefined ? Boolean(raw.available) : true,
+      status: typeof raw?.status === "string" ? raw.status : "connected",
+      attribution:
+        typeof raw?.attribution === "string" && raw.attribution.trim()
+          ? raw.attribution
+          : normalized.match.attribution,
+      attributionUrl:
+        typeof raw?.attributionUrl === "string" && raw.attributionUrl.trim()
+          ? raw.attributionUrl
+          : normalized.match.attributionUrl,
+    };
+  },
 
   liveCricketBalls: (matchId: string, since = 0) =>
     liveCricketRequest<RealCricketBallsResponse>(

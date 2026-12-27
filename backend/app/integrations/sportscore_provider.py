@@ -228,6 +228,328 @@ def _normalize_deliveries(raw: dict[str, Any], slug: str) -> list[dict[str, Any]
     return deliveries
 
 
+def _classify_format(competition: str) -> tuple[str, bool]:
+    c = (competition or "").lower()
+    if re.search(r"\btest\b|4-day|four-day|ranji|sheffield shield|county championship", c):
+        is_intl = bool(re.search(r"\btest\b", c)) and not re.search(
+            r"4-day|franchise|ranji|county|shield", c
+        )
+        return ("Test" if is_intl else "First-Class"), is_intl
+    if re.search(
+        r"vijay hazare|deodhar|ford trophy|one-day cup|metro bank|royal london|list a|pro50|super50",
+        c,
+    ):
+        return "List A", False
+    if re.search(r"\bodi\b|one day international", c):
+        return "ODI", True
+    if re.search(r"\bt20i\b|t20 international", c):
+        return "T20I", True
+    if re.search(r"\bt10\b", c):
+        return "T10", False
+    return "T20", False
+
+
+def _format_combined_outcome(runs: int, extra: str, is_wicket: bool) -> str:
+    ex = (extra or "").upper()
+    if ex == "WD":
+        base = f"{runs - 1}WD" if runs > 1 else "WD"
+        return f"W+{base}" if is_wicket else base
+    if ex == "NB":
+        base = f"{runs - 1}NB" if runs > 1 else "NB"
+        return f"W+{base}" if is_wicket else base
+    if ex in {"B", "LB"}:
+        base = f"{runs}{ex}" if runs > 0 else ex
+        return f"W+{base}" if is_wicket else base
+    if is_wicket:
+        return f"W+{runs}" if runs > 0 else "W"
+    return str(runs)
+
+
+def _normalize_scorecard_detail(raw_match: dict[str, Any]) -> list[dict[str, Any]]:
+    innings_list = (raw_match.get("scorecard") or {}).get("innings")
+    if not isinstance(innings_list, list):
+        return []
+    normalized: list[dict[str, Any]] = []
+    for idx, inn in enumerate(innings_list, start=1):
+        if not isinstance(inn, dict):
+            continue
+        batting_rows = []
+        for b in inn.get("batting") or []:
+            if not isinstance(b, dict):
+                continue
+            clean_name = str(b.get("name") or "").strip() or "Unknown"
+            out_flag = bool(b.get("out"))
+            batting_rows.append(
+                {
+                    "name": clean_name,
+                    "nameAvailable": clean_name.lower() != "unknown",
+                    "runs": int(b.get("runs") or 0),
+                    "balls": int(b.get("balls") or 0),
+                    "fours": int(b.get("fours") or 0),
+                    "sixes": int(b.get("sixes") or 0),
+                    "strikeRate": str(b.get("strikeRate") or b.get("sr") or "0.0"),
+                    "out": out_flag,
+                    "dismissal": str(b.get("dismissal") or ("out" if out_flag else "not out")),
+                }
+            )
+        bowling_rows = []
+        for bw in inn.get("bowling") or []:
+            if not isinstance(bw, dict):
+                continue
+            clean_name = str(bw.get("name") or "").strip() or "Unknown"
+            bowling_rows.append(
+                {
+                    "name": clean_name,
+                    "nameAvailable": clean_name.lower() != "unknown",
+                    "overs": str(bw.get("overs") or "0"),
+                    "maidens": int(bw.get("maidens") or 0),
+                    "runs": int(bw.get("runs") or 0),
+                    "wickets": int(bw.get("wickets") or 0),
+                    "economy": str(bw.get("economy") or bw.get("econ") or "0.0"),
+                }
+            )
+        normalized.append(
+            {
+                "inning": int(inn.get("inning") or idx),
+                "battingRuns": int(inn.get("battingRuns") or inn.get("batting_runs") or 0),
+                "battingBalls": int(inn.get("battingBalls") or inn.get("batting_balls") or 0),
+                "extras": int(inn.get("extras") or 0),
+                "batting": batting_rows,
+                "bowling": bowling_rows,
+            }
+        )
+    return normalized
+
+
+def _build_over_summaries(deliveries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    grouped: dict[tuple[int, int], dict[str, Any]] = {}
+    for d in deliveries:
+        inn = int(d.get("innings") or 1)
+        ov = int(d.get("over") or 1)
+        key = (inn, ov)
+        entry = grouped.get(key)
+        if entry is None:
+            entry = {
+                "innings": inn,
+                "teamSide": d.get("teamSide"),
+                "over": ov,
+                "runs": 0,
+                "legalBalls": 0,
+                "extrasCount": 0,
+                "deliveries": [],
+            }
+            grouped[key] = entry
+        entry["runs"] += int(d.get("runs") or 0)
+        if d.get("isLegal", True):
+            entry["legalBalls"] += 1
+        if d.get("extraType"):
+            entry["extrasCount"] += 1
+        entry["deliveries"].append(d)
+    return [grouped[k] for k in sorted(grouped.keys())]
+
+
+def _overs_to_balls(overs: Any) -> int:
+    text = str(overs or "0").strip()
+    if not text:
+        return 0
+    parts = text.split(".")
+    whole = int(parts[0]) if parts[0].isdigit() else 0
+    rem = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+    return whole * 6 + min(5, rem)
+
+
+def _to_camel_summary(summary: dict[str, Any]) -> dict[str, Any]:
+    competition = str(summary.get("competition") or "Cricket")
+    format_label, is_intl = _classify_format(competition)
+    return {
+        "id": summary["id"],
+        "externalId": summary["external_id"],
+        "slug": summary["slug"],
+        "matchSource": "REAL_LIVE",
+        "readOnly": True,
+        "home": summary["home"],
+        "away": summary["away"],
+        "homeLogo": summary.get("home_logo"),
+        "awayLogo": summary.get("away_logo"),
+        "homeSlug": re.sub(r"[^a-z0-9-]", "-", summary["home"].lower()).strip("-"),
+        "awaySlug": re.sub(r"[^a-z0-9-]", "-", summary["away"].lower()).strip("-"),
+        "name": summary["name"],
+        "shortTitle": summary["short_title"],
+        "series": summary["series"],
+        "competition": competition,
+        "competitionLogo": summary.get("competition_logo"),
+        "competitionSlug": re.sub(r"[^a-z0-9-]", "-", competition.lower()).strip("-"),
+        "competitionPopular": bool(summary.get("competition_popular", False)),
+        "country": summary.get("country"),
+        "formatLabel": format_label,
+        "isInternational": is_intl,
+        "rawStatus": summary.get("status_text") or summary.get("status") or "",
+        "status": summary["normalized_status"],
+        "statusText": summary.get("status_text") or summary.get("status") or "Scheduled",
+        "resultText": summary.get("result_text"),
+        "winner": summary.get("winner"),
+        "venue": None if summary.get("venue") == "Venue not supplied" else summary.get("venue"),
+        "venueCity": summary.get("venue_city"),
+        "scheduledTime": summary.get("date") or None,
+        "homeScoreText": summary.get("home_score_text") or "-",
+        "awayScoreText": summary.get("away_score_text") or "-",
+        "homeInnings": summary.get("home_innings") or [],
+        "awayInnings": summary.get("away_innings") or [],
+        "hasSuperOver": bool(summary.get("has_super_over", False)),
+        "coverageMlive": bool(summary.get("coverage_mlive", False)),
+        "hasBallByBall": bool(summary.get("has_ball_by_ball", False)),
+        "source": "sportscore",
+        "attribution": SPORTSCORE_ATTRIBUTION,
+        "attributionUrl": SPORTSCORE_ATTRIBUTION_URL,
+        "fetchedAt": summary["fetched_at"],
+    }
+
+
+def _compute_analytics(
+    camel_summary: dict[str, Any],
+    deliveries: list[dict[str, Any]],
+    over_summaries: list[dict[str, Any]],
+) -> dict[str, Any]:
+    fours = sixes = dots = wides = no_balls = byes = leg_byes = 0
+    for d in deliveries:
+        ex = str(d.get("extraType") or "").upper()
+        runs = int(d.get("runs") or 0)
+        if ex == "WD":
+            wides += 1
+        elif ex == "NB":
+            no_balls += 1
+        elif ex == "B":
+            byes += 1
+        elif ex == "LB":
+            leg_byes += 1
+        elif runs == 4:
+            fours += 1
+        elif runs >= 6:
+            sixes += 1
+        elif runs == 0:
+            dots += 1
+
+    home_main = [i for i in camel_summary.get("homeInnings") or [] if not i.get("superOver")]
+    away_main = [i for i in camel_summary.get("awayInnings") or [] if not i.get("superOver")]
+    crr: Optional[float] = None
+    active_list = away_main if len(away_main) >= len(home_main) and away_main else home_main
+    if active_list:
+        last_inn = active_list[-1]
+        balls = _overs_to_balls(last_inn.get("overs"))
+        if balls > 0:
+            crr = round((int(last_inn.get("runs") or 0) * 6) / balls, 2)
+
+    key_overs = [
+        {
+            "innings": ov["innings"],
+            "over": ov["over"],
+            "runs": ov["runs"],
+            "reason": "Maiden over" if ov["runs"] == 0 else f"Big over ({ov['runs']} runs)",
+        }
+        for ov in sorted(over_summaries, key=lambda x: x["runs"], reverse=True)
+        if ov["runs"] >= 15 or (ov["runs"] == 0 and ov["legalBalls"] >= 6)
+    ][:6]
+
+    return {
+        "currentRunRate": crr,
+        "target": None,
+        "runsNeeded": None,
+        "ballsRemaining": None,
+        "requiredRunRate": None,
+        "projectedTotal": None,
+        "projectedLabel": None,
+        "totalDeliveriesLogged": len(deliveries),
+        "boundariesFour": fours,
+        "boundariesSix": sixes,
+        "dotBalls": dots,
+        "wides": wides,
+        "noBalls": no_balls,
+        "byes": byes,
+        "legByes": leg_byes,
+        "totalExtrasCount": wides + no_balls + byes + leg_byes,
+        "winProbabilityEstimate": None,
+        "keyOverHighlights": key_overs,
+    }
+
+
+def _enrich_detail_payload(
+    raw_match: dict[str, Any],
+    summary: dict[str, Any],
+    deliveries: list[dict[str, Any]],
+    prev_detail: Optional[dict[str, Any]],
+    provider_updated_at: Any,
+) -> dict[str, Any]:
+    for d in deliveries:
+        if not d.get("displayOutcome"):
+            d["displayOutcome"] = _format_combined_outcome(
+                int(d.get("runs") or 0),
+                str(d.get("extraType") or ""),
+                bool(d.get("isWicket") is True),
+            )
+    scorecard = _normalize_scorecard_detail(raw_match) or list((prev_detail or {}).get("scorecard") or [])
+    over_summaries = _build_over_summaries(deliveries)
+    worm = (raw_match.get("cricket_worm") or {}).get("innings") or (prev_detail or {}).get("worm") or []
+    manhattan = (
+        (raw_match.get("cricket_manhattan") or {}).get("innings")
+        or (prev_detail or {}).get("manhattan")
+        or []
+    )
+    odds = (raw_match.get("odds") or {}).get("markets") or []
+    camel_summary = _to_camel_summary(summary)
+    field_availability = {
+        "scores": bool(camel_summary["homeInnings"] or camel_summary["awayInnings"]),
+        "scorecard": bool(scorecard),
+        "ballByBall": bool(deliveries),
+        "worm": bool(worm),
+        "manhattan": bool(manhattan),
+        "odds": bool(odds),
+        "venue": bool(camel_summary["venue"]),
+        "lineups": False,
+        "toss": False,
+        "perBallPlayers": False,
+        "perBallCommentaryText": False,
+        "perBallWickets": False,
+        "perBallTimestamps": False,
+        "incidents": bool(raw_match.get("incidents")),
+    }
+    unavailable_notes: list[str] = []
+    if not field_availability["ballByBall"]:
+        unavailable_notes.append(
+            "Ball-by-ball delivery data has not been published by SportScore for this match yet."
+        )
+    else:
+        unavailable_notes.append(
+            "SportScore ball-by-ball includes over, ball number, runs, and extras (WD/NB/B/LB), "
+            "but does not include per-ball batter/bowler names, wicket flags, commentary text, or timestamps."
+        )
+    if not field_availability["scorecard"]:
+        unavailable_notes.append(
+            "Batting and bowling scorecards are not currently supplied by SportScore for this fixture."
+        )
+    unavailable_notes.append("Playing XI / lineups are not supplied by SportScore for this fixture.")
+    unavailable_notes.append("Toss information is not exposed by the SportScore Cricket API.")
+
+    return {
+        "match": camel_summary,
+        "scorecard": scorecard,
+        "deliveries": deliveries,
+        "overSummaries": over_summaries,
+        "worm": worm,
+        "manhattan": manhattan,
+        "odds": odds,
+        "fieldAvailability": field_availability,
+        "analytics": _compute_analytics(camel_summary, deliveries, over_summaries),
+        "providerUpdatedAt": provider_updated_at,
+        "lastSeq": deliveries[-1]["seq"] if deliveries else 0,
+        "correctionCount": 0,
+        "unavailableNotes": unavailable_notes,
+        "lineups": [],
+        "playerImages": {},
+        "attribution": SPORTSCORE_ATTRIBUTION,
+        "attributionUrl": SPORTSCORE_ATTRIBUTION_URL,
+    }
+
+
 class SportScoreAdapter:
     """Centralized, quota-aware, single-flight SportScore adapter with exponential backoff."""
 
@@ -399,18 +721,13 @@ class SportScoreAdapter:
                     )
                     deliveries = [{**d, "seq": i + 1} for i, d in enumerate(merged)]
                     summary["has_ball_by_ball"] = True
-            detail = {
-                "match": summary,
-                "scorecard": (raw_match.get("scorecard") or {}).get("innings") or (prev_detail or {}).get("scorecard") or [],
-                "deliveries": deliveries,
-                "worm": (raw_match.get("cricket_worm") or {}).get("innings") or (prev_detail or {}).get("worm") or [],
-                "manhattan": (raw_match.get("cricket_manhattan") or {}).get("innings") or (prev_detail or {}).get("manhattan") or [],
-                "odds": (raw_match.get("odds") or {}).get("markets") or [],
-                "providerUpdatedAt": payload.get("updated"),
-                "lastSeq": deliveries[-1]["seq"] if deliveries else 0,
-                "attribution": SPORTSCORE_ATTRIBUTION,
-                "attributionUrl": SPORTSCORE_ATTRIBUTION_URL,
-            }
+            detail = _enrich_detail_payload(
+                raw_match,
+                summary,
+                deliveries,
+                prev_detail,
+                payload.get("updated"),
+            )
             self._detail_cache[slug] = (time.monotonic(), detail)
             return detail
 

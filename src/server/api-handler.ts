@@ -8,6 +8,7 @@ import {
   normalizeCricketMatch,
   type RawCricketMatch,
 } from "../lib/cricket-feed";
+import { normalizeRealMatchDetail } from "../lib/real-match-adapter";
 import {
   SPORTSCORE_ATTRIBUTION_TEXT,
   SPORTSCORE_ATTRIBUTION_URL,
@@ -3305,7 +3306,19 @@ export async function handleApiRequest(request: Request): Promise<Response> {
         });
       }
       const upstream = await fetchUpstreamJson(`/api/live/cricket/${encodeURIComponent(id)}`);
-      if (upstream.ok) return json(upstream.data);
+      if (upstream.ok) {
+        const normalized = normalizeRealMatchDetail(upstream.data);
+        if (normalized) {
+          return json({
+            available: true,
+            status: "connected",
+            ...normalized,
+            attribution: normalized.match.attribution,
+            attributionUrl: normalized.match.attributionUrl,
+          });
+        }
+        return json(upstream.data);
+      }
       return json({ error: { code: "NOT_FOUND", message: "Real cricket match not found." } }, 404);
     }
 

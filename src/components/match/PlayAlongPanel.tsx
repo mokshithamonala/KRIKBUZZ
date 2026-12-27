@@ -537,7 +537,7 @@ export function PlayAlongPanel({
                         const rounded = crrVal.toFixed(2);
                         eduList.push({
                           id: `${matchId}-edu-crr-${activeInn.inningNumber}-${rounded}`,
-                          prompt: `How is the Current Run Rate (${rounded}) calculated for ${activeInn.teamShort} (${activeInn.runs}/${activeInn.wickets} in ${activeInn.overs} ov)?`,
+                          prompt: `How is the Current Run Rate (${rounded}) calculated for ${activeInn.teamShort} (${activeInn.runs}/${activeInn.wickets} in ${activeInn.oversText} ov)?`,
                           options: [
                             "Total runs divided by overs bowled (in legal balls ÷ 6)",
                             "Boundaries divided by wickets lost",

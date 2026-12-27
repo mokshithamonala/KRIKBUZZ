@@ -602,14 +602,14 @@ export function BroadcastScoreboard({
                       : matchState.status === "UPCOMING"
                         ? "VS"
                         : matchState.status === "INNINGS_BREAK"
-                          ? /stumps|end of day/i.test(realDisplay.statusText)
+                          ? /stumps|end of day/i.test(realDisplay.statusText ?? "")
                             ? "STUMPS"
                             : "BREAK"
                           : matchState.status === "RAIN_DELAY"
                             ? "DELAY"
                             : "LIVE"
                     : heroBall.display === "—" && realDisplay
-                      ? realDisplay.statusText.toUpperCase().slice(0, 6)
+                      ? (realDisplay.statusText ?? "").toUpperCase().slice(0, 6)
                       : heroBall.display}
                 </motion.div>
               )}

@@ -1,9 +1,17 @@
 import {
+  classifySportScoreFormat,
+  classifySportScoreStatus,
+  computeRealMatchAnalytics,
+  formatCombinedOutcome,
   oversToBalls,
   type RealDeliveryEvent,
+  type RealFieldAvailability,
+  type RealInningsScore,
   type RealLineupPlayer,
   type RealMatchDetail,
+  type RealMatchLifecycle,
   type RealMatchSummary,
+  type RealOverSummary,
   type RealScorecardInnings,
 } from "@/lib/sportscore";
 import type { TeamCode } from "@/lib/demo-data";
@@ -168,8 +176,8 @@ export function deriveTeamShortCode(name: string): string {
     .toUpperCase();
 }
 
-function mapFormat(formatLabel: string): MatchFormat {
-  const f = formatLabel.toUpperCase();
+function mapFormat(formatLabel: string | undefined | null): MatchFormat {
+  const f = String(formatLabel ?? "").toUpperCase();
   if (f.includes("TEST") || f.includes("FIRST-CLASS")) return "TEST";
   if (f.includes("ODI") || f.includes("LIST A")) return "ODI";
   return "T20";
@@ -323,19 +331,629 @@ function buildBowlersMap(sc: RealScorecardInnings | undefined): Record<string, B
   return map;
 }
 
+const VALID_LIFECYCLES = new Set<RealMatchLifecycle>([
+  "Live",
+  "Innings Break",
+  "Delayed",
+  "Upcoming",
+  "Completed",
+  "Abandoned",
+  "Cancelled",
+]);
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function asString(value: unknown, fallback = ""): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return fallback;
+}
+
+function asNullableString(value: unknown): string | null {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed ? trimmed : null;
+  }
+  return null;
+}
+
+function asFiniteNumber(value: unknown, fallback = 0): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function normalizeInningsList(
+  rawList: unknown,
+  defaultTeamName: string,
+  defaultSide: "home" | "away",
+): RealInningsScore[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: RealInningsScore[] = [];
+  for (const item of rawList) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    const teamSideRaw = asString(rec["teamSide"] ?? rec["team_side"]).toLowerCase();
+    const teamSide: "home" | "away" =
+      teamSideRaw === "home" || teamSideRaw === "away" ? teamSideRaw : defaultSide;
+    out.push({
+      runs: Math.max(0, asFiniteNumber(rec["runs"], 0)),
+      wickets: Math.max(0, asFiniteNumber(rec["wickets"], 0)),
+      overs: asString(rec["overs"], "0"),
+      superOver: Boolean(rec["superOver"] ?? rec["super_over"] ?? false),
+      teamName: asString(rec["teamName"] ?? rec["team_name"], defaultTeamName),
+      teamSide,
+    });
+  }
+  return out;
+}
+
+function normalizeScorecardRows(rawScorecard: unknown): RealScorecardInnings[] {
+  if (!Array.isArray(rawScorecard)) return [];
+  return rawScorecard
+    .map((entry, idx): RealScorecardInnings | null => {
+      const inn = asRecord(entry);
+      if (!inn) return null;
+      const battingRaw = Array.isArray(inn["batting"]) ? inn["batting"] : [];
+      const bowlingRaw = Array.isArray(inn["bowling"]) ? inn["bowling"] : [];
+      return {
+        inning: Math.max(1, asFiniteNumber(inn["inning"], idx + 1)),
+        battingRuns: Math.max(0, asFiniteNumber(inn["battingRuns"] ?? inn["batting_runs"], 0)),
+        battingBalls: Math.max(0, asFiniteNumber(inn["battingBalls"] ?? inn["batting_balls"], 0)),
+        extras: Math.max(0, asFiniteNumber(inn["extras"], 0)),
+        batting: battingRaw
+          .map((bRaw) => {
+            const b = asRecord(bRaw);
+            if (!b) return null;
+            const cleanName = asString(b["name"]).trim() || "Unknown";
+            const outFlag = Boolean(b["out"]);
+            const nameAvailable =
+              typeof b["nameAvailable"] === "boolean"
+                ? b["nameAvailable"]
+                : cleanName.toLowerCase() !== "unknown";
+            return {
+              name: cleanName,
+              nameAvailable,
+              runs: Math.max(0, asFiniteNumber(b["runs"], 0)),
+              balls: Math.max(0, asFiniteNumber(b["balls"], 0)),
+              fours: Math.max(0, asFiniteNumber(b["fours"], 0)),
+              sixes: Math.max(0, asFiniteNumber(b["sixes"], 0)),
+              strikeRate: asString(b["strikeRate"] ?? b["sr"], "0.0"),
+              out: outFlag,
+              dismissal: asString(b["dismissal"]).trim() || (outFlag ? "out" : "not out"),
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => x !== null),
+        bowling: bowlingRaw
+          .map((bwRaw) => {
+            const bw = asRecord(bwRaw);
+            if (!bw) return null;
+            const cleanName = asString(bw["name"]).trim() || "Unknown";
+            const nameAvailable =
+              typeof bw["nameAvailable"] === "boolean"
+                ? bw["nameAvailable"]
+                : cleanName.toLowerCase() !== "unknown";
+            const row = {
+              name: cleanName,
+              nameAvailable,
+              overs: asString(bw["overs"], "0"),
+              maidens: Math.max(0, asFiniteNumber(bw["maidens"], 0)),
+              runs: Math.max(0, asFiniteNumber(bw["runs"], 0)),
+              wickets: Math.max(0, asFiniteNumber(bw["wickets"], 0)),
+              economy: asString(bw["economy"] ?? bw["econ"], "0.0"),
+            };
+            const widesVal = bw["wides"];
+            const noBallsVal = bw["noBalls"] ?? bw["no_balls"];
+            return {
+              ...row,
+              ...(typeof widesVal === "number" ? { wides: widesVal } : {}),
+              ...(typeof noBallsVal === "number" ? { noBalls: noBallsVal } : {}),
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => x !== null),
+      };
+    })
+    .filter((x): x is RealScorecardInnings => x !== null);
+}
+
+function normalizeDeliveriesList(rawDeliveries: unknown, matchId: string): RealDeliveryEvent[] {
+  if (!Array.isArray(rawDeliveries)) return [];
+  const out: RealDeliveryEvent[] = [];
+  rawDeliveries.forEach((rawItem, idx) => {
+    const d = asRecord(rawItem);
+    if (!d) return;
+    const innings = Math.max(1, asFiniteNumber(d["innings"], 1));
+    const over = Math.max(1, asFiniteNumber(d["over"], 1));
+    const ballInOver = Math.max(1, asFiniteNumber(d["ballInOver"] ?? d["ball_in_over"], 1));
+    const extraRaw = asString(d["extraType"] ?? d["extra_type"]).toUpperCase();
+    const extraType: RealDeliveryEvent["extraType"] =
+      extraRaw === "WD" || extraRaw === "NB" || extraRaw === "B" || extraRaw === "LB"
+        ? extraRaw
+        : "";
+    const runs = Math.max(0, asFiniteNumber(d["runs"], 0));
+    const isLegal =
+      typeof d["isLegal"] === "boolean"
+        ? d["isLegal"]
+        : typeof d["is_legal"] === "boolean"
+          ? d["is_legal"]
+          : extraType !== "WD" && extraType !== "NB";
+    const isWicketRaw = d["isWicket"] ?? d["is_wicket"];
+    const isWicket: boolean | null = typeof isWicketRaw === "boolean" ? isWicketRaw : null;
+    const rawOutcome = asString(d["outcome"]);
+    const outcome: RealDeliveryEvent["outcome"] =
+      rawOutcome === "0" ||
+      rawOutcome === "1" ||
+      rawOutcome === "2" ||
+      rawOutcome === "3" ||
+      rawOutcome === "4" ||
+      rawOutcome === "6" ||
+      rawOutcome === "W" ||
+      rawOutcome === "WD" ||
+      rawOutcome === "NB" ||
+      rawOutcome === "B" ||
+      rawOutcome === "LB"
+        ? rawOutcome
+        : isWicket === true
+          ? "W"
+          : extraType !== ""
+            ? extraType
+            : runs >= 6
+              ? "6"
+              : runs >= 4
+                ? "4"
+                : runs === 3
+                  ? "3"
+                  : runs === 2
+                    ? "2"
+                    : runs === 1
+                      ? "1"
+                      : "0";
+    const displayOutcome =
+      asNullableString(d["displayOutcome"] ?? d["display_outcome"]) ??
+      formatCombinedOutcome(runs, extraType, isWicket === true);
+    const sideRaw = asString(d["teamSide"] ?? d["team_side"]).toLowerCase();
+    const teamSide: "home" | "away" | null =
+      sideRaw === "home" || sideRaw === "away" ? sideRaw : null;
+    const overLabel =
+      asNullableString(d["overLabel"] ?? d["over_label"]) ??
+      `${Math.max(0, over - 1)}.${ballInOver}`;
+
+    out.push({
+      deliveryId:
+        asNullableString(d["deliveryId"] ?? d["delivery_id"]) ??
+        `${matchId}:inn${innings}:ov${over}:idx${idx + 1}`,
+      seq: asFiniteNumber(d["seq"], idx + 1),
+      matchId: asString(d["matchId"] ?? d["match_id"], matchId),
+      matchSource: "REAL_LIVE",
+      innings,
+      teamSide,
+      teamName: asNullableString(d["teamName"] ?? d["team_name"]),
+      over,
+      ballInOver,
+      deliveryIndexInOver: Math.max(
+        1,
+        asFiniteNumber(d["deliveryIndexInOver"] ?? d["delivery_index_in_over"], idx + 1),
+      ),
+      overLabel,
+      runs,
+      extraType,
+      isLegal,
+      outcome,
+      displayOutcome,
+      scoreAfterInnings: Math.max(
+        0,
+        asFiniteNumber(d["scoreAfterInnings"] ?? d["score_after_innings"], 0),
+      ),
+      scoreAfterAvailable: true,
+      batsman: asNullableString(d["batsman"]),
+      bowler: asNullableString(d["bowler"]),
+      nonStriker: asNullableString(d["nonStriker"] ?? d["non_striker"]),
+      isWicket,
+      dismissalType: asNullableString(d["dismissalType"] ?? d["dismissal_type"]),
+      commentary: asNullableString(d["commentary"]),
+      timestamp: asNullableString(d["timestamp"]),
+    });
+  });
+  return out;
+}
+
+function deriveOverSummariesFromDeliveries(deliveries: RealDeliveryEvent[]): RealOverSummary[] {
+  if (deliveries.length === 0) return [];
+  const grouped = new Map<string, RealOverSummary>();
+  const ordered = [...deliveries].sort((a, b) => a.seq - b.seq);
+  for (const d of ordered) {
+    const key = `${d.innings}-${d.over}`;
+    let ov = grouped.get(key);
+    if (!ov) {
+      ov = {
+        innings: d.innings,
+        teamSide: d.teamSide,
+        over: d.over,
+        runs: 0,
+        legalBalls: 0,
+        extrasCount: 0,
+        deliveries: [],
+      };
+      grouped.set(key, ov);
+    }
+    ov.runs += d.runs;
+    if (d.isLegal) ov.legalBalls += 1;
+    if (d.extraType) ov.extrasCount += 1;
+    ov.deliveries.push(d);
+  }
+  return Array.from(grouped.values()).sort((a, b) => a.innings - b.innings || a.over - b.over);
+}
+
+/**
+ * Normalizes any `/api/live/cricket/:id` detail payload — whether full camelCase
+ * from the unified Node SSR gateway or snake_case/partial from the Python FastAPI
+ * Render backend — into a complete, strictly typed `RealMatchDetail`.
+ */
+export function normalizeRealMatchDetail(raw: unknown): RealMatchDetail | null {
+  const root = asRecord(raw);
+  if (!root) return null;
+  const mRaw = asRecord(root["match"]);
+  if (!mRaw) return null;
+
+  const id = asString(mRaw["id"]).trim();
+  if (!id) return null;
+
+  const home = asString(mRaw["home"], "Home Team").trim() || "Home Team";
+  const away = asString(mRaw["away"], "Away Team").trim() || "Away Team";
+  const competition =
+    asString(mRaw["competition"] ?? mRaw["series"], "Cricket").trim() || "Cricket";
+  const inferredFormat = classifySportScoreFormat(competition);
+  const rawFormatLabel = asNullableString(
+    mRaw["formatLabel"] ?? mRaw["format_label"] ?? mRaw["match_type"],
+  );
+  const formatLabel =
+    rawFormatLabel && rawFormatLabel.toUpperCase() !== "CRICKET"
+      ? rawFormatLabel
+      : inferredFormat.formatLabel;
+
+  const sourceRaw = asString(mRaw["source"], "sportscore").toLowerCase();
+  const source: RealMatchSummary["source"] =
+    sourceRaw === "sportmonks"
+      ? "sportmonks"
+      : sourceRaw === "cricapi" || sourceRaw === "cricketdata"
+        ? "cricapi"
+        : "sportscore";
+
+  const statusText =
+    asString(mRaw["statusText"] ?? mRaw["status_text"] ?? mRaw["status"], "Scheduled").trim() ||
+    "Scheduled";
+  const rawStatusCandidate = asString(
+    mRaw["rawStatus"] ?? mRaw["normalized_status"] ?? mRaw["status"],
+    statusText,
+  );
+  const resultText = asNullableString(mRaw["resultText"] ?? mRaw["result_text"]);
+
+  const candidateLifecycle = asString(mRaw["status"]);
+  const normalizedLifecycleRaw = asString(mRaw["normalized_status"]);
+  let status: RealMatchLifecycle;
+  if (VALID_LIFECYCLES.has(candidateLifecycle as RealMatchLifecycle)) {
+    status = candidateLifecycle as RealMatchLifecycle;
+  } else if (VALID_LIFECYCLES.has(normalizedLifecycleRaw as RealMatchLifecycle)) {
+    status = normalizedLifecycleRaw as RealMatchLifecycle;
+  } else {
+    status = classifySportScoreStatus(rawStatusCandidate, statusText, resultText);
+  }
+
+  const homeInnings = normalizeInningsList(
+    mRaw["homeInnings"] ?? mRaw["home_innings"],
+    home,
+    "home",
+  );
+  const awayInnings = normalizeInningsList(
+    mRaw["awayInnings"] ?? mRaw["away_innings"],
+    away,
+    "away",
+  );
+
+  const fetchedAt =
+    asNullableString(mRaw["fetchedAt"] ?? mRaw["fetched_at"]) ??
+    asNullableString(root["providerUpdatedAt"]) ??
+    new Date().toISOString();
+
+  const slug =
+    asNullableString(mRaw["slug"] ?? mRaw["externalId"] ?? mRaw["external_id"]) ??
+    (id.startsWith("real:") ? id.slice(5) : id);
+
+  const scorecard = normalizeScorecardRows(root["scorecard"]);
+  const deliveries = normalizeDeliveriesList(root["deliveries"], id);
+  const rawOverSummaries = Array.isArray(root["overSummaries"])
+    ? (root["overSummaries"] as RealOverSummary[])
+    : [];
+  const overSummaries =
+    rawOverSummaries.length > 0 ? rawOverSummaries : deriveOverSummariesFromDeliveries(deliveries);
+
+  const worm = Array.isArray(root["worm"])
+    ? root["worm"]
+        .map((wRaw, idx) => {
+          const w = asRecord(wRaw);
+          if (!w) return null;
+          return {
+            inning: asFiniteNumber(w["inning"], idx + 1),
+            team: asString(w["team"]),
+            runs: Array.isArray(w["runs"])
+              ? w["runs"].filter((n): n is number => typeof n === "number" && Number.isFinite(n))
+              : [],
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null)
+    : [];
+
+  const manhattan = Array.isArray(root["manhattan"])
+    ? root["manhattan"]
+        .map((mEntry, idx) => {
+          const mn = asRecord(mEntry);
+          if (!mn) return null;
+          return {
+            inning: asFiniteNumber(mn["inning"], idx + 1),
+            team: asString(mn["team"]),
+            overs: Array.isArray(mn["overs"])
+              ? mn["overs"]
+                  .map((oRaw) => {
+                    const o = asRecord(oRaw);
+                    if (!o) return null;
+                    if (typeof o["over"] !== "number" || typeof o["runs"] !== "number") return null;
+                    return { over: o["over"], runs: o["runs"] };
+                  })
+                  .filter((x): x is { over: number; runs: number } => x !== null)
+              : [],
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null)
+    : [];
+
+  const odds: RealMatchDetail["odds"] = Array.isArray(root["odds"])
+    ? root["odds"]
+        .map((mkRaw) => {
+          const mk = asRecord(mkRaw);
+          if (!mk || !Array.isArray(mk["rows"])) return null;
+          const rows = mk["rows"]
+            .map((rRaw) => {
+              const r = asRecord(rRaw);
+              if (!r || typeof r["home"] !== "number" || typeof r["away"] !== "number") return null;
+              return {
+                company: asString(r["company"], "Provider"),
+                home: r["home"],
+                away: r["away"],
+              };
+            })
+            .filter((x): x is NonNullable<typeof x> => x !== null);
+          if (rows.length === 0) return null;
+          return {
+            key: asString(mk["key"], "market"),
+            label: asString(mk["label"], "Odds"),
+            rows,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null)
+    : [];
+
+  const hasBallByBall =
+    typeof mRaw["hasBallByBall"] === "boolean"
+      ? mRaw["hasBallByBall"] || deliveries.length > 0
+      : typeof mRaw["has_ball_by_ball"] === "boolean"
+        ? mRaw["has_ball_by_ball"] || deliveries.length > 0
+        : deliveries.length > 0;
+
+  const attribution =
+    asNullableString(mRaw["attribution"] ?? root["attribution"]) ??
+    (source === "sportmonks"
+      ? "Powered by Sportmonks"
+      : source === "cricapi"
+        ? "Powered by CricketData"
+        : "Powered by SportScore");
+  const attributionUrl =
+    asNullableString(mRaw["attributionUrl"] ?? mRaw["attribution_url"] ?? root["attributionUrl"]) ??
+    (source === "sportmonks"
+      ? "https://www.sportmonks.com/cricket-api/"
+      : source === "cricapi"
+        ? "https://cricketdata.org"
+        : "https://sportscore.com");
+
+  const summary: RealMatchSummary = {
+    id,
+    externalId: asString(mRaw["externalId"] ?? mRaw["external_id"], slug),
+    slug,
+    matchSource: "REAL_LIVE",
+    readOnly: true,
+    home,
+    away,
+    homeLogo: asNullableString(mRaw["homeLogo"] ?? mRaw["home_logo"]),
+    awayLogo: asNullableString(mRaw["awayLogo"] ?? mRaw["away_logo"]),
+    homeSlug: asString(
+      mRaw["homeSlug"] ?? mRaw["home_slug"],
+      home.toLowerCase().replace(/\s+/g, "-"),
+    ),
+    awaySlug: asString(
+      mRaw["awaySlug"] ?? mRaw["away_slug"],
+      away.toLowerCase().replace(/\s+/g, "-"),
+    ),
+    name: asString(mRaw["name"], `${home} vs ${away}, ${competition}`),
+    shortTitle: asString(mRaw["shortTitle"] ?? mRaw["short_title"], `${home} vs ${away}`),
+    series: asString(mRaw["series"], competition),
+    competition,
+    competitionLogo: asNullableString(mRaw["competitionLogo"] ?? mRaw["competition_logo"]),
+    competitionSlug: asString(mRaw["competitionSlug"] ?? mRaw["competition_slug"]),
+    competitionPopular: Boolean(mRaw["competitionPopular"] ?? mRaw["competition_popular"] ?? false),
+    country: asNullableString(mRaw["country"]),
+    formatLabel,
+    isInternational:
+      typeof mRaw["isInternational"] === "boolean"
+        ? mRaw["isInternational"]
+        : typeof mRaw["is_international"] === "boolean"
+          ? mRaw["is_international"]
+          : inferredFormat.isInternational,
+    rawStatus: rawStatusCandidate,
+    status,
+    statusText,
+    resultText,
+    winner: asNullableString(mRaw["winner"]),
+    venue: asNullableString(mRaw["venue"]),
+    venueCity: asNullableString(mRaw["venueCity"] ?? mRaw["venue_city"]),
+    scheduledTime: asNullableString(mRaw["scheduledTime"] ?? mRaw["date"]),
+    homeScoreText: asString(mRaw["homeScoreText"] ?? mRaw["home_score_text"], "-"),
+    awayScoreText: asString(mRaw["awayScoreText"] ?? mRaw["away_score_text"], "-"),
+    homeInnings,
+    awayInnings,
+    hasSuperOver:
+      typeof mRaw["hasSuperOver"] === "boolean"
+        ? mRaw["hasSuperOver"]
+        : typeof mRaw["has_super_over"] === "boolean"
+          ? mRaw["has_super_over"]
+          : [...homeInnings, ...awayInnings].some((inn) => inn.superOver),
+    coverageMlive: Boolean(mRaw["coverageMlive"] ?? mRaw["coverage_mlive"] ?? false),
+    hasBallByBall,
+    toss: asNullableString(mRaw["toss"]),
+    playerOfMatch: asNullableString(mRaw["playerOfMatch"] ?? mRaw["player_of_match"]),
+    source,
+    attribution,
+    attributionUrl,
+    fetchedAt,
+  };
+
+  const lineups: RealLineupPlayer[] = Array.isArray(root["lineups"])
+    ? (root["lineups"] as RealLineupPlayer[])
+    : [];
+
+  const faRaw = asRecord(root["fieldAvailability"]);
+  const fieldAvailability: RealFieldAvailability = faRaw
+    ? {
+        scores: Boolean(faRaw["scores"]),
+        scorecard: Boolean(faRaw["scorecard"]),
+        ballByBall: Boolean(faRaw["ballByBall"]),
+        worm: Boolean(faRaw["worm"]),
+        manhattan: Boolean(faRaw["manhattan"]),
+        odds: Boolean(faRaw["odds"]),
+        venue: Boolean(faRaw["venue"]),
+        lineups: Boolean(faRaw["lineups"]),
+        toss: Boolean(faRaw["toss"]),
+        perBallPlayers: Boolean(faRaw["perBallPlayers"]),
+        perBallCommentaryText: Boolean(faRaw["perBallCommentaryText"]),
+        perBallWickets: Boolean(faRaw["perBallWickets"]),
+        perBallTimestamps: Boolean(faRaw["perBallTimestamps"]),
+        incidents: Boolean(faRaw["incidents"]),
+        ...(faRaw["partnerships"] !== undefined
+          ? { partnerships: Boolean(faRaw["partnerships"]) }
+          : {}),
+        ...(faRaw["fallOfWickets"] !== undefined
+          ? { fallOfWickets: Boolean(faRaw["fallOfWickets"]) }
+          : {}),
+      }
+    : {
+        scores: homeInnings.length > 0 || awayInnings.length > 0,
+        scorecard: scorecard.length > 0,
+        ballByBall: deliveries.length > 0,
+        worm: worm.length > 0,
+        manhattan: manhattan.length > 0,
+        odds: odds.length > 0,
+        venue: Boolean(summary.venue),
+        lineups: lineups.length > 0,
+        toss: Boolean(root["toss"] ?? summary.toss),
+        perBallPlayers: deliveries.some((d) => Boolean(d.batsman || d.bowler)),
+        perBallCommentaryText: deliveries.some((d) => Boolean(d.commentary)),
+        perBallWickets: deliveries.some((d) => d.isWicket !== null),
+        perBallTimestamps: deliveries.some((d) => Boolean(d.timestamp)),
+        incidents: false,
+      };
+
+  const analyticsRaw = asRecord(root["analytics"]);
+  const analytics =
+    analyticsRaw && typeof analyticsRaw["totalExtrasCount"] === "number"
+      ? (analyticsRaw as unknown as RealMatchDetail["analytics"])
+      : computeRealMatchAnalytics(summary, deliveries, overSummaries, odds);
+
+  const unavailableNotes: string[] = Array.isArray(root["unavailableNotes"])
+    ? root["unavailableNotes"].filter((n): n is string => typeof n === "string")
+    : (() => {
+        const notes: string[] = [];
+        const providerLabel =
+          source === "sportmonks"
+            ? "Sportmonks"
+            : source === "cricapi"
+              ? "CricketData"
+              : "SportScore";
+        if (!fieldAvailability.ballByBall) {
+          notes.push(
+            `Ball-by-ball delivery data has not been published by ${providerLabel} for this match yet.`,
+          );
+        }
+        if (!fieldAvailability.scorecard) {
+          notes.push(
+            `Batting and bowling scorecards are not currently supplied by ${providerLabel} for this fixture.`,
+          );
+        }
+        if (!fieldAvailability.lineups) {
+          notes.push(`Playing XI / lineups are not supplied by ${providerLabel} for this fixture.`);
+        }
+        return notes;
+      })();
+
+  const playerImagesRaw = asRecord(root["playerImages"]);
+  const playerImages: Record<string, string> = {};
+  if (playerImagesRaw) {
+    for (const [k, v] of Object.entries(playerImagesRaw)) {
+      if (typeof v === "string" && v.trim()) playerImages[k] = v;
+    }
+  }
+
+  return {
+    match: summary,
+    scorecard,
+    deliveries,
+    overSummaries,
+    worm,
+    manhattan,
+    odds,
+    fieldAvailability,
+    analytics,
+    providerUpdatedAt: asNullableString(root["providerUpdatedAt"]),
+    lastSeq:
+      typeof root["lastSeq"] === "number"
+        ? root["lastSeq"]
+        : deliveries.length > 0
+          ? deliveries[deliveries.length - 1]!.seq
+          : 0,
+    correctionCount: Math.max(0, asFiniteNumber(root["correctionCount"], 0)),
+    unavailableNotes,
+    toss: asNullableString(root["toss"]) ?? summary.toss ?? null,
+    playerOfMatch: asNullableString(root["playerOfMatch"]) ?? summary.playerOfMatch ?? null,
+    lineups,
+    playerImages,
+    activeStrikerName: asNullableString(root["activeStrikerName"]),
+    activeNonStrikerName: asNullableString(root["activeNonStrikerName"]),
+    activeBowlerName: asNullableString(root["activeBowlerName"]),
+    fallOfWickets: Array.isArray(root["fallOfWickets"])
+      ? (root["fallOfWickets"] as NonNullable<RealMatchDetail["fallOfWickets"]>)
+      : [],
+    partnerships: Array.isArray(root["partnerships"])
+      ? (root["partnerships"] as NonNullable<RealMatchDetail["partnerships"]>)
+      : [],
+  };
+}
+
 export function adaptRealMatchDetail(
-  detail: RealMatchDetail,
+  rawDetail: RealMatchDetail,
   options?: { stale?: boolean; delayedMessage?: string | null },
 ): AdaptedRealMatch {
+  const detail = normalizeRealMatchDetail(rawDetail) ?? rawDetail;
   const m = detail.match;
-  const homeShort = deriveTeamShortCode(m.home);
-  const awayShort = deriveTeamShortCode(m.away);
+  const homeShort = deriveTeamShortCode(m.home ?? "Home");
+  const awayShort = deriveTeamShortCode(m.away ?? "Away");
   const format = mapFormat(m.formatLabel);
   const maxOvers = format === "ODI" ? 50 : format === "TEST" ? 90 : 20;
   const status = mapDetailedStatus(m.status);
+  const homeInningsList = Array.isArray(m.homeInnings) ? m.homeInnings : [];
+  const awayInningsList = Array.isArray(m.awayInnings) ? m.awayInnings : [];
 
   // Build chronologically ordered innings list across scorecard / innings scores / deliveries
-  const homeMainRaw = m.homeInnings
+  const homeMainRaw = homeInningsList
     .filter((inn) => !inn.superOver)
     .map((inn) => ({
       teamSide: "home" as const,
@@ -346,7 +964,7 @@ export function adaptRealMatchDetail(
       overs: inn.overs,
       superOver: false,
     }));
-  const awayMainRaw = m.awayInnings
+  const awayMainRaw = awayInningsList
     .filter((inn) => !inn.superOver)
     .map((inn) => ({
       teamSide: "away" as const,
@@ -358,7 +976,7 @@ export function adaptRealMatchDetail(
       superOver: false,
     }));
   const superOverScores = [
-    ...m.homeInnings
+    ...homeInningsList
       .filter((inn) => inn.superOver)
       .map((inn) => ({
         teamSide: "home" as const,
@@ -369,7 +987,7 @@ export function adaptRealMatchDetail(
         overs: inn.overs,
         superOver: true,
       })),
-    ...m.awayInnings
+    ...awayInningsList
       .filter((inn) => inn.superOver)
       .map((inn) => ({
         teamSide: "away" as const,
@@ -664,8 +1282,8 @@ export function adaptRealMatchDetail(
   const inn1State = inningsStates.length >= 2 ? inningsStates[0]! : null;
   const activeTabMeta = inningsTabs[inningsTabs.length - 1]!;
 
-  const homeMain = m.homeInnings.filter((i) => !i.superOver);
-  const awayMain = m.awayInnings.filter((i) => !i.superOver);
+  const homeMain = homeInningsList.filter((i) => !i.superOver);
+  const awayMain = awayInningsList.filter((i) => !i.superOver);
   const homeMainLast = homeMain[homeMain.length - 1];
   const awayMainLast = awayMain[awayMain.length - 1];
 
