@@ -4,7 +4,18 @@
  * Access tokens remain strictly in JS memory via `setAccessToken`.
  */
 
-import { WS_BASE_URL, gatewayRequest, isWsConfigured, setAccessToken } from "./client";
+import {
+  API_BASE_URL,
+  ApiError,
+  WS_BASE_URL,
+  executeRequest,
+  gatewayRequest,
+  isBackendConfigured,
+  isWsConfigured,
+  setAccessToken,
+  type RequestOptions,
+} from "./client";
+import { getFreshnessLabel, normalizeCricketMatch, type RawCricketMatch } from "../cricket-feed";
 import type { RealDeliveryEvent, RealMatchDetail } from "../sportscore";
 import type { AIAskPayload, AIAskResult, DemoSessionResponse } from "./types";
 
@@ -327,42 +338,204 @@ export interface MatchPollItem {
   closedAt?: string | null;
 }
 
+/**
+ * Normalizes any `/api/live/cricket` response — whether from the unified SSR Node
+ * gateway (Sportmonks/SportScore) or directly from the Python FastAPI Render backend
+ * (CricAPI or SportScore) — so `normalized_status`, `scores`, `counts`, and
+ * `freshness_label` are always populated and matches never silently vanish.
+ */
+export function normalizeLiveCricketResponse(raw: LiveCricketResponse): LiveCricketResponse {
+  const rawList = Array.isArray(raw?.matches) ? raw.matches : [];
+  const matches: LiveCricketMatch[] = rawList.map((item) => {
+    const alreadyNormalized = Boolean(item.normalized_status) && Array.isArray(item.scores);
+    if (alreadyNormalized) {
+      return {
+        ...item,
+        id: String(item.id || item.external_id || item.name),
+        external_id: String(item.external_id || item.id || item.name),
+      };
+    }
+    const norm = normalizeCricketMatch(item as unknown as RawCricketMatch);
+    const resolvedStatus = item.normalized_status ?? norm.status;
+    return {
+      ...item,
+      id: item.id || norm.id,
+      external_id: item.external_id || norm.id,
+      name: item.name || norm.name,
+      short_title: item.short_title || norm.shortTitle,
+      series: item.series || norm.series,
+      format_label: item.format_label || norm.formatLabel,
+      is_international: item.is_international ?? norm.isInternational,
+      status: item.status || norm.statusText,
+      normalized_status: resolvedStatus,
+      winner: item.winner ?? norm.winner,
+      margin: item.margin ?? norm.margin,
+      venue: item.venue || norm.venue,
+      date: item.date || norm.date,
+      teams: Array.isArray(item.teams) && item.teams.length > 0 ? item.teams : norm.teams,
+      scores: Array.isArray(item.scores) && item.scores.length > 0 ? item.scores : norm.scores,
+      match_started:
+        item.match_started ??
+        (resolvedStatus === "Live" ||
+          resolvedStatus === "Innings Break" ||
+          resolvedStatus === "Delayed" ||
+          resolvedStatus === "Completed"),
+      match_ended:
+        item.match_ended ??
+        (resolvedStatus === "Completed" ||
+          resolvedStatus === "Abandoned" ||
+          resolvedStatus === "Cancelled"),
+      has_ball_by_ball: item.has_ball_by_ball ?? norm.hasBallByBall,
+      source: item.source || norm.source,
+      fetched_at: item.fetched_at ?? norm.fetchedAt ?? raw.fetched_at ?? null,
+    };
+  });
+
+  const live = matches.filter((m) => m.normalized_status === "Live").length;
+  const upcoming = matches.filter((m) => m.normalized_status === "Upcoming").length;
+  const completed = matches.filter((m) => m.normalized_status === "Completed").length;
+  const counts = raw.counts ?? {
+    total: matches.length,
+    live,
+    upcoming,
+    completed,
+  };
+  const available = Boolean(raw.available) || matches.length > 0;
+  const status = raw.status || (matches.length > 0 ? "connected" : "no_live_matches");
+  const isCricApi =
+    raw.provider === "cricapi" ||
+    raw.provider === "cricketdata" ||
+    matches.some((m) => m.source === "cricketdata");
+
+  return {
+    ...raw,
+    available,
+    status,
+    matches,
+    counts,
+    freshness_label:
+      raw.freshness_label ??
+      getFreshnessLabel({
+        available,
+        status,
+        stale: Boolean(raw.stale),
+        fetched_at: raw.fetched_at ?? null,
+        matches,
+      }),
+    attribution:
+      raw.attribution ?? (isCricApi ? "Powered by CricketData" : "Powered by SportScore"),
+    attribution_url:
+      raw.attribution_url ?? (isCricApi ? "https://cricketdata.org" : "https://sportscore.com"),
+  };
+}
+
+/**
+ * Prefers the same-origin `/api/live/cricket*` gateway (which serves full Sportmonks +
+ * SportScore discovery, `overSummaries`, `displayOutcome`, and `/commentary`) and
+ * automatically falls back to `VITE_API_BASE_URL` (Render FastAPI) if same-origin is
+ * unavailable (e.g., static-only hosting) or returns an HTML/non-JSON response.
+ */
+async function liveCricketRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  if (typeof window === "undefined") {
+    return gatewayRequest<T>(normalizedPath, options);
+  }
+  try {
+    const res = await executeRequest<T>(normalizedPath, options, false);
+    if (res && typeof res === "object") {
+      return res;
+    }
+    throw new ApiError(
+      "Invalid JSON response from same-origin live cricket API",
+      502,
+      "BAD_GATEWAY",
+    );
+  } catch (sameOriginErr) {
+    // Respect explicit caller aborts
+    if (options.signal?.aborted) throw sameOriginErr;
+    if (!isBackendConfigured()) throw sameOriginErr;
+    return executeRequest<T>(`${API_BASE_URL}${normalizedPath}`, options, false);
+  }
+}
+
 export const hackathonApi = {
   health: () => gatewayRequest<{ status: string }>("/api/health", { timeoutMs: 12_000 }),
 
   servicesHealth: () =>
     gatewayRequest<ServicesHealthResponse>("/api/health/services", { timeoutMs: 15_000 }),
 
-  liveCricket: () =>
-    gatewayRequest<LiveCricketResponse>("/api/live/cricket", { timeoutMs: 15_000 }),
+  liveCricket: async (): Promise<LiveCricketResponse> => {
+    try {
+      const sameOrigin = await liveCricketRequest<LiveCricketResponse>("/api/live/cricket", {
+        timeoutMs: 15_000,
+      });
+      const normalized = normalizeLiveCricketResponse(sameOrigin);
+      // If same-origin succeeded but returned no matches and a separate backend is configured,
+      // check the external backend once as a fallback before reporting empty.
+      if (
+        normalized.matches.length === 0 &&
+        isBackendConfigured() &&
+        typeof window !== "undefined"
+      ) {
+        try {
+          const fallback = await executeRequest<LiveCricketResponse>(
+            `${API_BASE_URL}/api/live/cricket`,
+            { timeoutMs: 15_000 },
+            false,
+          );
+          if (fallback && typeof fallback === "object") {
+            const normFallback = normalizeLiveCricketResponse(fallback);
+            if (normFallback.matches.length > 0) return normFallback;
+          }
+        } catch {
+          // Keep same-origin response if fallback fails
+        }
+      }
+      return normalized;
+    } catch (err) {
+      if (!isBackendConfigured()) throw err;
+      const fallback = await executeRequest<LiveCricketResponse>(
+        `${API_BASE_URL}/api/live/cricket`,
+        { timeoutMs: 15_000 },
+        false,
+      );
+      return normalizeLiveCricketResponse(fallback);
+    }
+  },
 
   liveCricketDetail: (matchId: string, signal?: AbortSignal) =>
-    gatewayRequest<RealCricketDetailResponse>(`/api/live/cricket/${encodeURIComponent(matchId)}`, {
-      timeoutMs: 15_000,
-      ...(signal ? { signal } : {}),
-    }),
+    liveCricketRequest<RealCricketDetailResponse>(
+      `/api/live/cricket/${encodeURIComponent(matchId)}`,
+      {
+        timeoutMs: 15_000,
+        ...(signal ? { signal } : {}),
+      },
+    ),
 
   liveCricketBalls: (matchId: string, since = 0) =>
-    gatewayRequest<RealCricketBallsResponse>(
+    liveCricketRequest<RealCricketBallsResponse>(
       `/api/live/cricket/${encodeURIComponent(matchId)}/balls?since=${Math.max(0, Math.floor(since))}`,
       { timeoutMs: 15_000 },
     ),
 
   liveCricketAsk: (matchId: string, question: string) =>
-    gatewayRequest<RealCricketAskResponse>(`/api/live/cricket/${encodeURIComponent(matchId)}/ask`, {
-      method: "POST",
-      body: { question },
-      timeoutMs: 20_000,
-    }),
+    liveCricketRequest<RealCricketAskResponse>(
+      `/api/live/cricket/${encodeURIComponent(matchId)}/ask`,
+      {
+        method: "POST",
+        body: { question },
+        timeoutMs: 20_000,
+      },
+    ),
 
   liveCricketCommentaryGet: (matchId: string, signal?: AbortSignal) =>
-    gatewayRequest<RealCricketCommentaryResponse>(
+    liveCricketRequest<RealCricketCommentaryResponse>(
       `/api/live/cricket/${encodeURIComponent(matchId)}/commentary`,
       { timeoutMs: 12_000, ...(signal ? { signal } : {}) },
     ),
 
   liveCricketCommentary: (matchId: string, deliveryIds: string[]) =>
-    gatewayRequest<RealCricketCommentaryResponse>(
+    liveCricketRequest<RealCricketCommentaryResponse>(
       `/api/live/cricket/${encodeURIComponent(matchId)}/commentary`,
       {
         method: "POST",

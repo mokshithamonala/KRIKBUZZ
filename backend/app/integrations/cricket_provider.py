@@ -100,23 +100,108 @@ class CricketProviderAdapter:
             "last_error": self._last_error,
         }
 
+    def _classify_status(self, status_text: str, started: bool, ended: bool) -> str:
+        s = status_text.strip().lower()
+        if "cancel" in s:
+            return "Cancelled"
+        if "abandoned" in s or "no result" in s or "washed out" in s:
+            return "Abandoned"
+        if (
+            ended
+            or "won by" in s
+            or "beat " in s
+            or "match tied" in s
+            or "tied" in s
+            or "match drawn" in s
+            or "drawn" in s
+            or "completed" in s
+            or "dls method" in s
+        ):
+            return "Completed"
+        if any(k in s for k in ("delayed", "rain", "wet outfield", "bad light", "interrupted", "postponed")):
+            return "Delayed"
+        if any(k in s for k in ("innings break", "tea break", "lunch break", "stumps", "drinks", "mid-innings")):
+            return "Innings Break"
+        if started or any(k in s for k in ("need ", "trail by", "lead by", "opt to", "elected to", "choose to", "chose to", "live", "batting")):
+            return "Live"
+        return "Upcoming"
+
+    def _normalize_cricapi_scores(self, raw_scores: list[Any], teams: list[str]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        used: set[str] = set()
+        for idx, sc in enumerate(raw_scores):
+            if not isinstance(sc, dict):
+                continue
+            raw_inn = str(sc.get("inning") or "").strip()
+            cleaned = raw_inn.lower().replace("inning 1", "").replace("inning 2", "").replace("inning", "").strip(" ,")
+            resolved = ""
+            if "," in cleaned:
+                parts = [p.strip() for p in cleaned.split(",") if p.strip()]
+                matched = []
+                for p in parts:
+                    found = next((t for t in teams if t.lower() == p or p in t.lower()), p.title())
+                    matched.append(found)
+                resolved = next((t for t in matched if t.lower() not in used), matched[-1] if matched else f"Innings {idx + 1}")
+            elif cleaned:
+                resolved = next((t for t in teams if t.lower() == cleaned or cleaned in t.lower()), cleaned.title())
+            elif idx < len(teams):
+                resolved = teams[idx]
+            else:
+                resolved = f"Innings {idx + 1}"
+            used.add(resolved.lower())
+            overs_val = sc.get("o")
+            overs_str = f"{int(overs_val)}.0" if isinstance(overs_val, (int, float)) and float(overs_val).is_integer() else str(overs_val if overs_val is not None else "0.0")
+            out.append({
+                "runs": int(sc.get("r") or 0),
+                "wickets": int(sc.get("w") or 0),
+                "overs": overs_str,
+                "inningLabel": resolved,
+                "teamName": resolved,
+            })
+        return out
+
     def _normalize_cricapi_match(self, raw: dict[str, Any]) -> dict[str, Any]:
         match_id = str(raw.get("id") or "")
+        raw_name = str(raw.get("name") or "Live Match").strip()
+        segments = [seg.strip() for seg in raw_name.split(",") if seg.strip()]
+        short_title = segments[0] if segments else raw_name
+        series = ", ".join(segments[1:]) if len(segments) > 1 else "Cricket Fixture"
         scores = raw.get("score") if isinstance(raw.get("score"), list) else []
-        teams = raw.get("teams") if isinstance(raw.get("teams"), list) else []
+        teams = [str(t) for t in (raw.get("teams") if isinstance(raw.get("teams"), list) else [])]
+        status_text = str(raw.get("status") or "").strip()
+        started = bool(raw.get("matchStarted", False))
+        ended = bool(raw.get("matchEnded", False))
+        norm_status = self._classify_status(status_text, started, ended)
+        raw_type = str(raw.get("matchType") or "t20").strip().upper()
+        name_low = raw_name.lower()
+        is_domestic_list_a = any(p in name_low for p in ("vijay hazare", "deodhar", "one-day cup", "ford trophy", "marsh cup"))
+        format_label = "List A" if (raw_type == "ODI" and is_domestic_list_a) else ("T20I" if "t20i" in name_low else raw_type)
+        norm_scores = self._normalize_cricapi_scores(scores, teams)
         return {
             "id": match_id,
             "external_id": match_id,
-            "name": str(raw.get("name") or "Live Match"),
-            "match_type": str(raw.get("matchType") or "t20").upper(),
-            "status": str(raw.get("status") or ""),
+            "name": raw_name,
+            "short_title": short_title,
+            "series": series,
+            "match_type": raw_type,
+            "format_label": format_label,
+            "is_international": not is_domestic_list_a and raw_type in ("ODI", "T20I", "TEST"),
+            "status": status_text or norm_status,
+            "status_text": status_text or norm_status,
+            "normalized_status": norm_status,
             "venue": str(raw.get("venue") or ""),
             "date": str(raw.get("dateTimeGMT") or raw.get("date") or ""),
-            "teams": [str(t) for t in teams],
+            "teams": teams,
+            "home": teams[0] if len(teams) > 0 else "",
+            "away": teams[1] if len(teams) > 1 else "",
             "score": scores,
-            "match_started": bool(raw.get("matchStarted", False)),
-            "match_ended": bool(raw.get("matchEnded", False)),
+            "scores": norm_scores,
+            "match_started": started or norm_status in ("Live", "Innings Break", "Delayed", "Completed"),
+            "match_ended": ended or norm_status in ("Completed", "Abandoned", "Cancelled"),
+            "has_ball_by_ball": False,
             "source": "cricketdata",
+            "attribution": "Powered by CricketData",
+            "attribution_url": "https://cricketdata.org",
             "fetched_at": self._last_fetched_iso,
         }
 

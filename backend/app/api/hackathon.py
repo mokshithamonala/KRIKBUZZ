@@ -259,36 +259,110 @@ async def api_health_services() -> dict[str, Any]:
     }
 
 
+def _pair_key(teams: list[Any]) -> str:
+    if len(teams) < 2:
+        return ""
+    a = "".join(ch for ch in str(teams[0]).lower() if ch.isalnum())
+    b = "".join(ch for ch in str(teams[1]).lower() if ch.isalnum())
+    return f"{a}::{b}" if a < b else f"{b}::{a}"
+
+
+def _build_counts(matches: list[dict[str, Any]]) -> dict[str, int]:
+    return {
+        "total": len(matches),
+        "live": sum(1 for m in matches if m.get("normalized_status") == "Live"),
+        "upcoming": sum(1 for m in matches if m.get("normalized_status") == "Upcoming"),
+        "completed": sum(1 for m in matches if m.get("normalized_status") == "Completed"),
+        "sportscore": sum(1 for m in matches if m.get("source") == "sportscore"),
+        "cricketdata": sum(1 for m in matches if m.get("source") == "cricketdata"),
+    }
+
+
 @hackathon_router.get("/api/live/cricket", tags=["Hackathon Contract"])
 async def api_live_cricket() -> dict[str, Any]:
-    """Return real-world matches from SportScore (or CricAPI if explicitly configured)."""
+    """Return real-world matches from SportScore and/or CricAPI with automatic fallback."""
     settings = get_settings()
     if settings.effective_cricket_provider in {"cricapi", "cricketdata", "cricketdata.org"} and settings.cricket_api_configured:
-        matches = await cricket_provider.fetch_live_matches()
-        summary = cricket_provider.status_summary
+        cric_matches = await cricket_provider.fetch_live_matches()
+        cric_summary = cricket_provider.status_summary
+        ss_matches = await sportscore_provider.fetch_matches()
+        ss_summary = sportscore_provider.status_summary
+
+        # Deduplicate CricAPI entries against SportScore ONLY when team pair AND calendar day match.
+        # Prefer SportScore when matching because it supports detailed scorecards & ball-by-ball (`real:` IDs).
+        ss_keys: set[str] = set()
+        for m in ss_matches:
+            pk = _pair_key(m.get("teams") or [])
+            day = str(m.get("date") or "")[:10]
+            if pk:
+                ss_keys.add(f"{pk}|{day}")
+                if m.get("normalized_status") == "Live":
+                    ss_keys.add(f"{pk}|LIVE")
+
+        extra_cric: list[dict[str, Any]] = []
+        for m in cric_matches or []:
+            pk = _pair_key(m.get("teams") or [])
+            day = str(m.get("date") or "")[:10]
+            if pk and (f"{pk}|{day}" in ss_keys or (m.get("normalized_status") == "Live" and f"{pk}|LIVE" in ss_keys)):
+                continue
+            extra_cric.append(m)
+
+        combined = list(ss_matches) + extra_cric
+        if combined:
+            primary = "sportscore" if ss_matches else "cricapi"
+            active = (["sportscore"] if ss_matches else []) + (["cricapi"] if extra_cric else [])
+            summary = ss_summary if primary == "sportscore" else cric_summary
+            return {
+                "available": True,
+                "status": "stale" if summary.get("stale") and not ss_matches else "connected",
+                "provider": primary,
+                "providers_active": active,
+                "attribution": ss_summary["attribution"] if ss_matches else "Powered by CricketData",
+                "attribution_url": ss_summary["attribution_url"] if ss_matches else "https://cricketdata.org",
+                "freshness_label": (
+                    "Cached data"
+                    if ss_summary.get("stale") and cric_summary.get("stale")
+                    else "Fresh live data"
+                ),
+                "reason": None,
+                "matches": combined,
+                "counts": _build_counts(combined),
+                "fetched_at": ss_summary["last_fetched_at"] or cric_summary["last_fetched_at"],
+                "poll_interval_seconds": summary["poll_interval_seconds"],
+                "budget_used": cric_summary["budget_used"],
+                "budget_limit": cric_summary["budget_limit"],
+                "budget_remaining": cric_summary["budget_remaining"],
+                "stale": bool(ss_summary.get("stale") and cric_summary.get("stale")),
+                "next_refresh_at": summary["next_refresh_at"],
+            }
+
         quota_meta = {
-            "poll_interval_seconds": summary["poll_interval_seconds"],
-            "budget_used": summary["budget_used"],
-            "budget_limit": summary["budget_limit"],
-            "budget_remaining": summary["budget_remaining"],
-            "stale": summary["stale"],
-            "next_refresh_at": summary["next_refresh_at"],
+            "poll_interval_seconds": cric_summary["poll_interval_seconds"],
+            "budget_used": cric_summary["budget_used"],
+            "budget_limit": cric_summary["budget_limit"],
+            "budget_remaining": cric_summary["budget_remaining"],
+            "stale": cric_summary["stale"],
+            "next_refresh_at": cric_summary["next_refresh_at"],
         }
-        if matches is None:
+        if cric_matches is None:
             return {
                 "available": False,
-                "status": "unavailable",
-                "reason": summary["last_error"] or "Live cricket API unavailable.",
+                "status": "rate_limited" if cric_summary["last_error"] in {"rate_limited", "daily_budget_exhausted"} else "unavailable",
+                "provider": "cricapi",
+                "reason": cric_summary["last_error"] or ss_summary["last_error"] or "Live cricket API unavailable.",
                 "matches": [],
-                "fetched_at": summary["last_fetched_at"],
+                "counts": _build_counts([]),
+                "fetched_at": cric_summary["last_fetched_at"],
                 **quota_meta,
             }
         return {
             "available": True,
-            "status": "stale" if summary["stale"] else "connected",
-            "reason": summary["last_error"],
-            "matches": matches,
-            "fetched_at": summary["last_fetched_at"],
+            "status": "no_live_matches",
+            "provider": "cricapi",
+            "reason": None,
+            "matches": [],
+            "counts": _build_counts([]),
+            "fetched_at": cric_summary["last_fetched_at"],
             **quota_meta,
         }
 
@@ -306,10 +380,19 @@ async def api_live_cricket() -> dict[str, Any]:
             else "no_live_matches"
         ),
         "provider": "sportscore",
+        "providers_active": ["sportscore"],
         "attribution": summary["attribution"],
         "attribution_url": summary["attribution_url"],
+        "freshness_label": (
+            "Cached data"
+            if summary["stale"]
+            else "Fresh live data"
+            if matches
+            else "No ongoing matches"
+        ),
         "reason": summary["last_error"],
         "matches": matches,
+        "counts": _build_counts(matches),
         "fetched_at": summary["last_fetched_at"],
         "poll_interval_seconds": summary["poll_interval_seconds"],
         "budget_used": summary["budget_used"],

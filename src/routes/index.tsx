@@ -216,6 +216,7 @@ export function HomeDashboardContent() {
 
   const [liveFeed, setLiveFeed] = useState<LiveCricketResponse | null>(null);
   const [liveFeedLoading, setLiveFeedLoading] = useState(true);
+  const [liveFeedError, setLiveFeedError] = useState<string | null>(null);
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
   const [replays, setReplays] = useState<HistoricalReplaySummary[]>([]);
   const [leaderboard, setLeaderboard] = useState<HackathonLeaderboardEntry[]>([]);
@@ -226,16 +227,41 @@ export function HomeDashboardContent() {
       hackathonApi
         .liveCricket()
         .then((res) => {
-          if (!cancelled) {
-            setLiveFeed(res);
-            setLiveFeedLoading(false);
+          if (cancelled) return;
+          if (!res.available && res.matches.length === 0) {
+            setLiveFeedError(res.reason ?? "Live cricket API is temporarily unavailable.");
+            setLiveFeed((prev) =>
+              prev && prev.matches.length > 0
+                ? { ...prev, stale: true, freshness_label: "Cached data (updates delayed)" }
+                : res,
+            );
+          } else {
+            setLiveFeedError(null);
+            setLiveFeed((prev) => {
+              if (
+                res.matches.length === 0 &&
+                res.status !== "no_live_matches" &&
+                prev &&
+                prev.matches.length > 0
+              ) {
+                return { ...prev, stale: true, freshness_label: "Cached data (updates delayed)" };
+              }
+              return res;
+            });
           }
+          setLiveFeedLoading(false);
         })
-        .catch(() => {
-          if (!cancelled) {
-            setLiveFeed((prev) => prev ?? null);
-            setLiveFeedLoading(false);
-          }
+        .catch((err) => {
+          if (cancelled) return;
+          setLiveFeedError(
+            err instanceof Error ? err.message : "Unable to reach the live cricket API right now.",
+          );
+          setLiveFeed((prev) =>
+            prev && prev.matches.length > 0
+              ? { ...prev, stale: true, freshness_label: "Cached data (updates delayed)" }
+              : prev,
+          );
+          setLiveFeedLoading(false);
         });
     };
 
@@ -646,9 +672,13 @@ export function HomeDashboardContent() {
           />
           {realOngoingMatches.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#E1E7E3] bg-white p-6 text-center text-sm text-[#68756F]">
-              {liveFeed?.status === "rate_limited"
-                ? "External cricket data quota is temporarily reached. Please check back soon."
-                : "No real-world live matches are currently in progress. Real international scores are never fabricated."}
+              {liveFeedLoading
+                ? "Loading live cricket matches…"
+                : liveFeed?.status === "rate_limited"
+                  ? "External cricket data quota is temporarily reached. Please check back soon."
+                  : liveFeedError || liveFeed?.available === false
+                    ? `Unable to load live cricket matches right now (${liveFeedError ?? liveFeed?.reason ?? "API temporarily unavailable"}). Real scores are never fabricated.`
+                    : "No real-world live matches are currently in progress. Real international scores are never fabricated."}
             </div>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -716,7 +746,11 @@ export function HomeDashboardContent() {
           />
           {realCompletedMatches.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#E1E7E3] bg-white p-6 text-center text-sm text-[#68756F]">
-              No recently completed external matches returned yet.
+              {liveFeedLoading
+                ? "Loading recently completed matches…"
+                : liveFeedError || liveFeed?.available === false
+                  ? `Unable to load recently completed matches right now (${liveFeedError ?? liveFeed?.reason ?? "API temporarily unavailable"}).`
+                  : "No recently completed external matches returned yet."}
             </div>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">

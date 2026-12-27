@@ -84,6 +84,7 @@ function LiveMatchesPage() {
   const [groupTests, setGroupTests] = useState(true);
   const [query, setQuery] = useState("");
   const [liveFeed, setLiveFeed] = useState<LiveCricketResponse | null>(null);
+  const [liveFeedError, setLiveFeedError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -91,10 +92,39 @@ function LiveMatchesPage() {
       hackathonApi
         .liveCricket()
         .then((res) => {
-          if (!cancelled) setLiveFeed(res);
+          if (cancelled) return;
+          if (!res.available && res.matches.length === 0) {
+            setLiveFeedError(res.reason ?? "Live cricket API is temporarily unavailable.");
+            setLiveFeed((prev) =>
+              prev && prev.matches.length > 0
+                ? { ...prev, stale: true, freshness_label: "Cached data (updates delayed)" }
+                : res,
+            );
+          } else {
+            setLiveFeedError(null);
+            setLiveFeed((prev) => {
+              if (
+                res.matches.length === 0 &&
+                res.status !== "no_live_matches" &&
+                prev &&
+                prev.matches.length > 0
+              ) {
+                return { ...prev, stale: true, freshness_label: "Cached data (updates delayed)" };
+              }
+              return res;
+            });
+          }
         })
-        .catch(() => {
-          if (!cancelled) setLiveFeed((prev) => prev ?? null);
+        .catch((err) => {
+          if (cancelled) return;
+          setLiveFeedError(
+            err instanceof Error ? err.message : "Unable to reach the live cricket API right now.",
+          );
+          setLiveFeed((prev) =>
+            prev && prev.matches.length > 0
+              ? { ...prev, stale: true, freshness_label: "Cached data (updates delayed)" }
+              : prev,
+          );
         });
     };
     load();
@@ -241,9 +271,11 @@ function LiveMatchesPage() {
                     ? `${liveFeed.freshness_label ?? "Connected"} — showing ${liveFeed.matches.length} normalized live and recent matches.`
                     : liveFeed?.status === "rate_limited"
                       ? "Live scores quota reached temporarily. Please check back soon."
-                      : liveFeed?.status === "no_live_matches"
-                        ? "No live international matches are currently in progress."
-                        : "Live scores are temporarily unavailable. Real international scores are never fabricated."}
+                      : liveFeedError || liveFeed?.available === false
+                        ? `Unable to reach the live cricket API (${liveFeedError ?? liveFeed?.reason ?? "temporarily unavailable"}). Real scores are never fabricated.`
+                        : liveFeed?.status === "no_live_matches"
+                          ? "No live international matches are currently in progress."
+                          : "Live scores are temporarily unavailable. Real international scores are never fabricated."}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -586,9 +618,15 @@ function LiveMatchesPage() {
           ) : (
             <div className="rounded-2xl border border-[#E1E7E3] bg-white p-10 text-center shadow-[var(--shadow-card)]">
               <Trophy className="mx-auto size-8 text-[#D4A72C]" />
-              <h3 className="mt-3 text-base font-bold text-[#18231F]">No completed results yet</h3>
+              <h3 className="mt-3 text-base font-bold text-[#18231F]">
+                {liveFeedError || liveFeed?.available === false
+                  ? "Unable to load completed results"
+                  : "No completed results yet"}
+              </h3>
               <p className="mt-1 max-w-md mx-auto text-xs text-[#68756F]">
-                Completed real-world fixtures appear here as soon as verified match results arrive.
+                {liveFeedError || liveFeed?.available === false
+                  ? `Live cricket API error (${liveFeedError ?? liveFeed?.reason ?? "temporarily unavailable"}). Real results are never fabricated.`
+                  : "Completed real-world fixtures appear here as soon as verified match results arrive."}
               </p>
               <Button
                 variant="outline"
