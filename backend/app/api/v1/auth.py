@@ -8,7 +8,11 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.dependencies import AuthenticatedUser, get_current_user
+from app.core.dependencies import (
+    AuthenticatedUser,
+    get_current_user,
+    resolve_user_from_token,
+)
 from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.database.connection import get_db
 from app.integrations.supabase import supabase_auth
@@ -169,7 +173,7 @@ async def get_session(
     token = bearer_tok or cookie_tok
     if token:
         try:
-            user = get_current_user(authorization=f"Bearer {token}", db=db)
+            user = resolve_user_from_token(db, token)
             return AuthSessionResponse(
                 access_token=token,
                 token_type="bearer",

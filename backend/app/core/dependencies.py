@@ -37,15 +37,9 @@ def _extract_bearer(authorization: Optional[str], cookie_token: Optional[str] = 
     raise UnauthorizedError("Missing Bearer access token")
 
 
-def get_current_user(
-    authorization: Optional[str] = Header(default=None),
-    db: Session = Depends(get_db),
-    request: Optional[Request] = None,
-) -> AuthenticatedUser:
+def resolve_user_from_token(db: Session, token: str) -> AuthenticatedUser:
     """Verify Supabase JWT and resolve authoritative roles directly from `user_roles`."""
     settings = get_settings()
-    cookie_token = request.cookies.get("krikbuzz_sb_session") if request is not None else None
-    token = _extract_bearer(authorization, cookie_token=cookie_token)
     try:
         claims = verify_supabase_jwt(
             token,
@@ -103,14 +97,28 @@ def get_current_user(
     )
 
 
+def get_current_user(
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+    db: Session = Depends(get_db),
+) -> AuthenticatedUser:
+    """FastAPI dependency injecting non-optional Request and verifying Bearer or session cookie."""
+    cookie_token = request.cookies.get("krikbuzz_sb_session")
+    token = _extract_bearer(authorization, cookie_token=cookie_token)
+    return resolve_user_from_token(db, token)
+
+
 def get_optional_user(
+    request: Request,
     authorization: Optional[str] = Header(default=None),
     db: Session = Depends(get_db),
 ) -> Optional[AuthenticatedUser]:
-    if not authorization:
+    cookie_token = request.cookies.get("krikbuzz_sb_session")
+    if not authorization and not cookie_token:
         return None
     try:
-        return get_current_user(authorization=authorization, db=db)
+        token = _extract_bearer(authorization, cookie_token=cookie_token)
+        return resolve_user_from_token(db, token)
     except (UnauthorizedError, ForbiddenError):
         return None
 

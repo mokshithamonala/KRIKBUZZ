@@ -286,14 +286,43 @@ function firstValidKey(candidates: Array<string | undefined>, disallowPrefix?: s
   return "";
 }
 
-function extractGeminiKey(): string {
+const rejectedGeminiKeyCache = new Map<string, number>();
+const REJECTED_KEY_TTL_MS = 5 * 60_000;
+
+function extractGeminiKeys(): string[] {
   const dot = readDotEnv();
-  return firstValidKey([
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of [
     process.env.GEMINI_API_KEY,
     process.env.LLM_API_KEY,
     dot.GEMINI_API_KEY,
     dot.LLM_API_KEY,
-  ]);
+  ]) {
+    const cleaned = (raw || "").trim();
+    if (!isConfiguredValue(cleaned) || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push(cleaned);
+  }
+  return out;
+}
+
+function isInvalidGeminiKeyError(err: unknown): boolean {
+  const sdkErr = err as { body?: string; message?: string; statusCode?: number; status?: number };
+  const status = sdkErr?.statusCode ?? sdkErr?.status;
+  if (status === 401 || status === 403) return true;
+  const text = `${sdkErr?.body ?? ""} ${sdkErr?.message ?? ""}`;
+  return /API_KEY_INVALID|API key not valid|invalid api key|PERMISSION_DENIED/i.test(text);
+}
+
+function fingerprintKey(key: string): string {
+  // Fast non-reversible prefix+length fingerprint for short-lived in-memory cooldown cache
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${key.length}:${(hash >>> 0).toString(16)}`;
 }
 
 function getSupabaseEnv(): { url: string; anonKey: string; jwtSecret: string } {
@@ -1081,9 +1110,9 @@ async function handleVoiceAsk(request: Request): Promise<Response> {
     personalSnapshot,
   });
 
-  const geminiKey = extractGeminiKey();
+  const geminiKeys = extractGeminiKeys();
   let fallbackReason: string | undefined;
-  if (geminiKey) {
+  if (geminiKeys.length > 0) {
     const systemInstruction = [
       "You are KRIKBUZZ Voice, an intelligent live cricket assistant.",
       "CRITICAL GROUNDING RULE: Answer ONLY using the verified MATCH_STATE and USER_STATS JSON below.",
@@ -1105,72 +1134,91 @@ async function handleVoiceAsk(request: Request): Promise<Response> {
     ].filter((m, idx, arr) => arr.indexOf(m) === idx);
 
     const apiVersions: Array<"v1beta" | undefined> = ["v1beta", undefined];
-    for (const apiVersion of apiVersions) {
-      const ai = new GoogleGenAI({
-        apiKey: geminiKey,
-        ...(apiVersion ? { apiVersion } : {}),
-        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
-      });
+    const checkNow = Date.now();
 
-      for (const modelName of candidateModels) {
-        try {
-          const interaction = await ai.interactions.create({
-            model: modelName,
-            input: prompt,
-            system_instruction: systemInstruction,
-            store: false,
-          });
+    for (const geminiKey of geminiKeys) {
+      const fp = fingerprintKey(geminiKey);
+      const cooldownUntil = rejectedGeminiKeyCache.get(fp) ?? 0;
+      if (cooldownUntil > checkNow) {
+        fallbackReason =
+          "Configured Gemini API key was rejected as invalid; using grounded match engine.";
+        continue;
+      }
 
-          const interactionAny = interaction as {
-            output_text?: string;
-            outputs?: Array<{ type?: string; text?: string }>;
-          };
-          const textOutput = (interactionAny.outputs ?? []).find(
-            (out) => out.type === "text" && typeof out.text === "string",
-          );
-          const answerText =
-            (typeof interactionAny.output_text === "string"
-              ? interactionAny.output_text.trim()
-              : "") || (textOutput?.text ? textOutput.text.trim() : "");
+      let invalidKeyHit = false;
+      for (const apiVersion of apiVersions) {
+        if (invalidKeyHit) break;
+        const ai = new GoogleGenAI({
+          apiKey: geminiKey,
+          ...(apiVersion ? { apiVersion } : {}),
+          httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+        });
 
-          if (answerText) {
-            pruneMapIfNeeded(voiceCache, MAX_VOICE_CACHE);
-            voiceCache.set(cacheKey, {
-              answer: answerText,
-              verifiedFacts: fallback.verifiedFacts,
-              tacticalInterpretation: fallback.tacticalInterpretation,
-              followUps: fallback.followUps,
-              provider: "gemini",
+        for (const modelName of candidateModels) {
+          try {
+            const interaction = await ai.interactions.create({
               model: modelName,
-              expiresAt: now + VOICE_CACHE_TTL_MS,
+              input: prompt,
+              system_instruction: systemInstruction,
+              store: false,
             });
 
-            return json({
-              id: `ai-${Date.now()}`,
-              answer: answerText,
-              verified_facts: fallback.verifiedFacts,
-              tactical_interpretation: fallback.tacticalInterpretation,
-              follow_ups: fallback.followUps,
-              grounded: true,
-              provider: "gemini",
-              model: modelName,
-              latency_ms: Date.now() - started,
-              tokens_used: 0,
-            });
+            const interactionAny = interaction as {
+              output_text?: string;
+              outputs?: Array<{ type?: string; text?: string }>;
+            };
+            const textOutput = (interactionAny.outputs ?? []).find(
+              (out) => out.type === "text" && typeof out.text === "string",
+            );
+            const answerText =
+              (typeof interactionAny.output_text === "string"
+                ? interactionAny.output_text.trim()
+                : "") || (textOutput?.text ? textOutput.text.trim() : "");
+
+            if (answerText) {
+              rejectedGeminiKeyCache.delete(fp);
+              pruneMapIfNeeded(voiceCache, MAX_VOICE_CACHE);
+              voiceCache.set(cacheKey, {
+                answer: answerText,
+                verifiedFacts: fallback.verifiedFacts,
+                tacticalInterpretation: fallback.tacticalInterpretation,
+                followUps: fallback.followUps,
+                provider: "gemini",
+                model: modelName,
+                expiresAt: now + VOICE_CACHE_TTL_MS,
+              });
+
+              return json({
+                id: `ai-${Date.now()}`,
+                answer: answerText,
+                verified_facts: fallback.verifiedFacts,
+                tactical_interpretation: fallback.tacticalInterpretation,
+                follow_ups: fallback.followUps,
+                grounded: true,
+                provider: "gemini",
+                model: modelName,
+                latency_ms: Date.now() - started,
+                tokens_used: 0,
+              });
+            }
+          } catch (err) {
+            if (isInvalidGeminiKeyError(err)) {
+              rejectedGeminiKeyCache.set(fp, Date.now() + REJECTED_KEY_TTL_MS);
+              fallbackReason =
+                "Configured Gemini API key is invalid or expired; using grounded match engine.";
+              invalidKeyHit = true;
+              break;
+            }
+            const sdkErr = err as { body?: string; message?: string };
+            fallbackReason = String(sdkErr?.message || sdkErr?.body || "Gemini request failed")
+              .replace(/\s+/g, " ")
+              .slice(0, 160);
           }
-        } catch (err) {
-          const sdkErr = err as { body?: string; message?: string; statusCode?: number };
-          const detail = sdkErr?.body || sdkErr?.message || "Gemini request failed";
-          fallbackReason = String(detail).replace(/\s+/g, " ").slice(0, 180);
-          console.warn(
-            `[KRIKBUZZ Voice] Gemini (${apiVersion ?? "v1"}/${modelName}) failed:`,
-            fallbackReason,
-          );
         }
       }
     }
   } else {
-    fallbackReason = "GEMINI_API_KEY / LLM_API_KEY not configured";
+    fallbackReason = "GEMINI_API_KEY / LLM_API_KEY not configured; using grounded match engine.";
   }
 
   pruneMapIfNeeded(voiceCache, MAX_VOICE_CACHE);
