@@ -24,12 +24,15 @@ import { TeamCrest } from "@/components/site/TeamCrest";
 import type { WinProbPoint } from "@/context/KrikbuzzContext";
 import { computePressureBreakdown } from "@/lib/cricket-engine";
 import { teams } from "@/lib/demo-data";
+import type { RealMatchDisplayMeta } from "@/lib/real-match-adapter";
 import type { EngineMatchState } from "@/types/cricket";
 
 interface BallVisionAnalyticsProps {
   matchState: EngineMatchState;
   innings1State?: EngineMatchState | null;
   winProbHistory?: WinProbPoint[];
+  realDisplay?: RealMatchDisplayMeta;
+  realInningsStates?: EngineMatchState[];
 }
 
 const TOOLTIP_STYLE = {
@@ -44,12 +47,48 @@ export function BallVisionAnalytics({
   matchState,
   innings1State = null,
   winProbHistory = [],
+  realDisplay,
+  realInningsStates,
 }: BallVisionAnalyticsProps) {
-  const batCode = teams[matchState.battingTeam].code;
-  const bowlCode = teams[matchState.bowlingTeam].code;
+  const batCode = realDisplay ? realDisplay.battingShort : teams[matchState.battingTeam].code;
+  const bowlCode = realDisplay ? realDisplay.bowlingShort : teams[matchState.bowlingTeam].code;
+  const inn1Label = realDisplay ? realDisplay.homeShort : "HBH";
+  const inn2Label = realDisplay ? realDisplay.awayShort : "CPC";
 
   // Plot STRICTLY released overs (zero future overs!)
   const overData = useMemo(() => {
+    if (
+      realDisplay &&
+      (realDisplay.manhattanSeries.length > 0 || realDisplay.wormSeries.length > 0)
+    ) {
+      const m1 = realDisplay.manhattanSeries[0]?.overs ?? [];
+      const m2 = realDisplay.manhattanSeries[1]?.overs ?? [];
+      const w1 = realDisplay.wormSeries[0]?.runs ?? [];
+      const w2 = realDisplay.wormSeries[1]?.runs ?? [];
+      const count = Math.max(m1.length, m2.length, w1.length, w2.length);
+      let cum1 = 0;
+      let cum2 = 0;
+      return Array.from({ length: count }, (_, idx) => {
+        const has1 = idx < m1.length || idx < w1.length;
+        const has2 = idx < m2.length || idx < w2.length;
+        const r1 = m1[idx]?.runs ?? null;
+        const r2 = m2[idx]?.runs ?? null;
+        if (r1 !== null) cum1 += r1;
+        if (r2 !== null) cum2 += r2;
+        const c1 = w1[idx] ?? (r1 !== null ? cum1 : null);
+        const c2 = w2[idx] ?? (r2 !== null ? cum2 : null);
+        return {
+          over: `${idx + 1}`,
+          inn1Runs: r1,
+          inn2Runs: r2,
+          cum1: has1 ? c1 : null,
+          cum2: has2 ? c2 : null,
+          crr1: has1 && c1 !== null ? Number((c1 / (idx + 1)).toFixed(2)) : null,
+          crr2: has2 && c2 !== null ? Number((c2 / (idx + 1)).toFixed(2)) : null,
+        };
+      });
+    }
+
     const inn1Overs =
       matchState.innings === 1 ? matchState.overTotals : (innings1State?.overTotals ?? []);
     const inn2Overs = matchState.innings === 2 ? matchState.overTotals : [];
@@ -73,7 +112,14 @@ export function BallVisionAnalytics({
         crr2: has2 ? Number((cum2 / (idx + 1)).toFixed(2)) : null,
       };
     });
-  }, [innings1State?.overTotals, matchState.innings, matchState.overTotals]);
+  }, [innings1State?.overTotals, matchState.innings, matchState.overTotals, realDisplay]);
+
+  const activeEvents = useMemo(() => {
+    if (realDisplay && realInningsStates && realInningsStates.length > 0) {
+      return realInningsStates.flatMap((s) => s.events);
+    }
+    return matchState.events;
+  }, [matchState.events, realDisplay, realInningsStates]);
 
   const outcomeMix = useMemo(() => {
     let dots = 0;
@@ -82,7 +128,7 @@ export function BallVisionAnalytics({
     let sixes = 0;
     let wickets = 0;
     let extras = 0;
-    for (const e of matchState.events) {
+    for (const e of activeEvents) {
       if (e.isWicket) wickets += 1;
       else if (e.runsOffBat === 6) sixes += 1;
       else if (e.runsOffBat === 4) fours += 1;
@@ -98,7 +144,7 @@ export function BallVisionAnalytics({
       { name: "Wickets", value: wickets, color: "#C83C49" },
       { name: "Extras", value: extras, color: "#68756F" },
     ].filter((x) => x.value > 0);
-  }, [matchState.events]);
+  }, [activeEvents]);
 
   const activePartnership = matchState.partnerships.find((p) => p.active);
   const last12Runs = matchState.events
@@ -114,17 +160,16 @@ export function BallVisionAnalytics({
     activePartnership?.runs ?? 0,
   );
 
-  const totalBalls = matchState.events.length;
+  const totalBalls = activeEvents.length;
   const dotPct =
     totalBalls > 0
       ? Math.round(
-          (matchState.events.filter((e) => e.runsOffBat === 0 && e.extras === 0 && !e.isWicket)
-            .length /
+          (activeEvents.filter((e) => e.runsOffBat === 0 && e.extras === 0 && !e.isWicket).length /
             totalBalls) *
             100,
         )
       : 0;
-  const boundaryRuns = matchState.events.reduce(
+  const boundaryRuns = activeEvents.reduce(
     (s, e) => s + (e.runsOffBat === 4 || e.runsOffBat === 6 ? e.runsOffBat : 0),
     0,
   );
@@ -134,6 +179,9 @@ export function BallVisionAnalytics({
   const sortedBatters = Object.values(matchState.batters).sort((a, b) => b.runs - a.runs);
   const spotlightBatter = sortedBatters[0];
   const roster = sortedBatters.slice(0, 6);
+  const hasSecondInnings = realDisplay
+    ? overData.some((d) => d.inn2Runs !== null || d.cum2 !== null)
+    : matchState.innings === 2;
 
   return (
     <div className="space-y-5">
@@ -141,14 +189,15 @@ export function BallVisionAnalytics({
       <div className="flex items-start gap-3 rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] px-4 py-3 text-xs text-[#68756F]">
         <Info className="mt-0.5 size-4 shrink-0 text-[#087F5B]" />
         <p>
-          All charts derive strictly from released ball-by-ball events (zero future overs plotted).
-          Optical shot coordinates and Hawk-Eye trajectories are never fabricated.
+          {realDisplay
+            ? `All charts derive strictly from verified ${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"} data for ${realDisplay.homeName} vs ${realDisplay.awayName}. Missing metrics are never fabricated.`
+            : "All charts derive strictly from released ball-by-ball events (zero future overs plotted). Optical shot coordinates and Hawk-Eye trajectories are never fabricated."}
         </p>
       </div>
 
       {/* Win Probability History */}
-      {winProbHistory.length > 0 && (
-        <WinProbabilityCard state={matchState} history={winProbHistory} />
+      {(realDisplay || winProbHistory.length > 0) && (
+        <WinProbabilityCard state={matchState} history={winProbHistory} realDisplay={realDisplay} />
       )}
 
       {/* Spotlight Player Banner (Deep Forest Emerald — NO black/blue/cyan) */}
@@ -156,7 +205,13 @@ export function BallVisionAnalytics({
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
           <div className="flex flex-col justify-between gap-6 rounded-2xl border border-[#173D32] bg-[#173D32] p-6 text-white shadow-[var(--shadow-card)] sm:p-7">
             <div className="flex flex-wrap items-center gap-4">
-              <TeamCrest code={matchState.battingTeam} size={46} />
+              <TeamCrest
+                code={matchState.battingTeam}
+                label={realDisplay?.battingShort}
+                logoUrl={realDisplay?.battingLogo}
+                teamName={realDisplay?.battingName}
+                size={46}
+              />
               <PlayerPortrait
                 name={spotlightBatter.name}
                 team={matchState.battingTeam === "CPC" ? "CPC" : "HBH"}
@@ -302,17 +357,17 @@ export function BallVisionAnalytics({
                     <Area
                       type="monotone"
                       dataKey="cum1"
-                      name="HBH (1st Inn)"
+                      name={`${inn1Label} (1st Inn)`}
                       stroke="#087F5B"
                       strokeWidth={2.5}
                       fill="url(#wormHbh)"
                       isAnimationActive={false}
                     />
-                    {matchState.innings === 2 && (
+                    {hasSecondInnings && (
                       <Line
                         type="monotone"
                         dataKey="cum2"
-                        name="CPC (2nd Inn)"
+                        name={`${inn2Label} (2nd Inn)`}
                         stroke="#C83C49"
                         strokeWidth={2.5}
                         dot={false}
@@ -327,7 +382,7 @@ export function BallVisionAnalytics({
             <section className="rounded-xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)]">
               <h3 className="text-sm font-bold text-[#18231F]">Runs per Over (Manhattan)</h3>
               <p className="mb-3 text-xs text-[#68756F]">
-                {matchState.innings === 1 ? batCode : `${bowlCode} vs ${batCode}`}
+                {hasSecondInnings ? `${inn1Label} vs ${inn2Label}` : batCode}
               </p>
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -339,15 +394,15 @@ export function BallVisionAnalytics({
                     <Legend wrapperStyle={{ fontSize: "12px" }} />
                     <Bar
                       dataKey="inn1Runs"
-                      name="HBH"
+                      name={inn1Label}
                       fill="#087F5B"
                       radius={[4, 4, 0, 0]}
                       isAnimationActive={false}
                     />
-                    {matchState.innings === 2 && (
+                    {hasSecondInnings && (
                       <Bar
                         dataKey="inn2Runs"
-                        name="CPC"
+                        name={inn2Label}
                         fill="#C83C49"
                         radius={[4, 4, 0, 0]}
                         isAnimationActive={false}
@@ -373,17 +428,17 @@ export function BallVisionAnalytics({
                     <Line
                       type="monotone"
                       dataKey="crr1"
-                      name="HBH CRR"
+                      name={`${inn1Label} CRR`}
                       stroke="#087F5B"
                       strokeWidth={2.5}
                       dot={{ r: 2.5 }}
                       isAnimationActive={false}
                     />
-                    {matchState.innings === 2 && (
+                    {hasSecondInnings && (
                       <Line
                         type="monotone"
                         dataKey="crr2"
-                        name="CPC CRR"
+                        name={`${inn2Label} CRR`}
                         stroke="#C83C49"
                         strokeWidth={2.5}
                         dot={{ r: 2.5 }}

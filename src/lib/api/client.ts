@@ -181,7 +181,16 @@ export async function executeRequest<T>(
   const shouldIncludeCreds = includeCredentials ?? defaultIncludeCredentials;
 
   const runFetch = async (): Promise<Response> => {
+    const externalSignal = fetchInit.signal;
     const controller = new AbortController();
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+    }
     const timeout = setTimeout(() => controller.abort(), timeoutMs ?? 15_000);
 
     const headers = new Headers(rawHeaders);
@@ -208,6 +217,7 @@ export async function executeRequest<T>(
       });
     } finally {
       clearTimeout(timeout);
+      externalSignal?.removeEventListener("abort", onExternalAbort);
     }
   };
 

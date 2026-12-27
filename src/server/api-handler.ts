@@ -8,6 +8,12 @@ import {
   normalizeCricketMatch,
   type RawCricketMatch,
 } from "../lib/cricket-feed";
+import {
+  SPORTSCORE_ATTRIBUTION_TEXT,
+  SPORTSCORE_ATTRIBUTION_URL,
+  type RealMatchDetail,
+} from "../lib/sportscore";
+import { cricketDataService } from "./cricket-data-service";
 
 export interface DemoActivityEntry {
   id: string;
@@ -450,6 +456,14 @@ async function fetchUpstreamJson(
 }
 
 async function getLiveCricketPayload(): Promise<Record<string, unknown>> {
+  const providerPref = (process.env["CRICKET_DATA_PROVIDER"] || "sportscore").trim().toLowerCase();
+  const explicitCricApi =
+    (providerPref === "cricapi" || providerPref === "cricketdata") && Boolean(getCricketConfig());
+
+  if (!explicitCricApi) {
+    return cricketDataService.getLegacyLivePayload();
+  }
+
   const now = Date.now();
   if (cachedLiveCricket && now - cachedLiveCricket.fetchedAtMs < LIVE_CRICKET_TTL_MS) {
     return cachedLiveCricket.value;
@@ -457,7 +471,7 @@ async function getLiveCricketPayload(): Promise<Record<string, unknown>> {
   if (inFlightLiveCricket) return inFlightLiveCricket;
 
   inFlightLiveCricket = (async () => {
-    // 1. Direct provider request if a valid server-side CRICKET_API_KEY is configured
+    // 1. Direct CricAPI request only when explicitly configured via CRICKET_DATA_PROVIDER=cricapi + CRICKET_API_KEY
     const cfg = getCricketConfig();
     if (cfg) {
       const endpoint = `${cfg.baseUrl}/currentMatches?apikey=${encodeURIComponent(cfg.apiKey)}&offset=0`;
@@ -755,6 +769,165 @@ function getOrSeedPollsForMatch(matchId: string, cycleId?: string | null): Serve
   return initial;
 }
 
+async function ensureRealMatchPollsSeeded(
+  matchId: string,
+  cycleId?: string | null,
+): Promise<ServerMatchPoll[]> {
+  if (!matchId.startsWith("real:")) {
+    return getOrSeedPollsForMatch(matchId, cycleId);
+  }
+  const key = scopeKey(matchId, cycleId);
+  const existing = serverPollsByMatch.get(key) ?? [];
+
+  const detail = await cricketDataService.getMatchDetail(matchId);
+  if (!detail) {
+    return existing;
+  }
+
+  const m = detail.match;
+  const isCompleted =
+    m.status === "Completed" || m.status === "Abandoned" || m.status === "Cancelled";
+  const pollStatus: ServerMatchPoll["status"] = isCompleted ? "closed" : "open";
+  const nowIso = new Date().toISOString();
+  const next = [...existing];
+  const hasId = (id: string) => next.some((p) => p.id === id);
+
+  const winnerId = `${key}-real-winner`;
+  if (!hasId(winnerId) && m.home && m.away) {
+    next.push({
+      id: winnerId,
+      matchId,
+      cycleId: cycleId ?? null,
+      question: isCompleted
+        ? "Who was your fan-favourite team in this match?"
+        : "Which team are you backing to win this match?",
+      status: pollStatus,
+      trigger: m.competition || "Verified fixture",
+      closingCondition: isCompleted
+        ? "Match completed — poll closed"
+        : "Closes at match completion",
+      options: [
+        { id: "opt-home", label: m.home, votes: 0 },
+        { id: "opt-away", label: m.away, votes: 0 },
+      ],
+      voters: new Map(),
+      createdAt: nowIso,
+      closedAt: isCompleted ? nowIso : null,
+    });
+  }
+
+  const momentumId = `${key}-real-momentum`;
+  if (!hasId(momentumId) && m.home && m.away && !isCompleted) {
+    next.push({
+      id: momentumId,
+      matchId,
+      cycleId: cycleId ?? null,
+      question: "Which team currently holds the momentum?",
+      status: "open",
+      trigger: m.statusText || "Live contest",
+      closingCondition: "Closes at match completion",
+      options: [
+        { id: "opt-mom-home", label: m.home, votes: 0 },
+        { id: "opt-mom-away", label: m.away, votes: 0 },
+        { id: "opt-mom-even", label: "Evenly poised", votes: 0 },
+      ],
+      voters: new Map(),
+      createdAt: nowIso,
+      closedAt: null,
+    });
+  }
+
+  const validName = (name: string, available: boolean) => {
+    const clean = name.trim();
+    return available && clean.length > 0 && clean.toLowerCase() !== "unknown";
+  };
+
+  const topBatters: Array<{ name: string; runs: number; balls: number }> = [];
+  const seenBat = new Set<string>();
+  for (const b of detail.scorecard
+    .flatMap((inn) => inn.batting)
+    .filter((row) => validName(row.name, row.nameAvailable))
+    .sort((a, b) => b.runs - a.runs)) {
+    const k = b.name.toLowerCase();
+    if (!seenBat.has(k)) {
+      seenBat.add(k);
+      topBatters.push({ name: b.name, runs: b.runs, balls: b.balls });
+    }
+    if (topBatters.length === 4) break;
+  }
+
+  const batterPollId = `${key}-real-top-batter`;
+  if (!hasId(batterPollId) && topBatters.length >= 2) {
+    next.push({
+      id: batterPollId,
+      matchId,
+      cycleId: cycleId ?? null,
+      question: "Which batter has impressed most so far?",
+      status: pollStatus,
+      trigger: "Verified scorecard",
+      closingCondition: isCompleted
+        ? "Match completed — poll closed"
+        : "Closes at match completion",
+      options: topBatters.map((b, idx) => ({
+        id: `opt-bat-${idx + 1}`,
+        label: `${b.name} (${b.runs} off ${b.balls})`,
+        votes: 0,
+      })),
+      voters: new Map(),
+      createdAt: nowIso,
+      closedAt: isCompleted ? nowIso : null,
+    });
+  }
+
+  const topBowlers: Array<{ name: string; wickets: number; runs: number; overs: string }> = [];
+  const seenBowl = new Set<string>();
+  for (const bw of detail.scorecard
+    .flatMap((inn) => inn.bowling)
+    .filter((row) => validName(row.name, row.nameAvailable))
+    .sort((a, b) => b.wickets - a.wickets || a.runs - b.runs)) {
+    const k = bw.name.toLowerCase();
+    if (!seenBowl.has(k)) {
+      seenBowl.add(k);
+      topBowlers.push({ name: bw.name, wickets: bw.wickets, runs: bw.runs, overs: bw.overs });
+    }
+    if (topBowlers.length === 4) break;
+  }
+
+  const bowlerPollId = `${key}-real-top-bowler`;
+  if (!hasId(bowlerPollId) && topBowlers.length >= 2) {
+    next.push({
+      id: bowlerPollId,
+      matchId,
+      cycleId: cycleId ?? null,
+      question: "Which bowler has stood out most?",
+      status: pollStatus,
+      trigger: "Verified scorecard",
+      closingCondition: isCompleted
+        ? "Match completed — poll closed"
+        : "Closes at match completion",
+      options: topBowlers.map((bw, idx) => ({
+        id: `opt-bowl-${idx + 1}`,
+        label: `${bw.name} (${bw.wickets}/${bw.runs})`,
+        votes: 0,
+      })),
+      voters: new Map(),
+      createdAt: nowIso,
+      closedAt: isCompleted ? nowIso : null,
+    });
+  }
+
+  // Sync poll open/closed state if a live match subsequently finishes
+  for (const p of next) {
+    if (isCompleted && p.status === "open") {
+      p.status = "closed";
+      p.closedAt = p.closedAt ?? nowIso;
+    }
+  }
+
+  serverPollsByMatch.set(key, next);
+  return next;
+}
+
 function serializePoll(poll: ServerMatchPoll, voterKey?: string | null) {
   const totalVotes = poll.options.reduce((sum, o) => sum + o.votes, 0);
   return {
@@ -815,7 +988,7 @@ function passesFallbackModeration(text: string): { allowed: boolean; reason?: st
 
 function buildServicesHealth() {
   const sb = getSupabaseEnv();
-  const geminiKey = extractGeminiKey();
+  const geminiKey = extractGeminiKeys()[0] ?? "";
   const dbConfigured = isConfiguredValue(process.env.DATABASE_URL || "");
   const redisConfigured = isConfiguredValue(process.env.REDIS_URL || "");
   const cricketCfg = getCricketConfig();
@@ -844,10 +1017,19 @@ function buildServicesHealth() {
         configured: redisConfigured,
         status: redisConfigured ? "configured" : "not_configured",
       },
-      cricket_provider: {
-        configured: Boolean(cricketCfg),
-        status: cricketCfg ? "configured" : "not_configured",
-      },
+      cricket_provider: (() => {
+        const providerPref = (process.env["CRICKET_DATA_PROVIDER"] || "sportscore")
+          .trim()
+          .toLowerCase();
+        if ((providerPref === "cricapi" || providerPref === "cricketdata") && cricketCfg) {
+          return {
+            configured: true,
+            status: "configured",
+            provider: cricketCfg.provider,
+          };
+        }
+        return cricketDataService.getHealthSummary();
+      })(),
       llm_provider: {
         configured: Boolean(geminiKey),
         status: geminiKey ? "configured" : "not_configured",
@@ -888,6 +1070,7 @@ async function buildMergedServicesHealth() {
     const upCricket = upstreamServices.cricket_provider;
     if (
       upCricket &&
+      base.services.cricket_provider.provider !== "sportscore" &&
       (!base.services.cricket_provider.configured || upCricket.configured === true)
     ) {
       base.services.cricket_provider = {
@@ -1049,6 +1232,349 @@ function deterministicCricketVoiceAnswer(params: {
     verifiedFacts: facts,
     tacticalInterpretation: "All figures come strictly from the current authoritative match state.",
     followUps: ["Who is batting right now?", "Summarize the last ball", "What are my XP points?"],
+  };
+}
+
+async function answerRealMatchQuestion(
+  detail: RealMatchDetail,
+  question: string,
+): Promise<Record<string, unknown>> {
+  const m = detail.match;
+  const a = detail.analytics;
+  const verifiedFacts: string[] = [
+    `${m.home} (${m.homeScoreText}) vs ${m.away} (${m.awayScoreText}) — ${m.resultText || m.statusText}`,
+    `Competition: ${m.competition} (${m.formatLabel})`,
+    m.venue
+      ? `Venue: ${m.venue}${m.venueCity ? `, ${m.venueCity}` : ""}`
+      : "Venue: Not supplied by SportScore",
+  ];
+  if (a.currentRunRate !== null) {
+    verifiedFacts.push(`Current run rate: ${a.currentRunRate}`);
+  }
+  if (a.target !== null && a.runsNeeded !== null && a.ballsRemaining !== null) {
+    verifiedFacts.push(
+      `Target: ${a.target} | Need ${a.runsNeeded} off ${a.ballsRemaining} balls${a.requiredRunRate !== null ? ` (RRR ${a.requiredRunRate})` : ""}`,
+    );
+  }
+  if (detail.fieldAvailability.ballByBall) {
+    verifiedFacts.push(
+      `Ball-by-ball logged: ${a.totalDeliveriesLogged} deliveries (${a.boundariesFour} fours, ${a.boundariesSix} sixes, ${a.dotBalls} dots, ${a.wides} WD, ${a.noBalls} NB, ${a.byes} B, ${a.legByes} LB)`,
+    );
+  } else {
+    verifiedFacts.push("Ball-by-ball feed: Not yet published by SportScore for this match");
+  }
+
+  const topBatters = detail.scorecard
+    .flatMap((inn) => inn.batting.filter((b) => b.nameAvailable))
+    .sort((x, y) => y.runs - x.runs)
+    .slice(0, 3);
+  if (topBatters.length > 0) {
+    verifiedFacts.push(
+      `Top recorded scorers: ${topBatters.map((b) => `${b.name} ${b.runs} (${b.balls})`).join(", ")}`,
+    );
+  }
+
+  const topBowlers = detail.scorecard
+    .flatMap((inn) => inn.bowling.filter((b) => b.nameAvailable))
+    .sort((x, y) => y.wickets - x.wickets)
+    .slice(0, 3);
+  if (topBowlers.length > 0) {
+    verifiedFacts.push(
+      `Top recorded bowlers: ${topBowlers.map((b) => `${b.name} ${b.wickets}/${b.runs} (${b.overs})`).join(", ")}`,
+    );
+  }
+
+  const summaryContext = {
+    match: m.shortTitle,
+    competition: m.competition,
+    status: m.resultText || m.statusText,
+    homeScore: m.homeScoreText,
+    awayScore: m.awayScoreText,
+    venue: m.venue,
+    analytics: a,
+    topBatters,
+    topBowlers,
+    scorecardAvailable: detail.fieldAvailability.scorecard,
+    ballByBallAvailable: detail.fieldAvailability.ballByBall,
+    unavailableNotes: detail.unavailableNotes,
+  };
+
+  const geminiKeys = extractGeminiKeys();
+  for (const key of geminiKeys) {
+    const fp = fingerprintKey(key);
+    if ((rejectedGeminiKeyCache.get(fp) ?? 0) > Date.now()) continue;
+    try {
+      const ai = new GoogleGenAI({
+        apiKey: key,
+        apiVersion: "v1beta",
+        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+      });
+      const interaction = await ai.interactions.create({
+        model: "gemini-helium",
+        system_instruction:
+          "You are Krikbuzz AI Match Analyst. CRITICAL: Use ONLY the verified SportScore JSON facts provided. Never invent players, toss results, wickets, deliveries, or commentary. Clearly distinguish official SportScore data from your analytical estimate. Keep the answer concise (2-4 sentences).",
+        input: `SPORTSCORE_VERIFIED_DATA: ${JSON.stringify(summaryContext)}\n\nQUESTION: ${question}`,
+        store: false,
+      });
+      const anyRes = interaction as {
+        output_text?: string;
+        outputs?: Array<{ type?: string; text?: string }>;
+      };
+      const text =
+        (typeof anyRes.output_text === "string" ? anyRes.output_text.trim() : "") ||
+        (anyRes.outputs ?? [])
+          .find((o) => o.type === "text" && typeof o.text === "string")
+          ?.text?.trim() ||
+        "";
+      if (text) {
+        return {
+          answer: text,
+          verifiedFacts,
+          isAiGenerated: true,
+          source: "gemini-grounded-sportscore",
+          attribution: SPORTSCORE_ATTRIBUTION_TEXT,
+          attributionUrl: SPORTSCORE_ATTRIBUTION_URL,
+          generatedAt: new Date().toISOString(),
+        };
+      }
+    } catch (err) {
+      if (isInvalidGeminiKeyError(err)) {
+        rejectedGeminiKeyCache.set(fp, Date.now() + REJECTED_KEY_TTL_MS);
+      }
+    }
+  }
+
+  // Deterministic grounded fallback (zero fabrication)
+  const q = question.toLowerCase();
+  let answer: string;
+  if (q.includes("toss")) {
+    answer = "Toss information is not supplied by the SportScore Cricket API for this match.";
+  } else if (q.includes("lineup") || q.includes("playing xi") || q.includes("squad")) {
+    answer = detail.fieldAvailability.lineups
+      ? "Playing XI information is available in the scorecard view."
+      : "Playing XI / lineups are not supplied by SportScore for this match.";
+  } else if (q.includes("scorer") || q.includes("batter") || q.includes("bat")) {
+    answer =
+      topBatters.length > 0
+        ? `Based on SportScore's scorecard, top recorded batters are ${topBatters.map((b) => `${b.name} (${b.runs} off ${b.balls})`).join(", ")}.`
+        : "SportScore has not provided named batting scorecard rows for this fixture yet.";
+  } else if (q.includes("bowl") || q.includes("wicket")) {
+    answer =
+      topBowlers.length > 0
+        ? `Based on SportScore's scorecard, leading recorded bowlers are ${topBowlers.map((b) => `${b.name} (${b.wickets}/${b.runs} in ${b.overs} ov)`).join(", ")}.`
+        : "SportScore has not provided named bowling scorecard rows for this fixture yet.";
+  } else if (q.includes("prob") || q.includes("win") || q.includes("predict")) {
+    answer = a.winProbabilityEstimate
+      ? `Market-implied estimate from SportScore odds: ${m.home} ${a.winProbabilityEstimate.homePct}% vs ${m.away} ${a.winProbabilityEstimate.awayPct}%. (${a.winProbabilityEstimate.basis}.)`
+      : `Match status: ${m.resultText || m.statusText}. Odds-based win probability is not currently supplied by SportScore for this fixture.`;
+  } else if (q.includes("project") || q.includes("rate")) {
+    answer =
+      a.currentRunRate !== null
+        ? `Current run rate is ${a.currentRunRate}.${a.projectedTotal !== null ? ` At this pace, projected total is ~${a.projectedTotal} (${a.projectedLabel}).` : ""}${a.requiredRunRate !== null ? ` Required run rate is ${a.requiredRunRate}.` : ""}`
+        : "Run rate cannot be reliably calculated yet because innings overs data is unavailable.";
+  } else {
+    answer = `${m.home} (${m.homeScoreText}) vs ${m.away} (${m.awayScoreText}) — ${m.resultText || m.statusText}.${a.currentRunRate !== null ? ` Current RR: ${a.currentRunRate}.` : ""}${detail.fieldAvailability.ballByBall ? ` ${a.totalDeliveriesLogged} deliveries logged (${a.boundariesFour}×4, ${a.boundariesSix}×6).` : " Ball-by-ball feed not yet published by SportScore."}`;
+  }
+
+  return {
+    answer,
+    verifiedFacts,
+    isAiGenerated: false,
+    source: "deterministic-sportscore-facts",
+    attribution: SPORTSCORE_ATTRIBUTION_TEXT,
+    attributionUrl: SPORTSCORE_ATTRIBUTION_URL,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+interface CachedRealDeliveryCommentary {
+  deliveryId: string;
+  text: string;
+  isAiGenerated: true;
+  label: string;
+  model: string;
+  generatedAt: string;
+}
+
+const realCommentaryCache = new Map<string, CachedRealDeliveryCommentary>();
+
+async function generateRealDeliveryCommentary(
+  detail: RealMatchDetail,
+  requestedIds: string[],
+): Promise<
+  | {
+      ok: true;
+      entries: Record<string, CachedRealDeliveryCommentary>;
+      cachedCount: number;
+      generatedCount: number;
+    }
+  | { ok: false; status: number; code: string; message: string }
+> {
+  const uniqueIds = [...new Set(requestedIds.map((id) => id.trim()).filter(Boolean))].slice(0, 12);
+  if (uniqueIds.length === 0) {
+    return {
+      ok: false,
+      status: 400,
+      code: "BAD_REQUEST",
+      message: "Provide at least one valid deliveryId.",
+    };
+  }
+
+  const byId = new Map(detail.deliveries.map((d) => [d.deliveryId, d]));
+  const entries: Record<string, CachedRealDeliveryCommentary> = {};
+  const missing: typeof detail.deliveries = [];
+  let cachedCount = 0;
+
+  for (const id of uniqueIds) {
+    const cached = realCommentaryCache.get(id);
+    if (cached) {
+      entries[id] = cached;
+      cachedCount += 1;
+      continue;
+    }
+    const delivery = byId.get(id);
+    if (delivery) {
+      missing.push(delivery);
+    }
+  }
+
+  if (missing.length === 0) {
+    return { ok: true, entries, cachedCount, generatedCount: 0 };
+  }
+
+  const geminiKeys = extractGeminiKeys();
+  if (geminiKeys.length === 0) {
+    return {
+      ok: false,
+      status: 503,
+      code: "GEMINI_NOT_CONFIGURED",
+      message:
+        "Gemini API key is not configured on the server. Set GEMINI_API_KEY to enable AI-grounded delivery descriptions.",
+    };
+  }
+
+  const payload = {
+    match: `${detail.match.home} vs ${detail.match.away}`,
+    competition: detail.match.competition,
+    status: detail.match.resultText || detail.match.statusText,
+    deliveries: missing.map((d) => ({
+      deliveryId: d.deliveryId,
+      innings: d.innings,
+      battingTeam: d.teamName ?? "Batting side",
+      overLabel: d.overLabel,
+      outcome: d.outcome,
+      runs: d.runs,
+      extraType: d.extraType,
+      isLegal: d.isLegal,
+      scoreAfterInnings: d.scoreAfterInnings,
+    })),
+  };
+
+  const systemInstruction = [
+    "You write brief, factual, broadcast-tone descriptions for verified cricket deliveries.",
+    "STRICT GROUNDING RULES:",
+    "1. Use ONLY the provided JSON fields (innings, battingTeam, overLabel, outcome, runs, extraType, isLegal, scoreAfterInnings).",
+    "2. NEVER invent player names, bowlers, batters, shot types, fielders, wickets, pitch locations, or speeds (none are supplied).",
+    "3. Keep each description to ONE crisp sentence (max 18 words).",
+    '4. Return ONLY valid JSON with shape: {"entries":[{"deliveryId":"...","text":"..."}]} containing every requested deliveryId.',
+  ].join("\n");
+
+  let lastErrorMessage = "Gemini failed to generate delivery descriptions.";
+  let triedUsableKey = false;
+
+  for (const key of geminiKeys) {
+    const fp = fingerprintKey(key);
+    if ((rejectedGeminiKeyCache.get(fp) ?? 0) > Date.now()) continue;
+    triedUsableKey = true;
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey: key,
+        apiVersion: "v1beta",
+        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+      });
+      const interaction = await ai.interactions.create({
+        model: "gemini-helium",
+        system_instruction: systemInstruction,
+        input: JSON.stringify(payload),
+        store: false,
+        generation_config: { thinking_level: "minimal" },
+      });
+
+      const anyRes = interaction as {
+        output_text?: string;
+        outputs?: Array<{ type?: string; text?: string }>;
+      };
+      const rawText =
+        (typeof anyRes.output_text === "string" ? anyRes.output_text.trim() : "") ||
+        (anyRes.outputs ?? [])
+          .find((o) => o.type === "text" && typeof o.text === "string")
+          ?.text?.trim() ||
+        "";
+
+      const cleaned = rawText
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+
+      if (!cleaned) {
+        lastErrorMessage = "Gemini returned an empty response.";
+        continue;
+      }
+
+      const parsed = JSON.parse(cleaned) as {
+        entries?: Array<{ deliveryId?: unknown; text?: unknown }>;
+      };
+      const allowedIds = new Set(missing.map((d) => d.deliveryId));
+      const nowIso = new Date().toISOString();
+      let generatedCount = 0;
+
+      for (const row of parsed.entries ?? []) {
+        const id = typeof row.deliveryId === "string" ? row.deliveryId.trim() : "";
+        const text = typeof row.text === "string" ? row.text.trim() : "";
+        if (!id || !text || !allowedIds.has(id)) continue;
+        const item: CachedRealDeliveryCommentary = {
+          deliveryId: id,
+          text,
+          isAiGenerated: true,
+          label: "AI-grounded description (not official commentary)",
+          model: "gemini-helium",
+          generatedAt: nowIso,
+        };
+        realCommentaryCache.set(id, item);
+        entries[id] = item;
+        generatedCount += 1;
+      }
+
+      if (generatedCount > 0) {
+        return { ok: true, entries, cachedCount, generatedCount };
+      }
+      lastErrorMessage = "Gemini response did not match the requested delivery IDs.";
+    } catch (err) {
+      if (isInvalidGeminiKeyError(err)) {
+        rejectedGeminiKeyCache.set(fp, Date.now() + REJECTED_KEY_TTL_MS);
+        lastErrorMessage = "Configured Gemini API key was rejected by the provider.";
+      } else {
+        lastErrorMessage =
+          err instanceof Error && err.message ? err.message : "Upstream Gemini request failed.";
+      }
+    }
+  }
+
+  if (!triedUsableKey) {
+    return {
+      ok: false,
+      status: 503,
+      code: "GEMINI_KEYS_REJECTED",
+      message: "Configured Gemini API key(s) were rejected recently. Verify GEMINI_API_KEY.",
+    };
+  }
+
+  return {
+    ok: false,
+    status: 502,
+    code: "GEMINI_COMMENTARY_FAILED",
+    message: lastErrorMessage,
   };
 }
 
@@ -2203,17 +2729,175 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       return json({ token: raw.access_token, user: raw.user }, res.status);
     }
 
-    // External CricketData Live Feed (server-cached, quota-aware, zero exposed keys)
+    // Real Cricket Provider Feed (SportScore by default; CricAPI only if explicitly configured)
     if (path === "/api/live/cricket" && request.method === "GET") {
       return json(await getLiveCricketPayload());
     }
+    const extBallsMatch = path.match(/^\/api\/live\/cricket\/([^/]+)\/balls$/);
+    if (extBallsMatch && request.method === "GET") {
+      const id = decodeURIComponent(extBallsMatch[1]!);
+      const since = Number(url.searchParams.get("since") ?? "0");
+      const result = await cricketDataService.getDeliveriesSince(
+        id,
+        Number.isFinite(since) ? since : 0,
+      );
+      if (!result) {
+        return json({ error: { code: "NOT_FOUND", message: "SportScore match not found." } }, 404);
+      }
+      return json(result);
+    }
+    const extEventsMatch = path.match(/^\/api\/live\/cricket\/([^/]+)\/events$/);
+    if (extEventsMatch && request.method === "GET") {
+      const id = decodeURIComponent(extEventsMatch[1]!);
+      const encoder = new TextEncoder();
+      let cleanup: (() => void) | null = null;
+      let pollTimer: ReturnType<typeof setInterval> | null = null;
+      let pingTimer: ReturnType<typeof setInterval> | null = null;
+
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (event: string, data: unknown) => {
+            try {
+              controller.enqueue(
+                encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
+              );
+            } catch {
+              // stream closed
+            }
+          };
+
+          const closeStream = () => {
+            if (pollTimer) clearInterval(pollTimer);
+            if (pingTimer) clearInterval(pingTimer);
+            if (cleanup) cleanup();
+            try {
+              controller.close();
+            } catch {
+              // already closed
+            }
+          };
+
+          cleanup = cricketDataService.subscribe(id, send, closeStream);
+          request.signal.addEventListener("abort", closeStream, { once: true });
+
+          const initial = await cricketDataService.getMatchDetail(id);
+          if (initial) {
+            send("snapshot", {
+              matchId: initial.match.id,
+              matchSource: "REAL_LIVE",
+              detail: initial,
+              attribution: initial.match.attribution,
+              attributionUrl: initial.match.attributionUrl,
+            });
+          } else {
+            send("unavailable", {
+              message: "Live match details are temporarily unavailable.",
+            });
+          }
+
+          pollTimer = setInterval(() => {
+            void cricketDataService.getMatchDetail(id);
+          }, 15_000);
+          pingTimer = setInterval(() => {
+            send("ping", { ts: new Date().toISOString() });
+          }, 25_000);
+        },
+        cancel() {
+          if (pollTimer) clearInterval(pollTimer);
+          if (pingTimer) clearInterval(pingTimer);
+          if (cleanup) cleanup();
+        },
+      });
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "content-type": "text/event-stream; charset=utf-8",
+          "cache-control": "no-cache, no-transform",
+          connection: "keep-alive",
+        },
+      });
+    }
+    const extAskMatch = path.match(/^\/api\/live\/cricket\/([^/]+)\/ask$/);
+    if (extAskMatch && request.method === "POST") {
+      const id = decodeURIComponent(extAskMatch[1]!);
+      const body = await readJsonBody<{ question?: string }>(request);
+      const question = String(body.question ?? "").trim();
+      if (!question) {
+        return json({ error: { code: "BAD_REQUEST", message: "Question is required." } }, 400);
+      }
+      if (question.length > 500) {
+        return json(
+          { error: { code: "BAD_REQUEST", message: "Question exceeds 500 characters." } },
+          400,
+        );
+      }
+      const detail = await cricketDataService.getMatchDetail(id);
+      if (!detail) {
+        return json(
+          { error: { code: "NOT_FOUND", message: "Real cricket match not found." } },
+          404,
+        );
+      }
+      return json(await answerRealMatchQuestion(detail, question));
+    }
+    const extCommentaryMatch = path.match(/^\/api\/live\/cricket\/([^/]+)\/commentary$/);
+    if (extCommentaryMatch && request.method === "POST") {
+      const id = decodeURIComponent(extCommentaryMatch[1]!);
+      const body = await readJsonBody<{ deliveryIds?: unknown }>(request);
+      const rawIds = Array.isArray(body?.deliveryIds)
+        ? body.deliveryIds.filter((item): item is string => typeof item === "string")
+        : [];
+      const detail = await cricketDataService.getMatchDetail(id);
+      if (!detail) {
+        return json(
+          { error: { code: "NOT_FOUND", message: "Real cricket match not found." } },
+          404,
+        );
+      }
+      if (!detail.fieldAvailability.ballByBall || detail.deliveries.length === 0) {
+        return json(
+          {
+            error: {
+              code: "NO_VERIFIED_DELIVERIES",
+              message: "The provider has not published ball-by-ball deliveries for this match.",
+            },
+          },
+          404,
+        );
+      }
+      const result = await generateRealDeliveryCommentary(detail, rawIds);
+      if (!result.ok) {
+        return json({ error: { code: result.code, message: result.message } }, result.status);
+      }
+      return json({
+        matchId: detail.match.id,
+        matchSource: "REAL_LIVE",
+        isAiGenerated: true,
+        label: "AI-grounded description (not official commentary)",
+        cachedCount: result.cachedCount,
+        generatedCount: result.generatedCount,
+        entries: result.entries,
+        attribution: detail.match.attribution,
+        attributionUrl: detail.match.attributionUrl,
+      });
+    }
     const extDetailMatch = path.match(/^\/api\/live\/cricket\/([^/]+)$/);
     if (extDetailMatch && request.method === "GET") {
-      const upstream = await fetchUpstreamJson(
-        `/api/live/cricket/${encodeURIComponent(decodeURIComponent(extDetailMatch[1]!))}`,
-      );
+      const id = decodeURIComponent(extDetailMatch[1]!);
+      const detail = await cricketDataService.getMatchDetail(id);
+      if (detail) {
+        return json({
+          available: true,
+          status: "connected",
+          ...detail,
+          attribution: detail.match.attribution,
+          attributionUrl: detail.match.attributionUrl,
+        });
+      }
+      const upstream = await fetchUpstreamJson(`/api/live/cricket/${encodeURIComponent(id)}`);
       if (upstream.ok) return json(upstream.data);
-      return json({ error: { code: "NOT_FOUND", message: "External match not found." } }, 404);
+      return json({ error: { code: "NOT_FOUND", message: "Real cricket match not found." } }, 404);
     }
 
     // Authorized Video Config & Historical Replays (proxied to KRIKBUZZ 2.0 backend)
@@ -2358,7 +3042,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           if (resolved.ok && resolved.user?.id) voterKey = resolved.user.id;
         }
       }
-      const list = getOrSeedPollsForMatch(matchId, cycleId);
+      const list = await ensureRealMatchPollsSeeded(matchId, cycleId);
       return json({
         matchId,
         cycleId,
@@ -2405,7 +3089,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           409,
         );
       }
-      const list = getOrSeedPollsForMatch(matchId, cycleId);
+      const list = await ensureRealMatchPollsSeeded(matchId, cycleId);
       const poll = list.find((p) => p.id === pollId);
       if (!poll) {
         return json({ error: { code: "NOT_FOUND", message: "Poll not found." } }, 404);
@@ -2700,6 +3384,18 @@ export async function handleApiRequest(request: Request): Promise<Response> {
     }
     const matchSimulateRoute = path.match(/^\/api\/matches\/([^/]+)\/simulate$/);
     if (matchSimulateRoute && request.method === "POST") {
+      const requestedMatchId = decodeURIComponent(matchSimulateRoute[1]!);
+      if (requestedMatchId.startsWith("real:")) {
+        return json(
+          {
+            error: {
+              code: "READ_ONLY_REAL_MATCH",
+              message: "Simulator actions cannot modify REAL_LIVE SportScore matches.",
+            },
+          },
+          403,
+        );
+      }
       const sb = getSupabaseEnv();
       const token = getBearerToken(request);
       if (!token) {
@@ -2734,6 +3430,17 @@ export async function handleApiRequest(request: Request): Promise<Response> {
     const matchRestartRoute = path.match(/^\/api\/matches\/([^/]+)\/restart$/);
     if (matchRestartRoute && request.method === "POST") {
       const matchId = decodeURIComponent(matchRestartRoute[1]!);
+      if (matchId.startsWith("real:")) {
+        return json(
+          {
+            error: {
+              code: "READ_ONLY_REAL_MATCH",
+              message: "Restart is disabled for REAL_LIVE SportScore matches.",
+            },
+          },
+          403,
+        );
+      }
       const body = await readJsonBody<{ scope?: string }>(request);
       const requestedScope = String(body?.scope ?? "auto")
         .trim()

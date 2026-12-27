@@ -14,7 +14,6 @@ import {
   Target,
   Trophy,
   Tv,
-  X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -34,7 +33,6 @@ import {
   replayApi,
   type HackathonLeaderboardEntry,
   type HistoricalReplaySummary,
-  type LiveCricketMatch,
   type LiveCricketResponse,
 } from "@/lib/api/hackathon";
 import { formatOvers, getRemainingInfo } from "@/lib/cricket-engine";
@@ -116,18 +114,21 @@ export function HomeDashboardContent() {
   const [liveFeed, setLiveFeed] = useState<LiveCricketResponse | null>(null);
   const [replays, setReplays] = useState<HistoricalReplaySummary[]>([]);
   const [leaderboard, setLeaderboard] = useState<HackathonLeaderboardEntry[]>([]);
-  const [selectedMatch, setSelectedMatch] = useState<LiveCricketMatch | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    hackathonApi
-      .liveCricket()
-      .then((res) => {
-        if (!cancelled) setLiveFeed(res);
-      })
-      .catch(() => {
-        if (!cancelled) setLiveFeed(null);
-      });
+    const loadLiveFeed = () => {
+      hackathonApi
+        .liveCricket()
+        .then((res) => {
+          if (!cancelled) setLiveFeed(res);
+        })
+        .catch(() => {
+          if (!cancelled) setLiveFeed((prev) => prev ?? null);
+        });
+    };
+    loadLiveFeed();
+    const timer = window.setInterval(loadLiveFeed, 60_000);
     replayApi
       .list()
       .then((list) => {
@@ -146,6 +147,7 @@ export function HomeDashboardContent() {
       });
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -369,8 +371,8 @@ export function HomeDashboardContent() {
             title="Real-World Live Cricket"
             subtitle={
               liveFeed?.freshness_label
-                ? `${liveFeed.freshness_label} · External match snapshots (not mixed with Simulated Live demo).`
-                : "External live match snapshots kept strictly separate from Simulated Live demo."
+                ? `${liveFeed.freshness_label} · ${liveFeed.attribution ?? "Powered by SportScore"} (REAL_LIVE, strictly separate from Demo Live).`
+                : "Powered by SportScore · Kept strictly separate from Simulated Live demo."
             }
             actionLabel="All Live Scores"
             to="/live-matches"
@@ -384,10 +386,10 @@ export function HomeDashboardContent() {
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {realOngoingMatches.slice(0, 6).map((m) => (
-                <button
+                <Link
                   key={m.id}
-                  type="button"
-                  onClick={() => setSelectedMatch(m)}
+                  to="/match-centre/$matchId"
+                  params={{ matchId: m.id }}
                   className="flex flex-col justify-between rounded-xl border border-[#E1E7E3] bg-white p-4 text-left shadow-[var(--shadow-card)] transition-colors hover:border-[#087F5B]/50"
                 >
                   <div>
@@ -427,7 +429,7 @@ export function HomeDashboardContent() {
                   <div className="mt-3 border-t border-[#E1E7E3] pt-2 text-[11px] font-semibold text-[#087F5B]">
                     {m.status}
                   </div>
-                </button>
+                </Link>
               ))}
             </div>
           )}
@@ -448,9 +450,12 @@ export function HomeDashboardContent() {
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
               {realCompletedMatches.slice(0, 4).map((m) => (
-                <div
+                <Link
                   key={m.id}
-                  className="flex flex-col justify-between rounded-xl border border-[#E1E7E3] bg-white p-4 shadow-[var(--shadow-card)]"
+                  to="/match-centre/$matchId"
+                  params={{ matchId: m.id }}
+                  search={{ tab: "scorecard" }}
+                  className="flex flex-col justify-between rounded-xl border border-[#E1E7E3] bg-white p-4 shadow-[var(--shadow-card)] transition-colors hover:border-[#087F5B]/50"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
@@ -482,15 +487,11 @@ export function HomeDashboardContent() {
                   </div>
                   <div className="mt-3 space-y-2 border-t border-[#E1E7E3] pt-2.5">
                     <div className="text-[11px] font-bold text-[#173D32]">{m.status}</div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedMatch(m)}
-                      className="text-[11px] font-bold text-[#087F5B] hover:underline"
-                    >
-                      Match Overview &amp; Scores →
-                    </button>
+                    <span className="block text-[11px] font-bold text-[#087F5B]">
+                      Open Match Centre →
+                    </span>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           )}
@@ -823,84 +824,6 @@ export function HomeDashboardContent() {
           </div>
         </section>
       </div>
-
-      {/* Real Match Overview Modal (only verified snapshot data — zero fabricated ball-by-ball) */}
-      {selectedMatch ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Match Overview"
-        >
-          <div className="w-full max-w-lg rounded-2xl border border-[#E1E7E3] bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="rounded bg-[#087F5B]/10 px-2 py-0.5 text-[11px] font-bold text-[#087F5B]">
-                    {selectedMatch.format_label ?? selectedMatch.match_type}
-                  </span>
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 text-[10px] font-bold",
-                      statusPillClass(selectedMatch.normalized_status),
-                    )}
-                  >
-                    {selectedMatch.normalized_status}
-                  </span>
-                </div>
-                <h3 className="mt-2 text-lg font-extrabold text-[#18231F]">
-                  {selectedMatch.short_title ?? selectedMatch.name}
-                </h3>
-                <p className="text-xs text-[#68756F]">{selectedMatch.series}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedMatch(null)}
-                aria-label="Close match overview"
-                className="inline-flex size-8 items-center justify-center rounded-lg border border-[#E1E7E3] text-[#68756F] hover:text-[#18231F]"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-2 rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] p-4">
-              {Array.isArray(selectedMatch.scores) && selectedMatch.scores.length > 0 ? (
-                selectedMatch.scores.map((sc, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between text-sm font-semibold tabular-nums"
-                  >
-                    <span className="text-[#18231F]">{sc.inningLabel}</span>
-                    <span className="font-extrabold text-[#173D32]">
-                      {sc.runs}/{sc.wickets} ({sc.overs} ov)
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <p className="text-xs text-[#68756F]">No innings scores posted yet.</p>
-              )}
-              <div className="border-t border-[#E1E7E3] pt-2 text-xs font-bold text-[#087F5B]">
-                {selectedMatch.status}
-              </div>
-            </div>
-
-            <div className="mt-4 space-y-1 text-xs text-[#68756F]">
-              <div>
-                <strong className="text-[#18231F]">Venue:</strong> {selectedMatch.venue}
-              </div>
-              {selectedMatch.date ? (
-                <div>
-                  <strong className="text-[#18231F]">Date:</strong>{" "}
-                  {selectedMatch.date.slice(0, 10)}
-                </div>
-              ) : null}
-              <p className="pt-2 text-[11px] italic">
-                Ball-by-ball delivery replay is not included on the current external snapshot feed.
-              </p>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

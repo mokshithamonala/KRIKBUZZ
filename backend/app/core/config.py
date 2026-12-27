@@ -98,6 +98,20 @@ class Settings(BaseSettings):
     cricket_poll_interval_seconds: int = Field(default=900, ge=60, le=86_400)
     cricket_daily_budget: int = Field(default=80, ge=1, le=100_000)
 
+    # SportScore Cricket API (free tier requires no API key; edge cache max-age=60s)
+    sportscore_api_key: str = Field(default="")
+    sportscore_poll_interval_seconds: int = Field(default=60, ge=30, le=3600)
+    sportscore_daily_budget: int = Field(default=9500, ge=10, le=100_000)
+
+    # Sportmonks Cricket API 2.0 (preferred primary provider when configured)
+    sportmonks_api_key: str = Field(default="")
+    sportmonks_api_url: str = Field(default="https://cricket.sportmonks.com/api/v2.0")
+    sportmonks_enabled: bool = Field(default=True)
+    sportmonks_poll_interval_seconds: int = Field(default=15, ge=10, le=3600)
+    sportmonks_hourly_budget: int = Field(default=1000, ge=10, le=50_000)
+    cricket_primary_provider: str = Field(default="sportmonks")
+    cricket_fallback_providers: str = Field(default="sportscore,cricapi")
+
     # Match-specific authorized video configuration
     video_provider: str = Field(default="none")
     authorized_stream_url: str = Field(default="")

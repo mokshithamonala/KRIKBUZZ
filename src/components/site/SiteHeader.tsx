@@ -577,7 +577,7 @@ export function SiteHeader() {
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => goTo(`/match-centre/${m.id}`)}
+                      onClick={() => goTo(`/match-centre/${encodeURIComponent(m.id)}`)}
                       className="flex items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-[#F4F7F5]"
                     >
                       <span className="truncate font-semibold text-[#18231F]">

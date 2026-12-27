@@ -87,16 +87,21 @@ function LiveMatchesPage() {
 
   useEffect(() => {
     let cancelled = false;
-    hackathonApi
-      .liveCricket()
-      .then((res) => {
-        if (!cancelled) setLiveFeed(res);
-      })
-      .catch(() => {
-        if (!cancelled) setLiveFeed(null);
-      });
+    const load = () => {
+      hackathonApi
+        .liveCricket()
+        .then((res) => {
+          if (!cancelled) setLiveFeed(res);
+        })
+        .catch(() => {
+          if (!cancelled) setLiveFeed((prev) => prev ?? null);
+        });
+    };
+    load();
+    const timer = window.setInterval(load, 60_000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -348,18 +353,49 @@ function LiveMatchesPage() {
                         : "Live scores are temporarily unavailable. Real international scores are never fabricated."}
                 </p>
               </div>
-              <Button variant="outline" size="sm" onClick={() => setActiveTab("schedule")}>
-                View Upcoming Schedule
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={liveFeed?.attribution_url ?? "https://sportscore.com"}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#E1E7E3] bg-[#F4F7F5] px-2.5 py-1 text-[11px] font-bold text-[#173D32] hover:border-[#087F5B] hover:text-[#087F5B]"
+                >
+                  {liveFeed?.attribution ?? "Powered by SportScore"}{" "}
+                  <ExternalLink className="size-3" />
+                </a>
+                <Button variant="outline" size="sm" onClick={() => setActiveTab("schedule")}>
+                  View Upcoming Schedule
+                </Button>
+              </div>
             </div>
             {liveFeed?.available && liveFeed.matches.length > 0 && (
               <div className="mt-4 grid gap-4 md:grid-cols-2">
-                {liveFeed.matches.slice(0, 12).map((lm) => (
-                  <div key={lm.id} className="rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] p-4">
+                {liveFeed.matches.slice(0, 20).map((lm) => (
+                  <Link
+                    key={lm.id}
+                    to="/match-centre/$matchId"
+                    params={{ matchId: lm.id }}
+                    search={{
+                      tab:
+                        lm.normalized_status === "Completed"
+                          ? "scorecard"
+                          : lm.normalized_status === "Upcoming"
+                            ? "overview"
+                            : "live",
+                    }}
+                    className="block rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] p-4 transition-colors hover:border-[#087F5B]/60 hover:bg-white"
+                  >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="rounded bg-[#087F5B]/10 px-2 py-0.5 text-[11px] font-bold text-[#087F5B]">
-                        {lm.format_label ?? (lm.match_type || "MATCH")}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded bg-[#087F5B]/10 px-2 py-0.5 text-[11px] font-bold text-[#087F5B]">
+                          {lm.format_label ?? (lm.match_type || "MATCH")}
+                        </span>
+                        {lm.has_super_over ? (
+                          <span className="rounded bg-[#D4A72C]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#7A5B0B]">
+                            SUPER OVER
+                          </span>
+                        ) : null}
+                      </div>
                       <span
                         className={cn(
                           "rounded-full px-2 py-0.5 text-[10px] font-bold",
@@ -374,13 +410,29 @@ function LiveMatchesPage() {
                           (lm.match_ended ? "Completed" : lm.match_started ? "Live" : "Upcoming")}
                       </span>
                     </div>
-                    <div className="mt-1.5 text-sm font-bold text-[#18231F]">
-                      {lm.short_title ?? lm.name}
+                    <div className="mt-2 flex items-center gap-2">
+                      {lm.home_logo ? (
+                        <img
+                          src={lm.home_logo}
+                          alt={lm.home ?? ""}
+                          className="size-5 object-contain"
+                        />
+                      ) : null}
+                      <span className="text-sm font-bold text-[#18231F]">
+                        {lm.short_title ?? lm.name}
+                      </span>
+                      {lm.away_logo ? (
+                        <img
+                          src={lm.away_logo}
+                          alt={lm.away ?? ""}
+                          className="size-5 object-contain"
+                        />
+                      ) : null}
                     </div>
                     <div className="text-[11px] text-[#68756F]">{lm.series ?? lm.venue}</div>
                     {Array.isArray(lm.scores) && lm.scores.length > 0 ? (
                       <div className="mt-2 space-y-0.5 text-xs font-semibold tabular-nums text-[#18231F]">
-                        {lm.scores.slice(0, 2).map((sc, idx) => (
+                        {lm.scores.slice(0, 4).map((sc, idx) => (
                           <div key={idx} className="flex items-center justify-between gap-2">
                             <span className="truncate text-[#68756F]">{sc.inningLabel}</span>
                             <span className="shrink-0 font-bold text-[#18231F]">
@@ -389,18 +441,12 @@ function LiveMatchesPage() {
                           </div>
                         ))}
                       </div>
-                    ) : Array.isArray(lm.score) && lm.score.length > 0 ? (
-                      <div className="mt-2 space-y-0.5 text-xs font-semibold tabular-nums text-[#18231F]">
-                        {lm.score.slice(0, 2).map((sc, idx) => (
-                          <div key={idx}>
-                            {sc.inning ? `${sc.inning}: ` : ""}
-                            {sc.r ?? 0}/{sc.w ?? 0} ({sc.o ?? 0} ov)
-                          </div>
-                        ))}
-                      </div>
                     ) : null}
-                    <div className="mt-1.5 text-xs font-semibold text-[#173D32]">{lm.status}</div>
-                  </div>
+                    <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[#173D32]">{lm.status}</span>
+                      <span className="shrink-0 font-bold text-[#087F5B]">Details →</span>
+                    </div>
+                  </Link>
                 ))}
               </div>
             )}
@@ -610,9 +656,12 @@ function LiveMatchesPage() {
               {(liveFeed?.matches ?? [])
                 .filter((m) => m.normalized_status === "Completed")
                 .map((m) => (
-                  <div
+                  <Link
                     key={m.id}
-                    className="rounded-2xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)]"
+                    to="/match-centre/$matchId"
+                    params={{ matchId: m.id }}
+                    search={{ tab: "scorecard" }}
+                    className="block rounded-2xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)] transition-colors hover:border-[#087F5B]/60"
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="rounded bg-[#087F5B]/10 px-2 py-0.5 font-bold text-[#087F5B]">
@@ -636,8 +685,11 @@ function LiveMatchesPage() {
                         ))}
                       </div>
                     ) : null}
-                    <p className="mt-2.5 text-xs font-bold text-[#173D32]">{m.status}</p>
-                  </div>
+                    <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-[#173D32]">{m.status}</span>
+                      <span className="font-bold text-[#087F5B]">Scorecard →</span>
+                    </div>
+                  </Link>
                 ))}
             </div>
           ) : !finalResult ? (

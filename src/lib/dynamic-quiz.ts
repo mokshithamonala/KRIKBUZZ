@@ -12,6 +12,29 @@ export interface DynamicQuizQuestion {
   explanation: string;
 }
 
+export interface RealQuizMeta {
+  battingTeamName: string;
+  bowlingTeamName: string;
+  homeName: string;
+  awayName: string;
+  statusText?: string | null;
+  resultText?: string | null;
+  winner?: string | null;
+  currentRunRate?: number | null;
+  hasPerBallPlayers?: boolean;
+}
+
+function isNamedPlayer(name: string): boolean {
+  const clean = name.trim().toLowerCase();
+  return (
+    clean.length > 0 &&
+    clean !== "unknown" &&
+    !clean.includes("(name omitted)") &&
+    !clean.startsWith("batter #") &&
+    !clean.startsWith("bowler #")
+  );
+}
+
 function uniqueShuffle(
   correct: string,
   distractors: string[],
@@ -37,23 +60,43 @@ function uniqueShuffle(
 
 /**
  * Generates grounded, verifiable quiz questions strictly from already-released
- * deliveries inside `matchState` (and `innings1State` if available).
+ * deliveries and/or verified scorecard rows inside `matchState` (and `innings1State`).
  * NEVER invents player names, scores, wickets, or future deliveries.
  */
 export function buildDynamicQuizQuestions(
   matchState: EngineMatchState,
   innings1State: EngineMatchState | null,
   cycleKey: string,
+  realMeta?: RealQuizMeta,
 ): DynamicQuizQuestion[] {
   const questions: DynamicQuizQuestion[] = [];
   const chronological = [...matchState.events].sort((a, b) => a.sequence - b.sequence);
-  if (chronological.length === 0) return [];
 
-  const battingName = teams[matchState.battingTeam]?.name ?? matchState.battingTeam;
+  const battingName =
+    realMeta?.battingTeamName || teams[matchState.battingTeam]?.name || matchState.battingTeam;
+  const bowlingName =
+    realMeta?.bowlingTeamName || teams[matchState.bowlingTeam]?.name || matchState.bowlingTeam;
 
-  // 1. Completed over runs question (uses latest completed over)
+  const namedBatters = Object.values(matchState.batters)
+    .filter((b) => isNamedPlayer(b.name))
+    .sort((a, b) => b.runs - a.runs);
+  const namedBowlers = Object.values(matchState.bowlers)
+    .filter((b) => isNamedPlayer(b.name))
+    .sort((a, b) => b.wickets - a.wickets || a.runs - b.runs);
+
+  if (
+    chronological.length === 0 &&
+    namedBatters.length === 0 &&
+    namedBowlers.length === 0 &&
+    matchState.totalRuns === 0 &&
+    !realMeta?.resultText
+  ) {
+    return [];
+  }
+
+  // 1. Completed over runs question (uses latest completed over from verified deliveries)
   const completedOverIndex = Math.floor(matchState.legalBalls / 6);
-  if (completedOverIndex >= 1) {
+  if (chronological.length > 0 && completedOverIndex >= 1) {
     const targetOv = completedOverIndex - 1;
     const ovBalls = chronological.filter((e) => e.over === targetOv);
     if (ovBalls.length > 0) {
@@ -61,7 +104,7 @@ export function buildDynamicQuizQuestions(
       const ovWkts = ovBalls.filter((e) => e.isWicket).length;
       const correct = `${ovRuns} run${ovRuns === 1 ? "" : "s"}`;
       const distractors = [
-        `${Math.max(0, ovRuns - 3)} runs`,
+        `${Math.max(0, ovRuns - 3)} run${Math.max(0, ovRuns - 3) === 1 ? "" : "s"}`,
         `${ovRuns + 4} runs`,
         `${ovRuns + 7} runs`,
       ];
@@ -73,7 +116,11 @@ export function buildDynamicQuizQuestions(
         options,
         correctIndex,
         points: 15,
-        explanation: `Over ${targetOv + 1} produced ${ovRuns} run${ovRuns === 1 ? "" : "s"} (${ovWkts} wicket${ovWkts === 1 ? "" : "s"}) from ${ovBalls.length} recorded deliveries.`,
+        explanation: `Over ${targetOv + 1} produced ${ovRuns} run${ovRuns === 1 ? "" : "s"}${
+          realMeta?.hasPerBallPlayers === false
+            ? ""
+            : ` (${ovWkts} wicket${ovWkts === 1 ? "" : "s"})`
+        } from ${ovBalls.length} recorded deliveries.`,
       });
 
       // 2. Boundaries in that completed over
@@ -97,17 +144,16 @@ export function buildDynamicQuizQuestions(
     }
   }
 
-  // 3. Leading run-scorer so far (if at least 2 batters have batted)
-  const batters = Object.values(matchState.batters).sort((a, b) => b.runs - a.runs);
-  if (batters.length >= 2 && batters[0]!.runs > batters[1]!.runs) {
-    const leader = batters[0]!;
-    const otherNames = batters.slice(1).map((b) => b.name);
-    const bowlerFallback = Object.keys(matchState.bowlers);
+  // 3. Leading run-scorer (verified scorecard or live engine batters)
+  if (namedBatters.length >= 2 && namedBatters[0]!.runs > namedBatters[1]!.runs) {
+    const leader = namedBatters[0]!;
+    const otherNames = namedBatters.slice(1).map((b) => b.name);
+    const bowlerFallback = namedBowlers.map((b) => b.name);
     const choice = uniqueShuffle(leader.name, [...otherNames, ...bowlerFallback]);
     questions.push({
       id: `${cycleKey}-i${matchState.innings}-top-scorer-${Math.floor(matchState.legalBalls / 12)}`,
       trigger: `At ${formatOvers(matchState.legalBalls)} overs`,
-      prompt: `Who is currently the leading run-scorer for ${battingName} in Innings ${matchState.innings}?`,
+      prompt: `Who is the leading run-scorer for ${battingName} in Innings ${matchState.innings}?`,
       options: choice.options,
       correctIndex: choice.correctIndex,
       points: 20,
@@ -115,28 +161,137 @@ export function buildDynamicQuizQuestions(
     });
   }
 
-  // 4. Latest wicket-taker question
-  const lastWicket = [...chronological].reverse().find((e) => e.isWicket);
-  if (lastWicket) {
-    const bowlerNames = Object.keys(matchState.bowlers).filter((n) => n !== lastWicket.bowler);
-    if (bowlerNames.length >= 1) {
-      const wChoice = uniqueShuffle(lastWicket.bowler, [
-        ...bowlerNames,
-        ...Object.keys(matchState.batters).filter((n) => n !== lastWicket.batter),
+  // 4. Most sixes in the innings (verified scorecard)
+  if (namedBatters.length >= 2) {
+    const bySixes = [...namedBatters].sort((a, b) => b.sixes - a.sixes);
+    if (bySixes[0]!.sixes > 0 && bySixes[0]!.sixes > bySixes[1]!.sixes) {
+      const sixLeader = bySixes[0]!;
+      const choice = uniqueShuffle(sixLeader.name, [
+        ...bySixes.slice(1).map((b) => b.name),
+        ...namedBowlers.map((b) => b.name),
       ]);
       questions.push({
-        id: `${cycleKey}-i${matchState.innings}-wkt-${lastWicket.sequence}`,
-        trigger: `Wicket at ${lastWicket.overLabel}`,
-        prompt: `Which bowler dismissed ${lastWicket.batter} at ${lastWicket.overLabel}?`,
-        options: wChoice.options,
-        correctIndex: wChoice.correctIndex,
-        points: 20,
-        explanation: `${lastWicket.bowler} took the wicket of ${lastWicket.batter} at ${lastWicket.overLabel}.`,
+        id: `${cycleKey}-i${matchState.innings}-most-sixes`,
+        trigger: "Power hitting",
+        prompt: `Which ${battingName} batter hit the most sixes in Innings ${matchState.innings}?`,
+        options: choice.options,
+        correctIndex: choice.correctIndex,
+        points: 15,
+        explanation: `${sixLeader.name} hit ${sixLeader.sixes} six${sixLeader.sixes === 1 ? "" : "es"} in this innings.`,
       });
     }
   }
 
-  // 5. First-innings target check during chase
+  // 5. Leading wicket-taker (verified scorecard)
+  if (
+    namedBowlers.length >= 2 &&
+    namedBowlers[0]!.wickets > 0 &&
+    namedBowlers[0]!.wickets > namedBowlers[1]!.wickets
+  ) {
+    const topBowl = namedBowlers[0]!;
+    const choice = uniqueShuffle(topBowl.name, [
+      ...namedBowlers.slice(1).map((b) => b.name),
+      ...namedBatters.map((b) => b.name),
+    ]);
+    questions.push({
+      id: `${cycleKey}-i${matchState.innings}-top-bowler`,
+      trigger: "Bowling chart",
+      prompt: `Which ${bowlingName} bowler has taken the most wickets in Innings ${matchState.innings}?`,
+      options: choice.options,
+      correctIndex: choice.correctIndex,
+      points: 20,
+      explanation: `${topBowl.name} has figures of ${topBowl.wickets}/${topBowl.runs} (${topBowl.overs} ov).`,
+    });
+  }
+
+  // 6. Highest strike rate (min 10 balls faced, verified scorecard)
+  const qualifiedSr = namedBatters
+    .filter((b) => b.balls >= 10)
+    .sort((a, b) => b.strikeRate - a.strikeRate);
+  if (qualifiedSr.length >= 2 && qualifiedSr[0]!.strikeRate > qualifiedSr[1]!.strikeRate + 1) {
+    const srLeader = qualifiedSr[0]!;
+    const choice = uniqueShuffle(srLeader.name, [
+      ...qualifiedSr.slice(1).map((b) => b.name),
+      ...namedBatters.filter((b) => b.name !== srLeader.name).map((b) => b.name),
+    ]);
+    questions.push({
+      id: `${cycleKey}-i${matchState.innings}-best-sr`,
+      trigger: "Strike rate",
+      prompt: `Which batter (10+ balls) holds the highest strike rate in Innings ${matchState.innings}?`,
+      options: choice.options,
+      correctIndex: choice.correctIndex,
+      points: 15,
+      explanation: `${srLeader.name} scored ${srLeader.runs} off ${srLeader.balls} balls (SR ${srLeader.strikeRate.toFixed(1)}).`,
+    });
+  }
+
+  // 7. Latest wicket-taker question (ONLY when per-ball player data is present)
+  if (realMeta?.hasPerBallPlayers !== false) {
+    const lastWicket = [...chronological].reverse().find((e) => e.isWicket);
+    if (lastWicket && isNamedPlayer(lastWicket.bowler) && isNamedPlayer(lastWicket.batter)) {
+      const bowlerNames = Object.keys(matchState.bowlers).filter(
+        (n) => n !== lastWicket.bowler && isNamedPlayer(n),
+      );
+      if (bowlerNames.length >= 1) {
+        const wChoice = uniqueShuffle(lastWicket.bowler, [
+          ...bowlerNames,
+          ...Object.keys(matchState.batters).filter(
+            (n) => n !== lastWicket.batter && isNamedPlayer(n),
+          ),
+        ]);
+        questions.push({
+          id: `${cycleKey}-i${matchState.innings}-wkt-${lastWicket.sequence}`,
+          trigger: `Wicket at ${lastWicket.overLabel}`,
+          prompt: `Which bowler dismissed ${lastWicket.batter} at ${lastWicket.overLabel}?`,
+          options: wChoice.options,
+          correctIndex: wChoice.correctIndex,
+          points: 20,
+          explanation: `${lastWicket.bowler} took the wicket of ${lastWicket.batter} at ${lastWicket.overLabel}.`,
+        });
+      }
+    }
+  }
+
+  // 8. Innings score / run-rate question for real matches lacking player names
+  if (realMeta && matchState.totalRuns > 0) {
+    const runs = matchState.totalRuns;
+    const scoreStr = `${runs}/${matchState.wickets}`;
+    const sChoice = uniqueShuffle(scoreStr, [
+      `${Math.max(0, runs - 14)}/${matchState.wickets}`,
+      `${runs + 11}/${Math.min(10, matchState.wickets + 1)}`,
+      `${runs + 23}/${matchState.wickets}`,
+    ]);
+    questions.push({
+      id: `${cycleKey}-i${matchState.innings}-score`,
+      trigger: `Innings ${matchState.innings} total`,
+      prompt: `What is ${battingName}'s recorded score in Innings ${matchState.innings}?`,
+      options: sChoice.options,
+      correctIndex: sChoice.correctIndex,
+      points: 10,
+      explanation: `${battingName} recorded ${scoreStr} in ${formatOvers(matchState.legalBalls)} overs.`,
+    });
+  }
+
+  if (realMeta?.currentRunRate && realMeta.currentRunRate > 0) {
+    const crr = realMeta.currentRunRate;
+    const crrStr = crr.toFixed(2);
+    const cChoice = uniqueShuffle(crrStr, [
+      Math.max(0.5, crr - 1.25).toFixed(2),
+      (crr + 1.1).toFixed(2),
+      (crr + 2.35).toFixed(2),
+    ]);
+    questions.push({
+      id: `${cycleKey}-crr`,
+      trigger: "Run rate",
+      prompt: `What is ${battingName}'s current run rate (runs per over)?`,
+      options: cChoice.options,
+      correctIndex: cChoice.correctIndex,
+      points: 10,
+      explanation: `Calculated from verified runs and overs: ${crrStr} runs per over.`,
+    });
+  }
+
+  // 9. First-innings target check during chase
   if (matchState.innings === 2 && innings1State && matchState.target !== null) {
     const t = matchState.target;
     const tChoice = uniqueShuffle(String(t), [String(t - 5), String(t + 6), String(t + 12)]);

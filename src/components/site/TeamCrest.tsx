@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { teams, type TeamCode } from "@/lib/demo-data";
 import { cn } from "@/lib/utils";
 
@@ -21,14 +22,45 @@ export function TeamCrest({
   code,
   size = "md",
   className,
+  label,
+  logoUrl,
+  teamName,
 }: {
   code: TeamCode;
   size?: keyof typeof sizes | number;
   className?: string;
+  label?: string;
+  logoUrl?: string | null;
+  teamName?: string;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
   const team = teams[code];
   const pal = TEAM_PALETTE[code] ?? TEAM_PALETTE.HBH;
   const isNumeric = typeof size === "number";
+  const displayLabel = label ?? code;
+  const ariaLabel = `${teamName ?? team?.name ?? displayLabel} crest`;
+
+  if (logoUrl && !imgFailed) {
+    return (
+      <span
+        className={cn(
+          "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E1E7E3] bg-white p-1.5 drop-shadow-sm",
+          isNumeric ? undefined : sizes[size],
+          className,
+        )}
+        style={isNumeric ? { width: size, height: size } : undefined}
+      >
+        <img
+          src={logoUrl}
+          alt={ariaLabel}
+          className="size-full object-contain"
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+        />
+      </span>
+    );
+  }
+
   return (
     <span
       className={cn(
@@ -42,23 +74,23 @@ export function TeamCrest({
           : undefined
       }
       role="img"
-      aria-label={`${team?.name ?? code} crest`}
+      aria-label={ariaLabel}
     >
       <svg viewBox="0 0 48 48" className="absolute inset-0 size-full" aria-hidden="true">
         <defs>
-          <linearGradient id={`crest-${code}`} x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id={`crest-${code}-${displayLabel}`} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor={pal.top} />
             <stop offset="1" stopColor={pal.bottom} />
           </linearGradient>
         </defs>
         <path
           d="M24 3 42 9v14c0 11-7.5 18.5-18 22C13.5 41.5 6 34 6 23V9z"
-          fill={`url(#crest-${code})`}
+          fill={`url(#crest-${code}-${displayLabel})`}
           stroke="rgba(255,255,255,0.55)"
           strokeWidth="1.25"
         />
       </svg>
-      <span className="relative">{code}</span>
+      <span className="relative">{displayLabel}</span>
     </span>
   );
 }

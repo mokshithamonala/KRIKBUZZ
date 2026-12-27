@@ -13,6 +13,7 @@ interface AnimatedPitchStageProps {
   latestEvent?: DeliveryEvent | undefined;
   isMasked?: boolean;
   className?: string;
+  badgeLabel?: string;
 }
 
 function getEventStyle(outcome?: DeliveryOutcome) {
@@ -51,6 +52,7 @@ export function AnimatedPitchStage({
   latestEvent,
   isMasked = false,
   className,
+  badgeLabel = "Simulated demo view",
 }: AnimatedPitchStageProps) {
   const outcome = isMasked ? undefined : latestEvent?.outcome;
   const style = getEventStyle(outcome);
@@ -75,7 +77,7 @@ export function AnimatedPitchStage({
           </span>
           <span className="text-white/85">Event-Driven Pitch Stage</span>
         </div>
-        <span className="text-[11px] font-medium text-white/75">Simulated demo view</span>
+        <span className="text-[11px] font-medium text-white/75">{badgeLabel}</span>
       </div>
 
       {/* Emerald Cricket Ground SVG */}

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { TeamCode } from "@/lib/demo-data";
 
@@ -13,20 +14,27 @@ function hashString(str: string): number {
 }
 
 /**
- * Original illustrated SVG portrait for fictional demo players.
- * Never associates real cricketer photographs with unrelated fictional identities.
+ * Illustrated SVG portrait for demo/missing-photo players, or verified
+ * provider photograph when `photoUrl` is supplied and loads cleanly.
  */
 export function PlayerPortrait({
   name,
   team = "HBH",
   size = "md",
   className,
+  photoUrl,
 }: {
   name: string;
   team?: TeamCode | string;
   size?: "sm" | "md" | "lg" | number;
   className?: string;
+  photoUrl?: string | null;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photoUrl]);
+
   const hash = hashString(name);
   const skin = SKIN_TONES[hash % SKIN_TONES.length]!;
   const hair = HAIR_TONES[(hash >> 3) % HAIR_TONES.length]!;
@@ -41,6 +49,27 @@ export function PlayerPortrait({
       : size === "lg"
         ? "size-16"
         : "size-12";
+
+  if (photoUrl && !imgFailed) {
+    return (
+      <span
+        className={cn(
+          "relative inline-flex shrink-0 overflow-hidden rounded-xl border border-border bg-white",
+          sizeClass,
+          className,
+        )}
+        style={isNumeric ? { width: size, height: size } : undefined}
+      >
+        <img
+          src={photoUrl}
+          alt={name}
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+          className="size-full object-cover object-top"
+        />
+      </span>
+    );
+  }
 
   return (
     <span

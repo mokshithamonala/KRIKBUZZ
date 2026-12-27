@@ -4,8 +4,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
-import { voiceApi } from "@/lib/api";
+import { hackathonApi, voiceApi } from "@/lib/api";
 import { formatOvers } from "@/lib/cricket-engine";
+import type { RealMatchDisplayMeta } from "@/lib/real-match-adapter";
 import { demoAIService } from "@/services/platform-services";
 import type { AIResponse } from "@/types/cricket";
 
@@ -16,7 +17,7 @@ const SUGGESTED = [
   "How is the bowling attack performing?",
 ];
 
-export function AskMatchAI() {
+export function AskMatchAI({ realDisplay }: { realDisplay?: RealMatchDisplayMeta } = {}) {
   const {
     matchState,
     preferences,
@@ -38,10 +39,44 @@ export function AskMatchAI() {
     if (!clean || loading) return;
     setLoading(true);
     try {
+      let res: AIResponse;
+      if (realDisplay) {
+        const started = Date.now();
+        const apiRes = await hackathonApi.liveCricketAsk(realDisplay.matchId, clean);
+        res = {
+          id: `real-ai-${Date.now()}`,
+          answer: apiRes.answer,
+          verifiedFacts: apiRes.verifiedFacts ?? [],
+          tacticalInterpretation: apiRes.isAiGenerated
+            ? `AI-generated analysis based on verified ${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"} data.`
+            : `Deterministic summary generated directly from verified ${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"} facts.`,
+          followUps: [],
+          grounded: true,
+          sourceLabel:
+            apiRes.source ??
+            (realDisplay.provider === "sportmonks" ? "sportmonks-facts" : "sportscore-facts"),
+          latencyMs: Date.now() - started,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        };
+        setHistory((prev) => [{ q: clean, res }, ...prev]);
+        setQuestion("");
+        logAIQuery({
+          id: res.id,
+          question: clean,
+          matchId: realDisplay.matchId,
+          status: "answered",
+          grounded: res.grounded,
+          latencyMs: res.latencyMs,
+          tokensUsed: 0,
+          timestamp: res.timestamp,
+          model: res.sourceLabel,
+        });
+        return;
+      }
+
       const batters = Object.values(matchState.batters).sort((a, b) => b.runs - a.runs);
       const bowlers = Object.values(matchState.bowlers).sort((a, b) => b.wickets - a.wickets);
       const lastEv = matchState.events[0];
-      let res: AIResponse;
       try {
         const apiRes = await voiceApi.ask({
           question: clean,

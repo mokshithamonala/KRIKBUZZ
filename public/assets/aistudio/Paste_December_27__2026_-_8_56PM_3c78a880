@@ -1,0 +1,1096 @@
+# KRIKBUZZ LIVE 2.0 — FINAL COMPLETE PRODUCTION IMPLEMENTATION WITH CRICKET ANIMATION
+
+This is my final implementation before hackathon submission. My hackathon results are on January 11, 2027.
+
+I need my entire existing KRIKBUZZ application to operate as a fully connected, automatically updating, interactive cricket platform.
+
+Connect the complete frontend, backend, database, cricket APIs, AI services, WebSockets, animations and Admin Dashboard into one synchronized application.
+
+I will provide the Sportmonks API token and any genuinely required credentials.
+
+I have also attached the animated cricket bat and ball GIF that must be used in my existing central scoreboard.
+
+## 1. COMPLETE APPLICATION AUDIT
+
+Inspect my entire existing codebase from beginning to end.
+
+Audit every frontend page, component, button, backend endpoint, database table, authentication workflow, WebSocket connection, API integration, AI feature, animation and Admin Dashboard action.
+
+Identify and fix:
+
+- Disconnected frontend and backend components.
+- Incomplete API integrations.
+- Incorrect calculations.
+- Hardcoded cricket information.
+- Broken buttons.
+- Missing database persistence.
+- Incorrect match navigation.
+- Inconsistent match states.
+- Nonfunctional interactive features.
+
+Fix the actual root causes rather than hiding broken functionality.
+
+## 2. STRICT UI PRESERVATION
+
+My existing KRIKBUZZ website is the permanent design reference.
+
+Preserve the entire existing:
+
+- White and emerald theme.
+- Homepage.
+- Navigation.
+- Live & Schedule page.
+- Match Centre.
+- Scoreboard.
+- Player cards.
+- Scorecard tables.
+- Overs circles.
+- Analytics graphs.
+- Experiences page.
+- Predict, Quiz, Pulse and Chat panels.
+- Leaderboard.
+- Admin Dashboard.
+- Typography and icons.
+- Existing animations.
+- Desktop and mobile responsiveness.
+
+Do not redesign my website.
+
+Do not embed third-party scoreboards.
+
+Do not create a separate Sportmonks interface.
+
+All external data must fit directly into my existing UI.
+
+## 3. SPORTMONKS CRICKET API INTEGRATION
+
+Integrate Sportmonks Cricket API 2.0 as the preferred detailed cricket data provider.
+
+Official dashboard:
+https://my.sportmonks.com/
+
+Official API:
+https://www.sportmonks.com/cricket-api/
+
+Documentation:
+https://docs.sportmonks.com/v2/cricket-api/
+
+Configure the following backend environment variables:
+
+SPORTMONKS_API_KEY
+
+SPORTMONKS_API_URL=https://cricket.sportmonks.com/api/v2.0
+
+SPORTMONKS_ENABLED=true
+
+SPORTMONKS_POLL_INTERVAL_SECONDS=15
+
+SPORTMONKS_HOURLY_BUDGET=1000
+
+CRICKET_PRIMARY_PROVIDER=sportmonks
+
+CRICKET_FALLBACK_PROVIDERS=sportscore,cricapi
+
+Request my API token securely through the environment variable interface.
+
+Never expose the token in frontend code, browser requests, logs or GitHub.
+
+Verify actual authenticated access to:
+
+- GET /leagues
+- GET /fixtures
+- GET /livescores
+- GET /fixtures/{fixture_id}
+
+Investigate the documented fixture relationships:
+
+include=runs,batting,bowling,lineup,balls,venue
+
+Also investigate supported nested relationships for teams, players, batter, bowler, toss and delivery information.
+
+Inspect actual JSON responses before implementing field mappings.
+
+Verify genuine live ball-by-ball availability under my account.
+
+Adjust polling frequency and request budgets according to actual provider limits.
+
+Retain SportScore and CricketData as fallback providers.
+
+Use Cricsheet exclusively for genuine historical replay data.
+
+Do not activate paid subscriptions automatically.
+
+## 4. UNIFIED CRICKET DATA ENGINE
+
+Create one centralized cricket data engine inside my existing FastAPI backend.
+
+Normalize all provider responses into my existing application models.
+
+Maintain canonical match IDs, provider fixture IDs, teams, tournament, match format, match status, venue, toss, innings, scores, players, deliveries, scorecards, partnerships, commentary and confirmed update timestamps.
+
+Verify teams, competition, format and scheduled start time before mapping matches across providers.
+
+Never merge unrelated matches.
+
+Use centralized polling, Redis caching, database persistence and WebSocket broadcasting.
+
+Do not make separate external API requests for every connected user.
+
+## 5. AUTOMATIC DAILY MATCH DISCOVERY
+
+My website must automatically work every day.
+
+Automatically discover:
+
+- Today's matches.
+- Currently ongoing matches.
+- Upcoming fixtures.
+- Recently completed matches.
+- International matches.
+- Domestic matches.
+- Supported cricket leagues.
+
+Automatically detect match starts, innings transitions, interruptions, resumptions, completions and final results.
+
+Use dynamic dates and correct timezone handling.
+
+Refresh stale data after Render cold starts.
+
+Do not require manual daily updates, code changes or redeployment.
+
+## 6. CORRECT MATCH NAVIGATION
+
+Every match card must open its own Match Centre.
+
+When selecting a live match, fetch that match's latest available detailed information.
+
+When clicking Scorecard on a completed match, open the correct completed match and automatically select its Scorecard tab.
+
+When selecting an upcoming match, display its actual fixture information.
+
+When switching matches:
+
+- Cancel outdated requests.
+- Unsubscribe from the previous match.
+- Load the selected match's data.
+- Subscribe to the correct WebSocket updates.
+- Prevent unrelated data from overwriting the current match.
+
+Never redirect a real match to Demo Live.
+
+Preserve the selected match during browser refreshes.
+
+## 7. COMPLETE LIVE SCOREBOARD
+
+Populate my existing scoreboard with actual:
+
+- Team names and logos.
+- Runs, wickets and overs.
+- Current innings.
+- Batting and bowling teams.
+- Match status.
+- Venue.
+- Toss.
+- Current run rate.
+- Required run rate.
+- Confirmed target.
+- Remaining runs and legal deliveries.
+- Final result.
+
+Correct all existing innings and run-rate calculation bugs.
+
+For example, 17.4 overs represents 106 legal deliveries.
+
+A score of 234 runs in 17.4 overs has a current run rate of approximately 13.25.
+
+Do not display a second-innings target while the first innings is still ongoing.
+
+Do not interpret an unstarted second innings as an active chase.
+
+Clearly distinguish missing information from genuine zero values.
+
+## 8. USE MY ATTACHED ANIMATED CRICKET BAT GIF
+
+IMPORTANT: I have attached the actual animated cricket bat and ball asset.
+
+File name:
+
+Animated Cricket Bat Swing Sequence(1).gif
+
+Use this exact attached GIF.
+
+Do not replace it with an emoji, static image, different illustration or newly generated animation.
+
+Do not create another cricket animation unnecessarily.
+
+Copy the supplied asset into the appropriate existing frontend public assets directory, for example:
+
+public/animations/cricket-bat-swing.gif
+
+Use a reliable local asset reference so that it works after Vercel deployment.
+
+### Animation placement
+
+Place the animation inside the existing central scoreboard area where the dash currently appears.
+
+The animation must remain between the two teams on desktop and in the corresponding central area on mobile.
+
+Preserve the surrounding scoreboard, team names, logos, scores, innings information and run rates.
+
+### Animation behavior
+
+Whenever a genuine new scoring update arrives:
+
+1. Receive the confirmed event from the backend.
+2. Update the authoritative match state immediately.
+3. Play my attached cricket bat and ball GIF.
+4. Play the animation for approximately 2–3 seconds.
+5. Reveal the actual confirmed delivery outcome or updated score.
+6. Briefly highlight the updated score.
+7. Return to the normal scoreboard state.
+
+For verified deliveries, reveal the actual outcome:
+
+- DOT BALL
+- 1 RUN
+- 2 RUNS
+- 3 RUNS
+- FOUR
+- SIX
+- WICKET
+- WIDE
+- NO BALL
+
+For aggregate score updates without delivery information, reveal only the confirmed updated total.
+
+Never invent a boundary, wicket or individual delivery.
+
+### Animation design
+
+- Desktop size: approximately 140 × 110 pixels, adjusted to fit the existing layout.
+- Mobile size: approximately 100 × 80 pixels, adjusted responsively.
+- Preserve the original aspect ratio.
+- Use object-fit: contain.
+- Keep the surrounding white and emerald design unchanged.
+- Prevent stretching, clipping and layout shifts.
+- Preload the GIF to prevent flickering.
+- Respect reduced-motion accessibility preferences.
+
+### Animation synchronization
+
+Connect the animation to genuine Sportmonks delivery events, verified fallback score updates and the existing Demo Live simulator.
+
+Use unique delivery IDs, event sequence numbers or confirmed score versions to prevent duplicate animations.
+
+Do not replay the animation:
+
+- During ordinary React re-renders.
+- When the same API response arrives repeatedly.
+- When historical deliveries are initially loaded.
+- When no new scoring update occurs.
+- When switching to a completed match.
+
+Ensure the GIF plays once per eligible update, then hide it and reveal the score. Do not leave a continuously looping GIF visible.
+
+If multiple deliveries arrive together, prioritize the latest confirmed state without creating a long animation backlog.
+
+The animation must never delay backend processing, WebSocket delivery, scorecard updates or other live components.
+
+If the asset cannot load, display the confirmed score immediately.
+
+When the match is idle, display the actual match status or latest confirmed outcome instead of a meaningless dash.
+
+## 9. STRIKER, NON-STRIKER AND CURRENT BOWLER
+
+Make all existing player cards functional.
+
+Display verified:
+
+- Player names and available photographs.
+- Batter runs and balls faced.
+- Fours and sixes.
+- Strike rate.
+- Bowling overs.
+- Runs conceded.
+- Wickets.
+- Economy.
+- Current partnership.
+
+Automatically update after confirmed deliveries.
+
+Handle strike rotation, new batters, wickets and bowling changes correctly.
+
+Do not guess current player identities from incomplete scorecards.
+
+## 10. GENUINE BALL-BY-BALL ENGINE
+
+Retrieve genuine individual deliveries using Sportmonks and compatible verified providers.
+
+Normalize:
+
+- Unique delivery ID.
+- Match and innings IDs.
+- Over and ball numbers.
+- Legal delivery count.
+- Batter and bowler.
+- Runs.
+- Extras.
+- Wicket and dismissal information.
+- Confirmed cumulative score.
+
+Handle wides and no-balls correctly.
+
+Maintain chronological ordering.
+
+Prevent duplicate deliveries.
+
+Handle provider corrections.
+
+Persist delivery history where database connectivity and provider terms permit.
+
+Broadcast confirmed events through WebSockets.
+
+Recover missed deliveries after reconnection.
+
+Never fabricate individual deliveries from aggregate score changes.
+
+## 11. OVERS, ALL OVERS AND INNINGS
+
+Make the existing Overs section fully functional.
+
+Display the latest four overs, including the current over.
+
+Preserve the existing delivery circles, colors and animations.
+
+Display actual dot balls, runs, boundaries, wickets and extras.
+
+Make the All Overs button open the complete available chronological delivery history.
+
+Support innings switching.
+
+Display over totals, bowler names, wickets, extras and cumulative scores.
+
+Automatically update whenever confirmed deliveries arrive.
+
+## 12. COMPLETE LIVE SCORECARD
+
+Populate all existing batting and bowling tables.
+
+Batting statistics:
+
+- Player names.
+- Runs.
+- Balls.
+- Fours.
+- Sixes.
+- Strike rate.
+- Dismissal status.
+
+Bowling statistics:
+
+- Player names.
+- Overs.
+- Maidens.
+- Runs conceded.
+- Wickets.
+- Wides.
+- No-balls.
+- Economy.
+
+Also populate innings totals, extras, fall of wickets, partnerships and yet-to-bat players wherever verified.
+
+Support every available innings.
+
+Automatically update the scorecard without refreshing the page.
+
+## 13. PLAYING XI
+
+Retrieve confirmed lineups through the Sportmonks lineup relationship or another verified source.
+
+Populate both teams' existing player cards.
+
+Display available names, photographs, player roles, captain and wicketkeeper information.
+
+Do not present incomplete scorecard player lists as confirmed Playing XI.
+
+## 14. OVER TRACKER
+
+Connect the existing Over Tracker to genuine deliveries and verified over summaries.
+
+Display runs per over, wickets, extras, cumulative scores, current over progression and innings comparisons.
+
+Automatically update all relevant values.
+
+## 15. ANALYTICS
+
+Populate every existing analytics graph using genuine information.
+
+Include:
+
+- Runs per over.
+- Cumulative scoring trends.
+- Current and required run rates.
+- Wicket progression.
+- Boundary distribution.
+- Batting strike rates.
+- Bowling economy.
+- Partnerships.
+- Scoring momentum.
+- Innings comparisons.
+
+Calculate derived statistics from sufficient verified inputs.
+
+Never generate fictional graphs or unsupported win probabilities.
+
+## 16. KEY MOMENTS
+
+Automatically identify confirmed boundaries, wickets, milestones, significant partnerships, innings completion, target achievements and match results.
+
+Display these events in my existing Key Moments interface.
+
+Automatically append new verified events.
+
+## 17. BALL-BY-BALL COMMENTARY
+
+Make the existing Commentary tab fully functional.
+
+Use genuine provider deliveries and available textual commentary.
+
+If textual commentary is unavailable, use Gemini to generate a concise factual description of each confirmed delivery.
+
+Display over and ball number, batter, bowler, runs, extras, wickets and confirmed score.
+
+Generate one commentary entry per unique delivery.
+
+Do not invent shot direction, fielding actions or player behavior.
+
+If Gemini is unavailable, use deterministic factual commentary templates.
+
+Automatically append new commentary without refreshing the page.
+
+## 18. MATCH UPDATES
+
+Automatically publish confirmed events such as:
+
+- Toss completed.
+- Match started.
+- New batter.
+- Bowling change.
+- Boundary.
+- Wicket.
+- Milestone.
+- End of over.
+- Innings break.
+- Match interruption.
+- Match resumed.
+- Match completed.
+- Final result.
+
+Match Updates must continue working from verified score and status changes even when individual deliveries are unavailable.
+
+## 19. ASK AI
+
+Connect my existing Gemini assistant to the selected match's complete available context.
+
+Include scores, innings, players, scorecards, deliveries, partnerships, run rates, key moments and match updates.
+
+Support questions about the current match, player performances, previous overs, innings summaries and cricket rules.
+
+Refresh AI context automatically whenever confirmed information changes.
+
+Never answer real-match questions using unrelated demo data.
+
+Never fabricate unavailable statistics.
+
+## 20. COMPLETE VOICE ASSISTANT
+
+Make every existing microphone button functional.
+
+Use supported browser speech recognition and speech synthesis.
+
+Voice workflow:
+
+1. User clicks the microphone.
+2. Request microphone permission.
+3. Capture the spoken cricket question.
+4. Convert speech into text.
+5. Send the question to the existing Ask AI backend.
+6. Generate a grounded answer.
+7. Display the answer.
+8. Read the answer aloud.
+
+Preserve microphone animations.
+
+Provide listening, processing, speaking and error states.
+
+Allow users to stop listening or speaking.
+
+Handle unsupported browsers and denied microphone permissions gracefully.
+
+Keep text input available as a fallback.
+
+Do not introduce paid voice services.
+
+## 21. PREDICT EXPERIENCE
+
+Preserve the existing Predict panel.
+
+Maintain the hackathon-required demo simulator prediction experience using non-monetary virtual points only.
+
+Preserve:
+
+- Over-run buckets: 0–5, 6–10 and 11+.
+- One eligible submission per user per over.
+- Server-side locking when the over begins.
+- Correct answer: 10 virtual points.
+- Adjacent answer: 3 virtual points.
+- Incorrect answer: 0 points.
+- Recent Picks.
+- Leaderboard synchronization.
+- Duplicate-reward prevention.
+
+For real matches, support educational cricket questions and strictly non-monetary play-along activities using verified match information.
+
+Enable delivery-dependent activities only when reliable delivery data and timing are available.
+
+Never show an Open status when the activity is unavailable.
+
+Never settle activities using fabricated information.
+
+Do not introduce money, betting, odds, deposits or wagering.
+
+## 22. DYNAMIC QUIZ QUESTIONS
+
+Automatically generate match-specific multiple-choice questions.
+
+Examples:
+
+- Who is the highest-scoring batter so far?
+- How many wickets have fallen?
+- Which bowler has taken the most wickets?
+- What is the current run rate?
+- Who scored the previous confirmed boundary?
+- Which player reached a milestone?
+- How many runs were scored in the previous completed over?
+- How many legal deliveries make one over?
+
+Generate four meaningful options and one verified correct answer.
+
+Provide immediate feedback and explanations.
+
+Preserve existing XP rewards.
+
+Keep question IDs and answer snapshots stable.
+
+Prevent duplicate rewards.
+
+Generate fresh questions as new verified information arrives.
+
+Continue generating questions from scorecards and cricket rules even when delivery data is unavailable.
+
+## 23. PULSE, VOTING AND REACTIONS
+
+Make my existing Pulse panel fully functional.
+
+Generate relevant match-specific fan polls.
+
+Examples:
+
+- Which team are you supporting?
+- Which batter has impressed you most?
+- Which bowler has performed best?
+- Which confirmed moment was most exciting?
+- Which innings has been more entertaining?
+
+Allow authorized admins to create, publish, close and manage polls.
+
+Published polls must automatically appear in the correct frontend Match Centre.
+
+Preserve my six existing reaction cards:
+
+SIX, FOUR, WICKET, AMAZING, PRESSURE and COMEBACK.
+
+Display actual votes, reaction counts and percentages.
+
+Enforce one eligible vote per user per poll.
+
+Persist votes and reactions.
+
+Synchronize updates across connected users.
+
+Never fabricate fan engagement.
+
+## 24. REAL-TIME CHAT
+
+Make Chat functional for every selected match.
+
+Support match-specific rooms, actual usernames, timestamps, persistent messages, AI moderation, spam prevention and real-time delivery.
+
+Enforce five messages per ten seconds.
+
+Return the required moderation rejection response.
+
+Handle reconnection and missed messages.
+
+Keep real matches, Demo Live and historical replays in separate chat contexts.
+
+## 25. FULLY CONNECTED ADMIN DASHBOARD
+
+Audit and connect every existing Admin Dashboard component to actual backend functionality.
+
+Implement and verify:
+
+- Registered user counts.
+- Active user statistics where measurable.
+- Match management.
+- Live match monitoring.
+- Demo simulator controls.
+- Start, pause, resume and restart.
+- Poll creation, publishing and closing.
+- Voting results.
+- Quiz management.
+- Chat moderation.
+- User activity.
+- Leaderboard management.
+- Notifications.
+- Provider connection status.
+- API quota monitoring.
+- Database connection status.
+- WebSocket status.
+- Application health.
+
+Every admin action must update the corresponding frontend component automatically.
+
+When an admin publishes a poll, it must appear in the selected match's Pulse panel without refreshing.
+
+When an admin closes a poll, users must no longer be able to vote.
+
+When an authorized admin restarts the shared demo, connected users must receive the confirmed new match cycle.
+
+Enforce administrator permissions on the backend.
+
+Keep the public Admin Demo Console isolated from actual production administration.
+
+Never expose private user information or credentials.
+
+## 26. AUTHENTICATION AND USER PROFILES
+
+Connect signup, login, logout and profile functionality to Supabase.
+
+Ensure actual registration, persistent accounts, secure authentication, correct role handling, profile information, saved virtual points, quiz XP, voting history, activity history and leaderboard position.
+
+New users must start with correct initial values.
+
+Existing users must retain their saved progress.
+
+Verify that registered users appear in authorized admin statistics.
+
+Do not reset or delete the database.
+
+## 27. LEADERBOARD
+
+Connect the existing leaderboard to genuine verified user activity.
+
+Synchronize demo prediction points, quiz XP, eligible achievements, rankings and profile progress.
+
+Prevent duplicate rewards and unauthorized point modifications.
+
+Persist progress across refreshes and login sessions.
+
+Do not generate fake users or rankings.
+
+## 28. EXPERIENCES PAGE
+
+Make every existing Experiences component functional.
+
+Connect quizzes, cricket knowledge activities, fan polls, AI experiences and supported play-along features to the selected match.
+
+Preserve all existing cards, buttons, navigation and animations.
+
+Avoid duplicated or disconnected experiences.
+
+## 29. NOTIFICATIONS AND SEARCH
+
+Make existing notification and search buttons functional.
+
+Search actual available matches, teams and supported players.
+
+Generate notifications from confirmed wickets, match results, published polls and actual user activity.
+
+Preserve existing notification dropdowns and search layouts.
+
+Do not generate fake notification counts.
+
+## 30. DEMO LIVE SIMULATOR
+
+Preserve the independent Harbour Hurricanes vs Capital Chargers demo simulator.
+
+The demo must remain operational even when external providers are unavailable.
+
+Maintain:
+
+- At least one simulated delivery every three seconds while running.
+- Correct legal delivery counting.
+- Runs and wickets.
+- Innings transitions.
+- Scorecard.
+- Overs and All Overs.
+- Attached cricket GIF animation.
+- Commentary.
+- Analytics.
+- Quiz.
+- Predict.
+- Pulse.
+- Chat.
+- Ask AI.
+- Leaderboard.
+
+Maintain the required continuous demo cycle.
+
+Fix and verify Restart 0/0.
+
+On restart:
+
+- Create a new match cycle.
+- Reset current match scores.
+- Reset active innings and delivery history.
+- Reset cycle-specific polls and reactions.
+- Reset current cycle quiz state.
+- Preserve earned user points and XP.
+- Maintain globally increasing delivery sequence numbers.
+- Broadcast the confirmed restart to connected users.
+
+Prevent multiple competing simulator loops.
+
+Keep shared admin restart authorization separate from isolated visitor practice sessions.
+
+## 31. HISTORICAL REPLAY
+
+Preserve existing Historical Replay functionality.
+
+Use genuine recorded historical deliveries from Cricsheet or other authorized sources.
+
+Support playback, pause, resume and existing replay controls.
+
+Populate the same scoreboard, overs, scorecard, commentary and analytics components.
+
+Preserve authorized video playback for its designated match.
+
+Do not display unrelated videos as real live streams.
+
+Keep replay state independent from real matches and Demo Live.
+
+## 32. OFFLINE AND RECONNECTION
+
+Preserve existing offline functionality.
+
+When disconnected, display the last confirmed scorecard and clearly indicate connection status.
+
+Do not pretend cached scores are newly received live scores.
+
+When reconnected:
+
+- Fetch missed deliveries in chronological order.
+- Restore the correct match state.
+- Synchronize scores.
+- Synchronize quiz and eligible prediction state.
+- Synchronize polls and reactions.
+- Synchronize chat.
+- Prevent duplicate events and rewards.
+
+Do not replay every missed animation during reconnection.
+
+Clear private cached information on logout.
+
+## 33. COMPLETE FRONTEND AND BACKEND SYNCHRONIZATION
+
+Every component must use one authoritative selected-match state.
+
+Whenever a confirmed delivery arrives, synchronize all applicable components:
+
+- Homepage.
+- Live & Schedule.
+- Scoreboard.
+- Attached cricket GIF animation.
+- Striker.
+- Non-striker.
+- Bowler.
+- Partnership.
+- Innings.
+- Scorecard.
+- Overs.
+- All Overs.
+- Playing XI.
+- Over Tracker.
+- Analytics.
+- Key Moments.
+- Commentary.
+- Match Updates.
+- Ask AI context.
+- Dynamic Quiz.
+- Eligible play-along activities.
+- Pulse match context.
+- Admin monitoring.
+
+Prevent duplicate events, conflicting scores, outdated responses and unrelated demo data leakage.
+
+Use centralized backend polling, Redis, database persistence and WebSocket broadcasting.
+
+## 34. HACKATHON API CONTRACTS
+
+Preserve and verify every required API contract.
+
+GET /api/health
+
+Expected response:
+{"status":"ok"}
+
+POST /api/auth/signup
+
+POST /api/auth/login
+
+GET /api/matches
+
+GET /api/matches/:id/balls?since=SEQ
+
+WebSocket:
+/ws?matchId=MATCH_ID&since=SEQ
+
+POST /api/matches/:id/predictions
+
+GET /api/matches/:id/leaderboard
+
+POST /api/matches/:id/chat
+
+POST /api/matches/:id/ask
+
+POST /api/matches/:id/simulate
+
+Preserve existing required request and response structures.
+
+Maintain increasing sequence numbers and ordered missed-delivery replay before live events.
+
+Enforce backend authentication and authorization.
+
+Verify demo WebSocket fanout within one second of server-side event generation.
+
+External real-match update latency must accurately reflect provider capabilities.
+
+Do not break existing endpoints while introducing Sportmonks.
+
+## 35. PRODUCTION INFRASTRUCTURE
+
+Preserve my existing:
+
+- GitHub repository.
+- Render FastAPI backend.
+- Vercel frontend.
+- Supabase authentication and database.
+- Redis.
+- Gemini.
+- CricketData.
+- SportScore.
+
+Existing Render backend:
+https://krikbuzz-d8nc.onrender.com
+
+Verify actual deployed backend connectivity.
+
+Verify Supabase database persistence.
+
+Verify Redis connectivity.
+
+Verify Gemini connectivity.
+
+Verify Sportmonks authentication and actual data access.
+
+Verify frontend API and WebSocket environment variables.
+
+Verify the attached GIF is included in the production frontend build and loads successfully after deployment.
+
+Do not expose secrets.
+
+Do not reset production data.
+
+Do not create unnecessary infrastructure.
+
+## 36. PROVIDER FAILURE AND SUBSCRIPTION EXPIRATION
+
+The application must remain functional when Sportmonks access is unavailable or expires.
+
+Handle invalid tokens, subscription restrictions, unsupported leagues, rate limits, network failures, empty responses and delayed updates.
+
+Fall back to compatible SportScore or CricketData information.
+
+Keep Quiz, Pulse, Chat, Ask AI and Demo Live independently operational.
+
+Clearly distinguish missing data from genuine zero values.
+
+Do not invent missing cricket information.
+
+Do not automatically activate paid subscriptions.
+
+## 37. MOBILE AND DESKTOP VALIDATION
+
+Verify every existing responsive layout.
+
+Pay particular attention to:
+
+- Mobile scoreboard.
+- Central animated cricket GIF.
+- Player cards.
+- Overs circles.
+- All Overs drawer.
+- Scorecard tables.
+- Match Centre tabs.
+- Interactive panels.
+- Voice assistant.
+- Navigation.
+- Admin Dashboard.
+
+Prevent horizontal overflow, clipped text, broken cards, stretched animations and inaccessible controls.
+
+Preserve the existing website design.
+
+## 38. FINAL COMPLETE END-TO-END TESTING
+
+Execute actual tests for all the following:
+
+1. Sportmonks authentication.
+2. Automatic fixture discovery.
+3. Genuine live ball-by-ball access.
+4. Correct match navigation.
+5. Automatic score updates.
+6. Correct innings and run-rate calculations.
+7. Attached GIF loading.
+8. GIF playback for 2–3 seconds.
+9. Confirmed score reveal after animation.
+10. Duplicate animation prevention.
+11. Striker, non-striker and bowler.
+12. Venue and toss.
+13. Complete Scorecard.
+14. Playing XI.
+15. Overs and All Overs.
+16. Innings switching.
+17. Over Tracker.
+18. Analytics.
+19. Key Moments.
+20. Ball-by-ball Commentary.
+21. Match Updates.
+22. Ask AI.
+23. Voice input and output.
+24. Predict experience.
+25. Dynamic Quiz.
+26. Pulse voting.
+27. Reactions.
+28. Real-time Chat.
+29. Leaderboard.
+30. User registration and login.
+31. Profile persistence.
+32. Admin Dashboard actions.
+33. Admin-to-frontend synchronization.
+34. Notifications.
+35. Search.
+36. Demo simulator.
+37. Restart 0/0.
+38. Historical Replay.
+39. Offline recovery.
+40. WebSocket reconnection.
+41. Provider fallback.
+42. Mobile responsiveness.
+43. Production deployment.
+
+Test real live matches, completed matches, upcoming matches, historical replays and Demo Live independently.
+
+If no real live match is currently available, test recorded genuine provider responses and clearly distinguish this from live testing.
+
+Do not mark untested functionality as passed.
+
+## 39. FINAL IMPLEMENTATION PRIORITIES
+
+P0 — Critical:
+
+- Sportmonks integration.
+- Genuine delivery retrieval.
+- Correct match routing.
+- Scoreboard and innings fixes.
+- Unified match state.
+- Scorecard, Overs and Commentary.
+- Existing interactive functionality.
+- Admin-to-frontend synchronization.
+- Integration of my attached cricket GIF.
+
+P1 — Complete next:
+
+- Voice assistant.
+- Dynamic questions and polls.
+- Analytics.
+- Key Moments.
+- Notifications.
+- Reconnection and offline recovery.
+
+Do not spend time redesigning my website.
+
+Do not introduce unnecessary features outside these requirements.
+
+## 40. FINAL REPORT AND SUBMISSION
+
+Provide a concise final implementation report containing:
+
+- Actual root causes identified.
+- Modified files.
+- API providers used.
+- Verified API endpoints.
+- Required environment variables.
+- Genuine live delivery availability.
+- GIF integration and production asset location.
+- Feature-by-feature test results.
+- Database persistence status.
+- Admin synchronization status.
+- Remaining external provider limitations.
+- Render redeployment requirements.
+- Vercel redeployment requirements.
+
+Classify every feature as:
+
+WORKING WITH VERIFIED LIVE DATA
+
+WORKING WITH VERIFIED HISTORICAL DATA
+
+WORKING WITH CALCULATED CONFIRMED DATA
+
+WORKING THROUGH USER ACTIVITY
+
+WORKING IN DEMO MODE
+
+BLOCKED BY EXTERNAL PROVIDER
+
+NOT YET TESTED
+
+Do not fabricate successful test results.
+
+Do not stop at an implementation plan. Implement, test and fix critical failures.
+
+# FINAL NON-NEGOTIABLE OBJECTIVE
+
+My entire KRIKBUZZ application must work as one complete, synchronized cricket platform.
+
+Every available genuine live delivery must automatically update my scoreboard, player cards, overs, scorecard, commentary, analytics, key moments, match updates, AI assistant and relevant interactive experiences.
+
+Quiz, Predict, Pulse, voting, Chat, Leaderboard, voice assistant, user accounts and Admin Dashboard must be connected to actual backend functionality.
+
+Use my exact attached Animated Cricket Bat Swing Sequence(1).gif in the existing central scoreboard area.
+
+Whenever a confirmed scoring update arrives, play the attached animation for 2–3 seconds and reveal the actual updated score or verified delivery outcome.
+
+Do not generate a replacement animation.
+
+The website must automatically discover new matches every day and update ongoing matches without manual intervention.
+
+Preserve my entire existing UI and every working feature.
+
+Integrate Sportmonks correctly. I will provide the required API token.
+
+Never fabricate real cricket data.
+
+Make KRIKBUZZ ready for final submission.

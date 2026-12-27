@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Outlet, createFileRoute, useChildMatches } from "@tanstack/react-router";
 
 import {
   MATCH_CENTRE_TABS,
@@ -41,14 +41,21 @@ const LEGACY_TAB_MAP: Record<string, string> = {
 };
 
 function MatchCentre() {
+  const hasChildMatch = useChildMatches({ select: (matches) => matches.length > 0 });
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+
+  if (hasChildMatch) {
+    return <Outlet />;
+  }
+
   const normalizedTab = search.tab ? (LEGACY_TAB_MAP[search.tab] ?? search.tab) : undefined;
   const active = MATCH_CENTRE_TABS.find((t) => t.id === normalizedTab)?.id ?? "live";
   const mode: MatchExperienceMode = search.mode ?? "demo";
 
   return (
     <MatchCentreView
+      key="demo-match-centre"
       matchId="demo"
       mode={mode}
       onModeChange={(nextMode) =>

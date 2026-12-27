@@ -31,6 +31,7 @@ from app.database.connection import check_db_health
 from app.integrations.cricket_provider import cricket_provider
 from app.integrations.llm_provider import generate_grounded_answer
 from app.integrations.redis import redis_manager
+from app.integrations.sportscore_provider import sportscore_provider
 from app.realtime.connection_manager import connection_manager
 from app.services.hackathon_runtime import hackathon_runtime
 from app.services.historical_replay import historical_replay_manager
@@ -235,7 +236,12 @@ async def api_health_services() -> dict[str, Any]:
                 "configured": settings.redis_configured,
                 "status": "connected" if redis_ok else redis_status,
             },
-            "cricket_provider": cricket_provider.status_summary,
+            "cricket_provider": (
+                cricket_provider.status_summary
+                if get_settings().effective_cricket_provider in {"cricapi", "cricketdata", "cricketdata.org"}
+                and get_settings().cricket_api_configured
+                else sportscore_provider.status_summary
+            ),
             "llm_provider": {
                 "configured": settings.llm_configured,
                 "provider": settings.llm_provider or "deterministic-fallback",
@@ -255,10 +261,56 @@ async def api_health_services() -> dict[str, Any]:
 
 @hackathon_router.get("/api/live/cricket", tags=["Hackathon Contract"])
 async def api_live_cricket() -> dict[str, Any]:
-    """Return real CricketData.org live matches using quota-safe shared caching; never fabricates scores."""
-    matches = await cricket_provider.fetch_live_matches()
-    summary = cricket_provider.status_summary
-    quota_meta = {
+    """Return real-world matches from SportScore (or CricAPI if explicitly configured)."""
+    settings = get_settings()
+    if settings.effective_cricket_provider in {"cricapi", "cricketdata", "cricketdata.org"} and settings.cricket_api_configured:
+        matches = await cricket_provider.fetch_live_matches()
+        summary = cricket_provider.status_summary
+        quota_meta = {
+            "poll_interval_seconds": summary["poll_interval_seconds"],
+            "budget_used": summary["budget_used"],
+            "budget_limit": summary["budget_limit"],
+            "budget_remaining": summary["budget_remaining"],
+            "stale": summary["stale"],
+            "next_refresh_at": summary["next_refresh_at"],
+        }
+        if matches is None:
+            return {
+                "available": False,
+                "status": "unavailable",
+                "reason": summary["last_error"] or "Live cricket API unavailable.",
+                "matches": [],
+                "fetched_at": summary["last_fetched_at"],
+                **quota_meta,
+            }
+        return {
+            "available": True,
+            "status": "stale" if summary["stale"] else "connected",
+            "reason": summary["last_error"],
+            "matches": matches,
+            "fetched_at": summary["last_fetched_at"],
+            **quota_meta,
+        }
+
+    matches = await sportscore_provider.fetch_matches()
+    summary = sportscore_provider.status_summary
+    return {
+        "available": bool(matches) or not summary["last_error"],
+        "status": (
+            "rate_limited"
+            if summary["last_error"] == "rate_limited"
+            else "cached_data"
+            if summary["stale"]
+            else "connected"
+            if matches
+            else "no_live_matches"
+        ),
+        "provider": "sportscore",
+        "attribution": summary["attribution"],
+        "attribution_url": summary["attribution_url"],
+        "reason": summary["last_error"],
+        "matches": matches,
+        "fetched_at": summary["last_fetched_at"],
         "poll_interval_seconds": summary["poll_interval_seconds"],
         "budget_used": summary["budget_used"],
         "budget_limit": summary["budget_limit"],
@@ -266,42 +318,66 @@ async def api_live_cricket() -> dict[str, Any]:
         "stale": summary["stale"],
         "next_refresh_at": summary["next_refresh_at"],
     }
-    if matches is None:
-        return {
-            "available": False,
-            "status": "not_configured" if not summary["configured"] else "unavailable",
-            "reason": summary["last_error"] or "Live cricket API key is not configured.",
-            "matches": [],
-            "fetched_at": summary["last_fetched_at"],
-            **quota_meta,
-        }
-    return {
-        "available": True,
-        "status": "stale" if summary["stale"] else "connected",
-        "reason": summary["last_error"],
-        "matches": matches,
-        "fetched_at": summary["last_fetched_at"],
-        **quota_meta,
-    }
 
 
 @hackathon_router.get("/api/live/cricket/{external_id}", tags=["Hackathon Contract"])
 async def api_live_cricket_detail(external_id: str) -> dict[str, Any]:
-    """Return quota-cached CricketData match info for a single real-world match."""
-    info = await cricket_provider.fetch_match_info(external_id)
-    summary = cricket_provider.status_summary
-    if info is None:
+    """Return quota-cached SportScore (or CricAPI) match detail and scorecard."""
+    settings = get_settings()
+    if settings.effective_cricket_provider in {"cricapi", "cricketdata", "cricketdata.org"} and settings.cricket_api_configured and not external_id.startswith("real:"):
+        info = await cricket_provider.fetch_match_info(external_id)
+        summary = cricket_provider.status_summary
+        if info is None:
+            return {
+                "available": False,
+                "status": "unavailable",
+                "reason": summary["last_error"] or "Match details unavailable.",
+                "match": None,
+            }
+        return {
+            "available": True,
+            "status": "connected",
+            "match": info,
+            "budget_remaining": summary["budget_remaining"],
+        }
+
+    detail = await sportscore_provider.fetch_match_detail(external_id)
+    summary = sportscore_provider.status_summary
+    if detail is None:
         return {
             "available": False,
-            "status": "not_configured" if not summary["configured"] else "unavailable",
+            "status": "unavailable",
             "reason": summary["last_error"] or "Match details unavailable.",
             "match": None,
+            "attribution": summary["attribution"],
+            "attribution_url": summary["attribution_url"],
         }
     return {
         "available": True,
         "status": "connected",
-        "match": info,
+        **detail,
         "budget_remaining": summary["budget_remaining"],
+    }
+
+
+@hackathon_router.get("/api/live/cricket/{external_id}/balls", tags=["Hackathon Contract"])
+async def api_live_cricket_balls(
+    external_id: str,
+    since: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    """Incremental delivery-level feed from SportScore (strictly REAL_LIVE namespace)."""
+    detail = await sportscore_provider.fetch_match_detail(external_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="SportScore match not found")
+    deliveries = [d for d in detail["deliveries"] if d["seq"] > since]
+    return {
+        "matchId": detail["match"]["id"],
+        "matchSource": "REAL_LIVE",
+        "available": len(detail["deliveries"]) > 0,
+        "lastSeq": detail["lastSeq"],
+        "deliveries": deliveries,
+        "attribution": detail["attribution"],
+        "attributionUrl": detail["attributionUrl"],
     }
 
 
@@ -611,6 +687,11 @@ async def api_simulate(
     body: Optional[HackathonSimulateBody] = None,
     authorization: Optional[str] = Header(default=None),
 ) -> dict[str, Any]:
+    if match_id.startswith("real:"):
+        raise HTTPException(
+            status_code=403,
+            detail="READ_ONLY_REAL_MATCH: Simulator actions cannot modify REAL_LIVE SportScore matches.",
+        )
     user = _auth_user(authorization)
     if user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin role required to trigger simulation deliveries.")
@@ -626,6 +707,11 @@ async def api_restart_match(
     authorization: Optional[str] = Header(default=None),
 ) -> dict[str, Any]:
     """Admin-only restart for the shared global `demo` match cycle."""
+    if match_id.startswith("real:"):
+        raise HTTPException(
+            status_code=403,
+            detail="READ_ONLY_REAL_MATCH: Restart is disabled for REAL_LIVE SportScore matches.",
+        )
     user = _auth_user(authorization)
     if user.role != "admin":
         raise HTTPException(
@@ -715,6 +801,12 @@ async def hackathon_ws(websocket: WebSocket) -> None:
         if match_id == "demo":
             for ball in hackathon_runtime.get_balls_since(since_seq):
                 await websocket.send_json(ball)
+        elif match_id.startswith("real:"):
+            detail = await sportscore_provider.fetch_match_detail(match_id)
+            if detail is not None:
+                for ball in detail["deliveries"]:
+                    if ball["seq"] > since_seq:
+                        await websocket.send_json({"type": "real_ball", **ball})
         elif replay_session is not None:
             for ball in replay_session.get_balls_since(since_seq):
                 await websocket.send_json(ball)

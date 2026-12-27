@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
@@ -29,9 +30,15 @@ import {
   commentaryLanguageLabels,
   commentaryStyleLabels,
 } from "@/data/platform-data";
-import { hackathonApi, type LiveCricketResponse } from "@/lib/api";
+import {
+  hackathonApi,
+  type LiveCricketResponse,
+  type RealCricketCommentaryEntry,
+  type RealCricketDetailResponse,
+} from "@/lib/api";
 import { formatOvers } from "@/lib/cricket-engine";
 import { teams } from "@/lib/demo-data";
+import { adaptRealMatchDetail } from "@/lib/real-match-adapter";
 import { cn } from "@/lib/utils";
 import type {
   CommentaryLanguage,
@@ -109,12 +116,14 @@ export function MatchCentreView({
   mode: controlledMode,
   onModeChange,
   activeTab,
+  explicitTabSelected = true,
   onTabChange,
 }: {
   matchId?: string;
   mode?: MatchExperienceMode;
   onModeChange?: (mode: MatchExperienceMode) => void;
   activeTab: string;
+  explicitTabSelected?: boolean;
   onTabChange: (tab: string) => void;
 }) {
   const {
@@ -137,14 +146,42 @@ export function MatchCentreView({
     isRestartingDemo,
   } = useKrikbuzz();
 
-  const [localMode, setLocalMode] = useState<MatchExperienceMode>(controlledMode ?? "demo");
-  const mode = controlledMode ?? localMode;
+  const effectiveMatchId = useMemo(() => {
+    let decoded = matchId;
+    try {
+      decoded = decodeURIComponent(matchId).trim();
+    } catch {
+      decoded = matchId.trim();
+    }
+    if (!decoded || decoded === "m1") return "demo";
+    return decoded;
+  }, [matchId]);
+
+  const isDemoRoute = effectiveMatchId === "demo";
+  const isRealSportScoreRoute = effectiveMatchId.startsWith("real:");
+  const isRealRoute = !isDemoRoute;
+
+  const [localMode, setLocalMode] = useState<MatchExperienceMode>(
+    isRealRoute ? "live" : (controlledMode ?? "demo"),
+  );
+  const mode: MatchExperienceMode = isRealRoute ? "live" : (controlledMode ?? localMode);
   const [liveFeed, setLiveFeed] = useState<LiveCricketResponse | null>(null);
   const [liveLoading, setLiveLoading] = useState(false);
 
+  // Real match detail + live SSE updates (strictly scoped to effectiveMatchId)
+  const [realDetail, setRealDetail] = useState<RealCricketDetailResponse | null>(null);
+  const [realDetailLoading, setRealDetailLoading] = useState(isRealRoute);
+  const [realDetailError, setRealDetailError] = useState<string | null>(null);
+  const [realStale, setRealStale] = useState(false);
+  const [defaultTabAppliedFor, setDefaultTabAppliedFor] = useState<string | null>(null);
+
   // Commentary filter states
   const [commentaryFilter, setCommentaryFilter] = useState<"all" | "wickets" | "boundaries">("all");
-  const [commentaryInnings, setCommentaryInnings] = useState<"all" | 1 | 2>("all");
+  const [commentaryInnings, setCommentaryInnings] = useState<"all" | number>("all");
+  const [aiCommentaryMap, setAiCommentaryMap] = useState<
+    Record<string, RealCricketCommentaryEntry>
+  >({});
+  const [aiCommentaryLoading, setAiCommentaryLoading] = useState(false);
 
   // All Overs modal/drawer opened from compact OVERS strip
   const [allOversOpen, setAllOversOpen] = useState(false);
@@ -159,7 +196,101 @@ export function MatchCentreView({
   }, [allOversOpen]);
 
   useEffect(() => {
-    if (mode !== "live") return;
+    if (!isRealRoute) return;
+    let cancelled = false;
+    let activeController: AbortController | null = null;
+    // Clear previous match immediately so stale data can NEVER leak into a newly selected match
+    setRealDetail(null);
+    setRealDetailLoading(true);
+    setRealDetailError(null);
+    setRealStale(false);
+    setAiCommentaryMap({});
+
+    if (!isRealSportScoreRoute) {
+      setRealDetailLoading(false);
+      setRealDetailError(
+        "This match ID is not available in the live SportScore feed. Real scores are never replaced with demo data.",
+      );
+      return;
+    }
+
+    const load = () => {
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      hackathonApi
+        .liveCricketDetail(effectiveMatchId, controller.signal)
+        .then((res) => {
+          if (cancelled || controller.signal.aborted) return;
+          if (!res?.match || res.match.id !== effectiveMatchId) {
+            setRealDetailError(
+              "Match details are not currently available from SportScore. Real scores are never replaced with demo data.",
+            );
+            return;
+          }
+          setRealDetail(res);
+          setRealStale(false);
+          setRealDetailError(null);
+        })
+        .catch((err) => {
+          if (cancelled || controller.signal.aborted) return;
+          if (err && typeof err === "object" && (err as { code?: string }).code === "TIMEOUT") {
+            // Keep cached confirmed data for this same match if available
+          }
+          setRealStale(true);
+          setRealDetailError("Updates delayed — unable to reach SportScore right now.");
+        })
+        .finally(() => {
+          if (!cancelled && !controller.signal.aborted) setRealDetailLoading(false);
+        });
+    };
+
+    load();
+
+    // Live SSE stream scoped strictly to effectiveMatchId
+    let es: EventSource | null = null;
+    try {
+      es = new EventSource(`/api/live/cricket/${encodeURIComponent(effectiveMatchId)}/events`);
+      es.addEventListener("snapshot", (ev) => {
+        try {
+          const payload = JSON.parse((ev as MessageEvent).data) as {
+            detail?: RealCricketDetailResponse;
+          };
+          if (payload?.detail && payload.detail.match?.id === effectiveMatchId && !cancelled) {
+            setRealDetail(payload.detail);
+            setRealStale(false);
+            setRealDetailError(null);
+            setRealDetailLoading(false);
+          }
+        } catch {
+          // ignore malformed frames
+        }
+      });
+      es.addEventListener("score_update", () => {
+        if (!cancelled) load();
+      });
+      es.addEventListener("deliveries", () => {
+        if (!cancelled) load();
+      });
+      es.onerror = () => {
+        if (!cancelled) setRealStale(true);
+      };
+    } catch {
+      // Fallback polling still keeps match synchronized
+    }
+
+    const pollIntervalMs = effectiveMatchId.startsWith("real:sm-") ? 15_000 : 60_000;
+    const pollTimer = window.setInterval(load, pollIntervalMs);
+    return () => {
+      cancelled = true;
+      activeController?.abort();
+      window.clearInterval(pollTimer);
+      es?.close();
+    };
+  }, [isRealRoute, isRealSportScoreRoute, effectiveMatchId]);
+
+  useEffect(() => {
+    if (mode !== "live" || isRealRoute) return;
     let cancelled = false;
     setLiveLoading(true);
     hackathonApi
@@ -184,7 +315,7 @@ export function MatchCentreView({
     return () => {
       cancelled = true;
     };
-  }, [mode]);
+  }, [mode, isRealRoute]);
 
   async function handleDemoControl(action: "pause" | "resume" | "restart") {
     if (action === "pause") {
@@ -219,48 +350,135 @@ export function MatchCentreView({
     else setLocalMode(next);
   }
 
-  const effectiveMatchId = matchId === "m1" ? "demo" : matchId;
-  const matchMeta = matches.find((m) => m.id === effectiveMatchId) ?? matches[0]!;
-  const bat = teams[matchState.battingTeam];
-  const bowl = teams[matchState.bowlingTeam];
+  const adaptedReal = useMemo(() => {
+    if (!isRealRoute || !realDetail || realDetail.match.id !== effectiveMatchId) return null;
+    return adaptRealMatchDetail(realDetail, {
+      stale: realStale,
+      delayedMessage: realDetailError,
+    });
+  }, [isRealRoute, realDetail, effectiveMatchId, realDetailError, realStale]);
+
+  // Auto-select Scorecard for completed real matches or Overview for upcoming when no explicit tab param was provided
+  useEffect(() => {
+    if (!isRealRoute || !adaptedReal || explicitTabSelected) return;
+    if (defaultTabAppliedFor === effectiveMatchId) return;
+    if (adaptedReal.matchState.status === "COMPLETED") {
+      setDefaultTabAppliedFor(effectiveMatchId);
+      onTabChange("scorecard");
+    } else if (adaptedReal.matchState.status === "UPCOMING") {
+      setDefaultTabAppliedFor(effectiveMatchId);
+      onTabChange("overview");
+    } else {
+      setDefaultTabAppliedFor(effectiveMatchId);
+    }
+  }, [
+    isRealRoute,
+    adaptedReal,
+    explicitTabSelected,
+    defaultTabAppliedFor,
+    effectiveMatchId,
+    onTabChange,
+  ]);
+
+  const activeMatchState = adaptedReal ? adaptedReal.matchState : matchState;
+  const activeInnings1State = adaptedReal ? adaptedReal.innings1State : innings1State;
+  const matchMeta = adaptedReal
+    ? adaptedReal.matchMeta
+    : (matches.find((m) => m.id === effectiveMatchId) ?? matches[0]!);
+  const realDisplay = adaptedReal?.realDisplay;
+  const realInningsStates = adaptedReal?.inningsStates;
+  const bat = teams[activeMatchState.battingTeam];
+  const bowl = teams[activeMatchState.bowlingTeam];
 
   const isMasked =
+    !isRealRoute &&
     preferences.spoiler.enabled &&
     preferences.spoiler.hideLiveScores &&
     !manualRevealedIds.has(effectiveMatchId);
 
   const normalizedTab = normalizeTabId(activeTab);
 
-  const visibleEvents = matchState.events;
+  const visibleEvents = activeMatchState.events;
 
-  // Complete commentary across innings 1 & 2, respecting filters (strictly released events)
+  // Complete commentary across innings, respecting filters (strictly released events)
   const combinedCommentaryEvents = useMemo(() => {
-    const e1 = matchState.innings === 1 ? matchState.events : (innings1State?.events ?? []);
-    const e2 = matchState.innings === 2 ? matchState.events : [];
+    if (realDisplay && realInningsStates && realInningsStates.length > 0) {
+      const tagged = realInningsStates.flatMap((st, idx) => {
+        const trueInn = realDisplay.inningsTabs[idx]?.inningNumber ?? idx + 1;
+        if (commentaryInnings !== "all" && trueInn !== commentaryInnings) return [];
+        return st.events.map((ev) => ({ ...ev, _trueInn: trueInn }));
+      });
+      const ordered = commentaryInnings === "all" ? [...tagged].reverse() : tagged;
+      return ordered.filter((e) => {
+        if (commentaryFilter === "wickets") return e.isWicket;
+        if (commentaryFilter === "boundaries") return e.runsOffBat === 4 || e.runsOffBat === 6;
+        return true;
+      });
+    }
+    const e1 =
+      activeMatchState.innings === 1
+        ? activeMatchState.events
+        : (activeInnings1State?.events ?? []);
+    const e2 = activeMatchState.innings === 2 ? activeMatchState.events : [];
     const base = commentaryInnings === 1 ? e1 : commentaryInnings === 2 ? e2 : [...e2, ...e1];
-    return base.filter((e) => {
-      if (commentaryFilter === "wickets") return e.isWicket;
-      if (commentaryFilter === "boundaries") return e.runsOffBat === 4 || e.runsOffBat === 6;
-      return true;
-    });
+    return base
+      .filter((e) => {
+        if (commentaryFilter === "wickets") return e.isWicket;
+        if (commentaryFilter === "boundaries") return e.runsOffBat === 4 || e.runsOffBat === 6;
+        return true;
+      })
+      .map((ev) => ({ ...ev, _trueInn: ev.innings }));
   }, [
     commentaryFilter,
     commentaryInnings,
-    innings1State?.events,
-    matchState.events,
-    matchState.innings,
+    activeInnings1State?.events,
+    activeMatchState.events,
+    activeMatchState.innings,
+    realDisplay,
+    realInningsStates,
   ]);
 
+  async function handleGenerateAiDescriptions() {
+    if (!realDisplay || !realDisplay.hasBallByBall || aiCommentaryLoading) return;
+    const ids = combinedCommentaryEvents
+      .map((ev) => ev.eventId)
+      .filter((id) => Boolean(id) && !aiCommentaryMap[id])
+      .slice(0, 12);
+    if (ids.length === 0) {
+      toast.info("AI-grounded descriptions are already loaded for the latest visible deliveries.");
+      return;
+    }
+    setAiCommentaryLoading(true);
+    try {
+      const res = await hackathonApi.liveCricketCommentary(effectiveMatchId, ids);
+      setAiCommentaryMap((prev) => ({ ...prev, ...res.entries }));
+      toast.success(
+        `Loaded ${res.generatedCount + res.cachedCount} AI-grounded delivery description${
+          res.generatedCount + res.cachedCount === 1 ? "" : "s"
+        }.`,
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Unable to generate AI-grounded delivery descriptions right now.",
+      );
+    } finally {
+      setAiCommentaryLoading(false);
+    }
+  }
+
   const commentaryGroups = useMemo(() => {
-    const groups: { key: string; innings: 1 | 2; over: number; events: DeliveryEvent[] }[] = [];
+    const groups: { key: string; innings: number; over: number; events: DeliveryEvent[] }[] = [];
     for (const ev of combinedCommentaryEvents) {
       const ov = Number(ev.overLabel.split(".")[0] ?? 0);
-      const key = `${ev.innings}-${ov}`;
+      const inn = ev._trueInn;
+      const key = `${inn}-${ov}`;
       const existing = groups[groups.length - 1];
       if (existing && existing.key === key) {
         existing.events.push(ev);
       } else {
-        groups.push({ key, innings: ev.innings, over: ov, events: [ev] });
+        groups.push({ key, innings: inn, over: ov, events: [ev] });
       }
     }
     return groups;
@@ -288,13 +506,13 @@ export function MatchCentreView({
     return [...map.values()].sort((a, b) => a.over - b.over).slice(-4);
   }, [visibleEvents]);
 
-  const finalResult = getMatchResultText(
-    innings1State,
-    matchState.innings === 2 ? matchState : null,
-  );
+  const finalResult = realDisplay
+    ? realDisplay.resultText
+    : getMatchResultText(innings1State, matchState.innings === 2 ? matchState : null);
 
-  const innings1Summary =
-    matchState.innings === 2 && innings1State
+  const innings1Summary = realDisplay
+    ? null
+    : matchState.innings === 2 && innings1State
       ? {
           team: innings1State.battingTeam,
           runs: innings1State.totalRuns,
@@ -305,7 +523,7 @@ export function MatchCentreView({
 
   const isEmergency = preferences.connectivityMode === "EMERGENCY";
 
-  if (isEmergency) {
+  if (isEmergency && (!isRealRoute || adaptedReal)) {
     return (
       <div className="shell py-8 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D4A72C]/40 bg-[#D4A72C]/10 px-5 py-3 text-sm text-[#7A5B0B]">
@@ -320,10 +538,17 @@ export function MatchCentreView({
         </div>
         <BroadcastScoreboard
           matchMeta={matchMeta}
-          matchState={matchState}
+          matchState={activeMatchState}
+          realDisplay={realDisplay}
           isMasked={isMasked}
           onReveal={() => revealMatch(effectiveMatchId)}
-          connectionLabel={`${connectionStatus} · ${lastUpdatedAt}`}
+          connectionLabel={
+            realDisplay
+              ? realStale
+                ? "DELAYED"
+                : "LIVE FEED"
+              : `${connectionStatus} · ${lastUpdatedAt}`
+          }
         />
       </div>
     );
@@ -337,12 +562,35 @@ export function MatchCentreView({
           <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#18231F] sm:text-3xl">
             {mode === "replay"
               ? "ECN Continental Cup T20I 2024 — Finals Day"
-              : mode === "live"
-                ? "Live Cricket Feeds"
-                : matchMeta.series}
+              : realDisplay
+                ? realDisplay.competition
+                : mode === "live"
+                  ? "Live Cricket Feeds"
+                  : matchMeta.series}
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#68756F]">
-            {mode === "demo" ? (
+            {realDisplay ? (
+              <>
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="size-3.5 text-[#087F5B]" />
+                  {matchMeta.venue}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <Wifi className="size-3.5 text-[#087F5B]" />
+                  {realStale ? "DELAYED" : "LIVE FEED"}
+                </span>
+                <span aria-hidden="true">·</span>
+                <a
+                  href={realDisplay.attributionUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="font-semibold text-[#087F5B] hover:underline"
+                >
+                  {realDisplay.attribution}
+                </a>
+              </>
+            ) : mode === "demo" ? (
               <>
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="size-3.5 text-[#087F5B]" />
@@ -477,42 +725,108 @@ export function MatchCentreView({
         </div>
       ) : null}
 
-      {/* MODE: LIVE CRICKET (Real CricketData Provider) */}
-      {mode === "live" ? (
+      {/* MODE: LIVE CRICKET (Real SportScore Feed List — hidden when viewing a specific real match) */}
+      {mode === "live" && !isRealRoute ? (
         liveLoading ? (
           <div className="rounded-2xl border border-[#E1E7E3] bg-white p-8 text-sm text-[#68756F]">
             Checking backend live cricket feed...
           </div>
         ) : liveFeed?.available && liveFeed.matches.length > 0 ? (
-          <div className="grid gap-4 md:grid-cols-2">
-            {liveFeed.matches.map((lm) => (
-              <article
-                key={lm.id}
-                className="space-y-2 rounded-2xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)]"
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] px-4 py-2.5 text-xs">
+              <span className="font-semibold text-[#173D32]">
+                {liveFeed.freshness_label ?? "Connected"} · {liveFeed.matches.length} live fixtures
+                (REAL_LIVE · read-only)
+              </span>
+              <a
+                href={liveFeed.attribution_url ?? "https://sportscore.com"}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-1 font-bold text-[#087F5B] hover:underline"
               >
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-bold uppercase text-[#087F5B]">{lm.match_type}</span>
-                  <span className="text-[#68756F]">
-                    {lm.match_started ? "In Progress" : "Scheduled"}
-                  </span>
-                </div>
-                <h3 className="text-base font-bold text-[#18231F]">{lm.name}</h3>
-                <p className="text-xs text-[#68756F]">{lm.venue}</p>
-                {lm.score.length > 0 && (
-                  <div className="space-y-1 pt-2 text-sm tabular-nums">
-                    {lm.score.map((s, idx) => (
-                      <div key={idx} className="flex justify-between">
-                        <span className="text-[#68756F]">{s.inning ?? `Innings ${idx + 1}`}</span>
-                        <span className="font-display text-lg font-extrabold text-[#173D32]">
-                          {s.r ?? 0}/{s.w ?? 0} ({s.o ?? 0})
+                {liveFeed.attribution ?? "Powered by SportScore"}{" "}
+                <ExternalLink className="size-3" />
+              </a>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              {liveFeed.matches.map((lm) => (
+                <Link
+                  key={lm.id}
+                  to="/match-centre/$matchId"
+                  params={{ matchId: lm.id }}
+                  search={{
+                    tab:
+                      lm.normalized_status === "Completed"
+                        ? "scorecard"
+                        : lm.normalized_status === "Upcoming"
+                          ? "overview"
+                          : "live",
+                  }}
+                  className="block space-y-2.5 rounded-2xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)] transition-colors hover:border-[#087F5B]/60"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded bg-[#087F5B]/10 px-2 py-0.5 font-bold uppercase text-[#087F5B]">
+                        {lm.format_label ?? lm.match_type}
+                      </span>
+                      {lm.has_super_over ? (
+                        <span className="rounded bg-[#D4A72C]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#7A5B0B]">
+                          SUPER OVER
                         </span>
-                      </div>
-                    ))}
+                      ) : null}
+                    </div>
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                        lm.normalized_status === "Live"
+                          ? "bg-[#C83C49]/12 text-[#C83C49]"
+                          : lm.normalized_status === "Completed"
+                            ? "bg-[#087F5B]/12 text-[#087F5B]"
+                            : "bg-[#F4F7F5] text-[#68756F]",
+                      )}
+                    >
+                      {lm.normalized_status ?? (lm.match_started ? "In Progress" : "Scheduled")}
+                    </span>
                   </div>
-                )}
-                <p className="pt-1 text-xs font-semibold text-[#7A5B0B]">{lm.status}</p>
-              </article>
-            ))}
+                  <div className="flex items-center gap-2">
+                    {lm.home_logo ? (
+                      <img
+                        src={lm.home_logo}
+                        alt={lm.home ?? ""}
+                        className="size-6 object-contain"
+                      />
+                    ) : null}
+                    <h3 className="text-base font-bold text-[#18231F]">
+                      {lm.short_title ?? lm.name}
+                    </h3>
+                    {lm.away_logo ? (
+                      <img
+                        src={lm.away_logo}
+                        alt={lm.away ?? ""}
+                        className="size-6 object-contain"
+                      />
+                    ) : null}
+                  </div>
+                  <p className="text-xs text-[#68756F]">{lm.series ?? lm.venue}</p>
+                  {Array.isArray(lm.scores) && lm.scores.length > 0 ? (
+                    <div className="space-y-1 pt-1 text-sm tabular-nums">
+                      {lm.scores.map((s, idx) => (
+                        <div key={idx} className="flex justify-between gap-2">
+                          <span className="text-[#68756F]">{s.inningLabel}</span>
+                          <span className="font-display text-lg font-extrabold text-[#173D32]">
+                            {s.runs}/{s.wickets} ({s.overs})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="flex items-center justify-between pt-1 text-xs">
+                    <span className="font-semibold text-[#7A5B0B]">{lm.status}</span>
+                    <span className="font-bold text-[#087F5B]">Open Match Centre →</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-[#E1E7E3] bg-white p-8 shadow-[var(--shadow-card)] lg:flex-row lg:items-center">
@@ -551,24 +865,56 @@ export function MatchCentreView({
         )
       ) : null}
 
-      {/* MODE: DEMO LIVE (HBH vs CPC starting strictly at 0/0) */}
-      {mode === "demo" ? (
+      {/* MODE: DEMO LIVE OR SPECIFIC REAL_LIVE MATCH (Unified Existing Match Centre UI) */}
+      {(isDemoRoute && mode === "demo") || (isRealRoute && adaptedReal) ? (
         <>
           <BroadcastScoreboard
             matchMeta={matchMeta}
-            matchState={matchState}
+            matchState={activeMatchState}
+            realDisplay={realDisplay}
             isMasked={isMasked}
             onReveal={() => revealMatch(effectiveMatchId)}
-            modeLabel="Simulated Live"
+            modeLabel={
+              realDisplay
+                ? activeMatchState.status === "COMPLETED" || Boolean(realDisplay.resultText)
+                  ? "Completed"
+                  : activeMatchState.status === "UPCOMING"
+                    ? "Upcoming"
+                    : activeMatchState.status === "INNINGS_BREAK"
+                      ? "Innings Break"
+                      : activeMatchState.status === "RAIN_DELAY"
+                        ? "Delayed"
+                        : activeMatchState.status === "ABANDONED"
+                          ? "Abandoned"
+                          : "Real Live"
+                : "Simulated Live"
+            }
             statusOverride={
-              matchState.status === "COMPLETED" ? "COMPLETED" : demoPaused ? "PAUSED" : "LIVE"
+              realDisplay
+                ? activeMatchState.status === "COMPLETED" || Boolean(realDisplay.resultText)
+                  ? "COMPLETED"
+                  : activeMatchState.status === "INNINGS_BREAK" ||
+                      activeMatchState.status === "RAIN_DELAY" ||
+                      activeMatchState.status === "UPCOMING" ||
+                      activeMatchState.status === "ABANDONED"
+                    ? "PAUSED"
+                    : "LIVE"
+                : matchState.status === "COMPLETED"
+                  ? "COMPLETED"
+                  : demoPaused
+                    ? "PAUSED"
+                    : "LIVE"
             }
             connectionLabel={
-              matchState.status === "COMPLETED"
-                ? "Match finished"
-                : `${demoPaused ? "Paused" : "Auto-updating every 3s"} · Inn ${matchState.innings}`
+              realDisplay
+                ? realStale
+                  ? "Updates delayed · cached score"
+                  : `Updated ${new Date(realDisplay.fetchedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                : matchState.status === "COMPLETED"
+                  ? "Match finished"
+                  : `${demoPaused ? "Paused" : "Auto-updating every 3s"} · Inn ${matchState.innings}`
             }
-            toss={matchMeta.toss}
+            toss={realDisplay?.tossText ?? matchMeta.toss}
             latestOutcome={visibleEvents[0]?.outcome ?? null}
             latestOutcomeKey={visibleEvents[0]?.eventId ?? matchState.sequence}
             latestCommentary={visibleEvents[0]?.commentary ?? null}
@@ -577,55 +923,63 @@ export function MatchCentreView({
             innings1Summary={innings1Summary}
             onAllOversClick={() => setAllOversOpen(true)}
             controls={
-              <div className="flex items-center gap-1.5">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 border-[#E1E7E3] bg-white px-2.5 text-xs text-[#18231F] hover:bg-[#F4F7F5]"
-                  disabled={isRestartingDemo || matchState.status === "COMPLETED"}
-                  onClick={() => void handleDemoControl(demoPaused ? "resume" : "pause")}
-                >
-                  {demoPaused ? (
-                    <>
-                      <Play className="size-3.5" />
-                      Resume
-                    </>
-                  ) : (
-                    <>
-                      <Pause className="size-3.5" />
-                      Pause
-                    </>
-                  )}
-                </Button>
-                <Button
-                  size="sm"
-                  variant={matchState.status === "COMPLETED" ? "default" : "outline"}
-                  className={cn(
-                    "h-7 px-2.5 text-xs",
-                    matchState.status === "COMPLETED"
-                      ? "bg-[#087F5B] text-white hover:bg-[#173D32]"
-                      : "border-[#E1E7E3] bg-white text-[#18231F] hover:bg-[#F4F7F5]",
-                  )}
-                  disabled={isRestartingDemo}
-                  onClick={() => void handleDemoControl("restart")}
-                >
-                  {isRestartingDemo ? (
-                    <>
-                      <Loader2 className="size-3.5 animate-spin" />
-                      Restarting Match...
-                    </>
-                  ) : (
-                    <>
-                      <RotateCcw className="size-3.5" />
-                      Restart 0/0
-                    </>
-                  )}
-                </Button>
-              </div>
+              realDisplay ? (
+                <span className="rounded-md border border-[#E1E7E3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#68756F]">
+                  Read-only live feed
+                </span>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 border-[#E1E7E3] bg-white px-2.5 text-xs text-[#18231F] hover:bg-[#F4F7F5]"
+                    disabled={isRestartingDemo || matchState.status === "COMPLETED"}
+                    onClick={() => void handleDemoControl(demoPaused ? "resume" : "pause")}
+                  >
+                    {demoPaused ? (
+                      <>
+                        <Play className="size-3.5" />
+                        Resume
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="size-3.5" />
+                        Pause
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={matchState.status === "COMPLETED" ? "default" : "outline"}
+                    className={cn(
+                      "h-7 px-2.5 text-xs",
+                      matchState.status === "COMPLETED"
+                        ? "bg-[#087F5B] text-white hover:bg-[#173D32]"
+                        : "border-[#E1E7E3] bg-white text-[#18231F] hover:bg-[#F4F7F5]",
+                    )}
+                    disabled={isRestartingDemo}
+                    onClick={() => void handleDemoControl("restart")}
+                  >
+                    {isRestartingDemo ? (
+                      <>
+                        <Loader2 className="size-3.5 animate-spin" />
+                        Restarting Match...
+                      </>
+                    ) : (
+                      <>
+                        <RotateCcw className="size-3.5" />
+                        Restart 0/0
+                      </>
+                    )}
+                  </Button>
+                </div>
+              )
             }
           />
 
-          <VoiceCommentaryBar matchState={matchState} innings1State={innings1State} />
+          {!realDisplay ? (
+            <VoiceCommentaryBar matchState={matchState} innings1State={innings1State} />
+          ) : null}
 
           {/* Horizontal 9+ Tab Bar (Matches reference CREX/Cricbuzz light bar) */}
           <div className="rounded-xl border border-[#E1E7E3] bg-white px-2 shadow-[var(--shadow-card)]">
@@ -686,44 +1040,79 @@ export function MatchCentreView({
                       </Button>
                     </div>
                   ) : normalizedTab === "overview" ? (
-                    <MatchOverviewTab matchState={matchState} innings1State={innings1State} />
+                    <MatchOverviewTab
+                      matchState={activeMatchState}
+                      innings1State={activeInnings1State}
+                      matchMeta={matchMeta}
+                      realDisplay={realDisplay}
+                    />
                   ) : normalizedTab === "live" ? (
                     <div className="space-y-5">
                       <AnimatedPitchStage
-                        battingCode={bat.code}
-                        bowlingCode={bowl.code}
-                        strikerName={matchState.striker}
-                        nonStrikerName={matchState.nonStriker}
-                        bowlerName={matchState.currentBowler}
+                        battingCode={realDisplay ? realDisplay.battingShort : bat.code}
+                        bowlingCode={realDisplay ? realDisplay.bowlingShort : bowl.code}
+                        strikerName={activeMatchState.striker || "Batter"}
+                        nonStrikerName={activeMatchState.nonStriker || "Non-striker"}
+                        bowlerName={activeMatchState.currentBowler || "Bowler"}
                         latestEvent={visibleEvents[0]}
                         isMasked={isMasked}
+                        badgeLabel={
+                          realDisplay
+                            ? `Real Match · ${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"}`
+                            : undefined
+                        }
                       />
                       <WinProbabilityCard
-                        state={matchState}
+                        state={activeMatchState}
                         history={winProbHistory}
                         finalResult={finalResult}
+                        realDisplay={realDisplay}
                       />
                     </div>
                   ) : normalizedTab === "scorecard" ? (
                     <ProScorecard
                       matchMeta={matchMeta}
-                      matchState={matchState}
-                      innings1State={innings1State}
+                      matchState={activeMatchState}
+                      innings1State={activeInnings1State}
+                      realDisplay={realDisplay}
+                      realInningsStates={realInningsStates}
                     />
                   ) : normalizedTab === "squads" ? (
-                    <PlayingXITab matchState={matchState} innings1State={innings1State} />
+                    <PlayingXITab
+                      matchState={activeMatchState}
+                      innings1State={activeInnings1State}
+                      realDisplay={realDisplay}
+                      realInningsStates={realInningsStates}
+                    />
                   ) : normalizedTab === "overs" ? (
-                    <OverTrackerTab matchState={matchState} innings1State={innings1State} />
+                    <OverTrackerTab
+                      matchState={activeMatchState}
+                      innings1State={activeInnings1State}
+                      realDisplay={realDisplay}
+                      realInningsStates={realInningsStates}
+                    />
                   ) : normalizedTab === "analytics" ? (
                     <BallVisionAnalytics
-                      matchState={matchState}
-                      innings1State={innings1State}
+                      matchState={activeMatchState}
+                      innings1State={activeInnings1State}
                       winProbHistory={winProbHistory}
+                      realDisplay={realDisplay}
+                      realInningsStates={realInningsStates}
                     />
                   ) : normalizedTab === "moments" ? (
-                    <KeyMomentsTab matchState={matchState} innings1State={innings1State} />
+                    <KeyMomentsTab
+                      matchState={activeMatchState}
+                      innings1State={activeInnings1State}
+                      realDisplay={realDisplay}
+                      realInningsStates={realInningsStates}
+                    />
                   ) : normalizedTab === "updates" ? (
-                    <MatchUpdatesTab matchState={matchState} innings1State={innings1State} />
+                    <MatchUpdatesTab
+                      matchState={activeMatchState}
+                      innings1State={activeInnings1State}
+                      realDisplay={realDisplay}
+                      realInningsStates={realInningsStates}
+                    />
                   ) : normalizedTab === "commentary" ? (
                     <div className="space-y-4">
                       {/* Filters & Language Controls */}
@@ -747,7 +1136,14 @@ export function MatchCentreView({
                             ))}
                           </div>
                           <div className="inline-flex rounded-lg border border-[#E1E7E3] bg-[#F4F7F5] p-0.5 text-xs">
-                            {(["all", 1, 2] as const).map((inn) => (
+                            {(
+                              [
+                                "all",
+                                ...(realDisplay && realDisplay.inningsTabs.length > 0
+                                  ? realDisplay.inningsTabs.map((t) => t.inningNumber)
+                                  : [1, 2]),
+                              ] as Array<"all" | number>
+                            ).map((inn) => (
                               <button
                                 key={String(inn)}
                                 type="button"
@@ -759,7 +1155,11 @@ export function MatchCentreView({
                                     : "text-[#68756F] hover:text-[#18231F]",
                                 )}
                               >
-                                {inn === "all" ? "Both Inn" : `Inn ${inn}`}
+                                {inn === "all"
+                                  ? realDisplay && realDisplay.inningsTabs.length > 2
+                                    ? "All Inn"
+                                    : "Both Inn"
+                                  : `Inn ${inn}`}
                               </button>
                             ))}
                           </div>
@@ -798,6 +1198,21 @@ export function MatchCentreView({
                               </option>
                             ))}
                           </select>
+                          {realDisplay?.hasBallByBall ? (
+                            <button
+                              type="button"
+                              onClick={() => void handleGenerateAiDescriptions()}
+                              disabled={aiCommentaryLoading}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E1E7E3] bg-white px-2.5 text-xs font-bold text-[#173D32] hover:bg-[#F4F7F5] disabled:opacity-60"
+                            >
+                              {aiCommentaryLoading ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <Sparkles className="size-3.5 text-[#087F5B]" />
+                              )}
+                              AI Descriptions
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             onClick={() => onTabChange("ai")}
@@ -812,12 +1227,18 @@ export function MatchCentreView({
                       {commentaryGroups.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-[#E1E7E3] bg-white p-10 text-center">
                           <p className="text-sm font-bold text-[#18231F]">
-                            {matchState.events.length === 0
-                              ? "Waiting for first delivery (0.0 overs)"
-                              : "No deliveries match the active filter."}
+                            {realDisplay
+                              ? activeMatchState.events.length === 0
+                                ? `No ball-by-ball commentary published by ${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"}`
+                                : "No deliveries match the active filter."
+                              : matchState.events.length === 0
+                                ? "Waiting for first delivery (0.0 overs)"
+                                : "No deliveries match the active filter."}
                           </p>
                           <p className="mt-1 text-xs text-[#68756F]">
-                            Ball-by-ball commentary appears automatically as each ball is bowled.
+                            {realDisplay
+                              ? `${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"} does not supply textual commentary for every fixture. Verified deliveries appear automatically when available.`
+                              : "Ball-by-ball commentary appears automatically as each ball is bowled."}
                           </p>
                         </div>
                       ) : (
@@ -838,6 +1259,7 @@ export function MatchCentreView({
                               <div className="divide-y divide-[#E1E7E3]">
                                 {group.events.map((e) => {
                                   const isKey = e.isWicket || e.runsOffBat >= 4;
+                                  const hasPlayers = Boolean(e.batter && e.bowler);
                                   return (
                                     <div
                                       key={e.eventId}
@@ -868,15 +1290,39 @@ export function MatchCentreView({
                                               : "text-[#18231F]/90",
                                           )}
                                         >
-                                          {adaptCommentaryText(
-                                            e,
-                                            preferences.commentaryStyle,
-                                            preferences.commentaryLanguage,
-                                          )}
+                                          {realDisplay
+                                            ? (aiCommentaryMap[e.eventId]?.text ??
+                                              (preferences.commentaryStyle !== "standard" ||
+                                              preferences.commentaryLanguage !== "en"
+                                                ? adaptCommentaryText(
+                                                    e,
+                                                    preferences.commentaryStyle,
+                                                    preferences.commentaryLanguage,
+                                                  )
+                                                : e.commentary))
+                                            : adaptCommentaryText(
+                                                e,
+                                                preferences.commentaryStyle,
+                                                preferences.commentaryLanguage,
+                                              )}
                                         </p>
                                         <p className="mt-0.5 text-[11px] text-[#68756F]">
-                                          {e.batter} · bowled by {e.bowler}
-                                          {e.speedKmh ? ` · ${e.speedKmh} km/h` : ""}
+                                          {hasPlayers ? (
+                                            <>
+                                              {e.batter} · bowled by {e.bowler}
+                                              {e.speedKmh ? ` · ${e.speedKmh} km/h` : ""}
+                                            </>
+                                          ) : realDisplay ? (
+                                            aiCommentaryMap[e.eventId] ? (
+                                              "AI-grounded description (not official commentary) · player names omitted by provider"
+                                            ) : (
+                                              "Verified delivery · player names omitted by provider"
+                                            )
+                                          ) : (
+                                            <>
+                                              {e.batter} · bowled by {e.bowler}
+                                            </>
+                                          )}
                                         </p>
                                       </div>
                                     </div>
@@ -889,7 +1335,7 @@ export function MatchCentreView({
                       )}
                     </div>
                   ) : (
-                    <AskMatchAI />
+                    <AskMatchAI realDisplay={realDisplay} />
                   )}
                 </motion.div>
               </AnimatePresence>
@@ -897,7 +1343,12 @@ export function MatchCentreView({
 
             {/* Sticky Interactive Play Along Sidebar */}
             <div className="lg:sticky lg:top-[5.25rem]">
-              <PlayAlongPanel matchId={effectiveMatchId} />
+              <PlayAlongPanel
+                matchId={effectiveMatchId}
+                realDisplay={realDisplay}
+                realMatchState={adaptedReal?.matchState}
+                realInnings1State={adaptedReal?.innings1State}
+              />
             </div>
           </div>
 
@@ -952,13 +1403,34 @@ export function MatchCentreView({
                     </div>
                   </div>
                   <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-                    <OverTrackerTab matchState={matchState} innings1State={innings1State} />
+                    <OverTrackerTab
+                      matchState={activeMatchState}
+                      innings1State={activeInnings1State}
+                      realDisplay={realDisplay}
+                      realInningsStates={realInningsStates}
+                    />
                   </div>
                 </motion.div>
               </motion.div>
             ) : null}
           </AnimatePresence>
         </>
+      ) : isRealRoute && realDetailLoading ? (
+        <div className="rounded-2xl border border-[#E1E7E3] bg-white p-10 text-center text-sm text-[#68756F] shadow-[var(--shadow-card)]">
+          Loading verified live match data…
+        </div>
+      ) : isRealRoute ? (
+        <div className="rounded-2xl border border-dashed border-[#E1E7E3] bg-white p-10 text-center shadow-[var(--shadow-card)]">
+          <h2 className="text-base font-bold text-[#18231F]">Match details unavailable</h2>
+          <p className="mt-1 text-xs text-[#68756F]">
+            {realDetailError ??
+              "Unable to load live match data right now. Real scores are never replaced with demo data."}
+          </p>
+          <p className="mt-1 font-mono text-[11px] text-[#68756F]">Match ID: {effectiveMatchId}</p>
+          <Button asChild size="sm" className="mt-4 bg-[#087F5B] text-white hover:bg-[#173D32]">
+            <Link to="/live-matches">Back to Live Scores</Link>
+          </Button>
+        </div>
       ) : null}
     </div>
   );

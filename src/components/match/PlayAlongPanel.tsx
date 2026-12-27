@@ -29,6 +29,7 @@ import {
   type ReactionKey,
 } from "@/lib/api/hackathon";
 import { buildDynamicQuizQuestions, type DynamicQuizQuestion } from "@/lib/dynamic-quiz";
+import type { RealMatchDisplayMeta } from "@/lib/real-match-adapter";
 import { cn } from "@/lib/utils";
 import type { EngineMatchState, PredictionBucket } from "@/types/cricket";
 
@@ -133,11 +134,21 @@ function computeCricketMomentum(state: EngineMatchState): {
   };
 }
 
-export function PlayAlongPanel({ matchId }: { matchId: string }) {
+export function PlayAlongPanel({
+  matchId,
+  realDisplay,
+  realMatchState,
+  realInnings1State,
+}: {
+  matchId: string;
+  realDisplay?: RealMatchDisplayMeta;
+  realMatchState?: EngineMatchState | null;
+  realInnings1State?: EngineMatchState | null;
+}) {
   const reduce = useReducedMotion();
   const {
-    matchState,
-    innings1State,
+    matchState: contextMatchState,
+    innings1State: contextInnings1State,
     predictions,
     submitPrediction,
     chatMessages,
@@ -148,6 +159,25 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
     demoCycleId,
   } = useKrikbuzz();
 
+  const matchState = realDisplay && realMatchState ? realMatchState : contextMatchState;
+  const innings1State = realDisplay ? (realInnings1State ?? null) : contextInnings1State;
+  const providerLabel = realDisplay
+    ? realDisplay.provider === "sportmonks"
+      ? "Sportmonks"
+      : "SportScore"
+    : "";
+  const predictUnavailableReason = realDisplay
+    ? realDisplay.resultText
+      ? "Match completed — over predictions are closed."
+      : !realDisplay.hasBallByBall
+        ? `Live over-run picks are paused because ${providerLabel} has not published ball-by-ball timing for this match.`
+        : `Over-run picks for REAL_LIVE matches are paused while ${providerLabel} delivery lock timing is verified.`
+    : null;
+  const quizUnavailableReason =
+    realDisplay && !realDisplay.hasScorecard && !realDisplay.hasBallByBall && !realDisplay.hasScores
+      ? "Quiz questions are generated strictly from verified scores, scorecards, or deliveries. No match data is available yet."
+      : null;
+
   const [tab, setTab] = useState<RailTab>("predict");
   const [selectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
   const [predFeedback, setPredFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -156,6 +186,7 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
   const [lockedQuestion, setLockedQuestion] = useState<DynamicQuizQuestion | null>(null);
   const [answeredIds, setAnsweredIds] = useState<Record<string, number>>({});
   const [quizXpEarned, setQuizXpEarned] = useState(0);
+  const [eduAnswered, setEduAnswered] = useState<Record<string, number>>({});
 
   // Pulse: server-backed polls & reactions
   const [polls, setPolls] = useState<MatchPollItem[]>([]);
@@ -170,32 +201,75 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
   const [chatText, setChatText] = useState("");
   const [chatFeedback, setChatFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
-  const cycleKey = `${matchId}-${demoCycleId}-i${matchState.innings}`;
+  const scopedCycleId = realDisplay ? null : demoCycleId;
+  const cycleKey = realDisplay
+    ? `${matchId}-i${matchState.innings}`
+    : `${matchId}-${demoCycleId}-i${matchState.innings}`;
   const isCompleted = matchState.status === "COMPLETED";
   const nextOver = Math.floor(matchState.legalBalls / 6) + 2;
   const currentPrediction = predictions.find(
-    (p) => (p.matchId === matchId || p.matchId === "m1") && p.over === nextOver,
+    (p) => (p.matchId === matchId || (!realDisplay && p.matchId === "m1")) && p.over === nextOver,
   );
   const userMatchPredictions = useMemo(
-    () => predictions.filter((p) => p.matchId === matchId || p.matchId === "m1").slice(0, 6),
-    [predictions, matchId],
+    () =>
+      predictions
+        .filter((p) => p.matchId === matchId || (!realDisplay && p.matchId === "m1"))
+        .slice(0, 6),
+    [predictions, matchId, realDisplay],
+  );
+  const scopedChatMessages = useMemo(
+    () =>
+      chatMessages.filter((m) =>
+        realDisplay
+          ? m.roomId === matchId
+          : m.roomId === matchId ||
+            m.roomId === "demo" ||
+            m.roomId === "m1" ||
+            m.roomId === "global",
+      ),
+    [chatMessages, matchId, realDisplay],
   );
 
-  // Reset per-cycle transient UI state whenever a new match cycle starts (preserving earned XP/history)
+  // Reset per-match / per-cycle transient UI state (preserving earned XP/history)
   useEffect(() => {
     setLockedQuestion(null);
     setAnsweredIds({});
+    setEduAnswered({});
     setSelectedBucket(null);
     setPredFeedback(null);
+    setPolls([]);
+    setPulse(null);
     setPollFeedback(null);
     setReactionError(null);
     setReactionBurst(null);
-  }, [demoCycleId]);
+    setChatFeedback(null);
+  }, [matchId, scopedCycleId]);
 
-  // Dynamic live quiz generation from strictly released events
+  // Dynamic live quiz generation from strictly verified real data or released demo events
+  const realQuizMeta = useMemo(
+    () =>
+      realDisplay
+        ? {
+            battingTeamName: realDisplay.battingName,
+            bowlingTeamName: realDisplay.bowlingName,
+            homeName: realDisplay.homeName,
+            awayName: realDisplay.awayName,
+            statusText: realDisplay.statusText,
+            resultText: realDisplay.resultText,
+            winner: realDisplay.winner,
+            currentRunRate: realDisplay.currentRunRate,
+            hasPerBallPlayers: realDisplay.hasPerBallPlayers,
+          }
+        : undefined,
+    [realDisplay],
+  );
+
   const generatedQuestions = useMemo(
-    () => buildDynamicQuizQuestions(matchState, innings1State, cycleKey),
-    [matchState, innings1State, cycleKey],
+    () =>
+      quizUnavailableReason
+        ? []
+        : buildDynamicQuizQuestions(matchState, innings1State, cycleKey, realQuizMeta),
+    [matchState, innings1State, cycleKey, quizUnavailableReason, realQuizMeta],
   );
 
   useEffect(() => {
@@ -209,12 +283,12 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
 
   const loadPulseAndPolls = useCallback(async () => {
     const [pulseRes, pollsRes] = await Promise.allSettled([
-      hackathonApi.pulse(matchId, demoCycleId),
-      hackathonApi.polls(matchId, demoCycleId),
+      hackathonApi.pulse(matchId, scopedCycleId),
+      hackathonApi.polls(matchId, scopedCycleId),
     ]);
     if (pulseRes.status === "fulfilled") setPulse(pulseRes.value);
     if (pollsRes.status === "fulfilled" && Array.isArray(pollsRes.value)) setPolls(pollsRes.value);
-  }, [matchId, demoCycleId]);
+  }, [matchId, scopedCycleId]);
 
   useEffect(() => {
     void loadPulseAndPolls();
@@ -253,7 +327,7 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
         matchId,
         pollId,
         optionId,
-        demoCycleId,
+        scopedCycleId,
         matchState.status,
       );
       setPolls((list) => list.map((p) => (p.id === updated.id ? updated : p)));
@@ -273,7 +347,7 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
     setReactionError(null);
     try {
       const updated = await hackathonApi.sendReaction(matchId, key, {
-        cycleId: demoCycleId,
+        cycleId: scopedCycleId,
         matchStatus: matchState.status,
       });
       setPulse(updated);
@@ -398,10 +472,16 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <p className="text-xs font-bold text-[#18231F]">
-                    Inn {matchState.innings} · Over {nextOver} runs
+                    {predictUnavailableReason
+                      ? realDisplay?.resultText
+                        ? "Match Recap · Edu Mode"
+                        : "Play Along · Edu Mode"
+                      : `Inn ${matchState.innings} · Over ${nextOver} runs`}
                   </p>
                   <p className="text-[11px] text-[#68756F]">
-                    Exact +10 pts · Adjacent +3 pts (virtual)
+                    {predictUnavailableReason
+                      ? "Non-monetary cricket knowledge · verified facts"
+                      : "Exact +10 pts · Adjacent +3 pts (virtual)"}
                   </p>
                 </div>
                 <span
@@ -409,54 +489,194 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
                     "rounded-full px-2 py-0.5 text-[10px] font-bold",
                     isCompleted
                       ? "bg-[#E1E7E3] text-[#68756F]"
-                      : currentPrediction
-                        ? "bg-[#D4A72C]/15 text-[#7A5B0B]"
-                        : "bg-[#087F5B]/12 text-[#087F5B]",
+                      : predictUnavailableReason
+                        ? "bg-[#173D32]/10 text-[#173D32]"
+                        : currentPrediction
+                          ? "bg-[#D4A72C]/15 text-[#7A5B0B]"
+                          : "bg-[#087F5B]/12 text-[#087F5B]",
                   )}
                 >
-                  {isCompleted ? "Closed" : currentPrediction ? "Locked" : "Open"}
+                  {isCompleted
+                    ? "Closed"
+                    : predictUnavailableReason
+                      ? "Paused"
+                      : currentPrediction
+                        ? "Locked"
+                        : "Open"}
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                {BUCKETS.map((b) => {
-                  const chosen =
-                    currentPrediction?.bucket === b.value || selectedBucket === b.value;
-                  return (
-                    <button
-                      key={b.value}
-                      type="button"
-                      disabled={isCompleted || Boolean(currentPrediction)}
-                      onClick={() => setSelectedBucket(b.value)}
-                      className={cn(
-                        "rounded-xl border px-2 py-3 text-center transition-all",
-                        chosen
-                          ? "border-[#087F5B] bg-[#087F5B]/10 text-[#173D32]"
-                          : "border-[#E1E7E3] bg-[#F4F7F5] text-[#68756F] hover:border-[#087F5B]/50 hover:text-[#18231F]",
-                        (isCompleted || (currentPrediction && !chosen)) && "opacity-50",
-                      )}
-                    >
-                      <span className="block font-display text-2xl font-extrabold leading-none tabular-nums">
-                        {b.label}
-                      </span>
-                      <span className="mt-1 block text-[10px] font-medium">{b.hint}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              {predictUnavailableReason ? (
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-dashed border-[#E1E7E3] bg-[#F4F7F5] px-4 py-3 text-left">
+                    <div className="flex items-start gap-2.5">
+                      <Target className="mt-0.5 size-4 shrink-0 text-[#68756F]" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#18231F]">Over predictions paused</p>
+                        <p className="mt-0.5 text-[11px] text-[#68756F]">
+                          {predictUnavailableReason}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
 
-              <Button
-                className="w-full bg-[#087F5B] text-white hover:bg-[#173D32]"
-                size="sm"
-                disabled={isCompleted || !selectedBucket || Boolean(currentPrediction)}
-                onClick={handlePredict}
-              >
-                {isCompleted
-                  ? "Match Completed"
-                  : currentPrediction
-                    ? `Locked: ${currentPrediction.bucket} runs`
-                    : "Lock Prediction"}
-              </Button>
+                  {/* Non-monetary educational cricket questions derived from verified match facts & rules */}
+                  {(() => {
+                    const eduList: Array<{
+                      id: string;
+                      prompt: string;
+                      options: string[];
+                      correctIdx: number;
+                      explanation: string;
+                    }> = [];
+                    if (realDisplay?.hasScores && realDisplay.inningsTabs.length > 0) {
+                      const activeInn =
+                        realDisplay.inningsTabs[realDisplay.inningsTabs.length - 1]!;
+                      const crrVal = realDisplay.currentRunRate;
+                      if (crrVal !== null && Number.isFinite(crrVal)) {
+                        const rounded = crrVal.toFixed(2);
+                        eduList.push({
+                          id: `${matchId}-edu-crr-${activeInn.inningNumber}-${rounded}`,
+                          prompt: `How is the Current Run Rate (${rounded}) calculated for ${activeInn.teamShort} (${activeInn.runs}/${activeInn.wickets} in ${activeInn.overs} ov)?`,
+                          options: [
+                            "Total runs divided by overs bowled (in legal balls ÷ 6)",
+                            "Boundaries divided by wickets lost",
+                            "Total runs divided by total wickets remaining",
+                          ],
+                          correctIdx: 0,
+                          explanation: `CRR = runs ÷ (legal balls / 6). Every partial over counts as exact legal balls.`,
+                        });
+                      }
+                      if (realDisplay.leadTrailText) {
+                        eduList.push({
+                          id: `${matchId}-edu-lead-${activeInn.inningNumber}`,
+                          prompt: `Current match situation: "${realDisplay.leadTrailText}". What must happen for a Test result?`,
+                          options: [
+                            "A team wins outright after up to 4 innings (or draw/tie)",
+                            "Highest 1st-innings score automatically wins after Day 2",
+                            "Super Over decides the match at Stumps",
+                          ],
+                          correctIdx: 0,
+                          explanation:
+                            "Test matches allow up to 4 innings over 5 days; if time expires without a result, the match is drawn.",
+                        });
+                      }
+                    }
+                    eduList.push({
+                      id: `${matchId}-edu-rule-nb`,
+                      prompt:
+                        "When a batter hits a SIX off a no-ball in cricket, how are the runs and ball count recorded?",
+                      options: [
+                        "7 total runs (1 NB + 6 bat) and ball is re-bowled",
+                        "6 total runs and counts as a legal delivery",
+                        "1 total run only (six does not count)",
+                      ],
+                      correctIdx: 0,
+                      explanation:
+                        "A no-ball adds 1 extra plus any runs off the bat (6) and does not count as one of the 6 legal balls.",
+                    });
+
+                    const activeEdu =
+                      eduList.find((q) => eduAnswered[q.id] === undefined) ?? eduList[0];
+                    if (!activeEdu) return null;
+                    const chosen = eduAnswered[activeEdu.id];
+                    return (
+                      <div className="space-y-2.5 rounded-xl border border-[#E1E7E3] bg-white p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#087F5B]">
+                            Educational Question
+                          </span>
+                          <span className="text-[10px] font-semibold text-[#68756F]">
+                            Free · No stakes
+                          </span>
+                        </div>
+                        <p className="text-xs font-semibold leading-snug text-[#18231F]">
+                          {activeEdu.prompt}
+                        </p>
+                        <div className="space-y-1.5">
+                          {activeEdu.options.map((opt, idx) => {
+                            const isPicked = chosen === idx;
+                            const isRight = activeEdu.correctIdx === idx;
+                            return (
+                              <button
+                                key={opt}
+                                type="button"
+                                disabled={chosen !== undefined}
+                                onClick={() => {
+                                  setEduAnswered((prev) => ({ ...prev, [activeEdu.id]: idx }));
+                                  if (idx === activeEdu.correctIdx) {
+                                    recordQuizScore(activeEdu.id, 10);
+                                  }
+                                }}
+                                className={cn(
+                                  "w-full rounded-lg border px-2.5 py-2 text-left text-[11px] font-medium transition-colors",
+                                  chosen === undefined
+                                    ? "border-[#E1E7E3] bg-[#F4F7F5] text-[#18231F] hover:border-[#087F5B]/50"
+                                    : isRight
+                                      ? "border-[#087F5B] bg-[#087F5B]/10 text-[#173D32]"
+                                      : isPicked
+                                        ? "border-[#C83C49] bg-[#C83C49]/10 text-[#C83C49]"
+                                        : "border-[#E1E7E3] bg-[#F4F7F5] text-[#68756F] opacity-70",
+                                )}
+                              >
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {chosen !== undefined ? (
+                          <p className="rounded-lg bg-[#F4F7F5] px-2.5 py-1.5 text-[11px] text-[#173D32]">
+                            {chosen === activeEdu.correctIdx ? "Correct! +10 XP · " : "Good try · "}
+                            {activeEdu.explanation}
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-3 gap-2">
+                    {BUCKETS.map((b) => {
+                      const chosen =
+                        currentPrediction?.bucket === b.value || selectedBucket === b.value;
+                      return (
+                        <button
+                          key={b.value}
+                          type="button"
+                          disabled={isCompleted || Boolean(currentPrediction)}
+                          onClick={() => setSelectedBucket(b.value)}
+                          className={cn(
+                            "rounded-xl border px-2 py-3 text-center transition-all",
+                            chosen
+                              ? "border-[#087F5B] bg-[#087F5B]/10 text-[#173D32]"
+                              : "border-[#E1E7E3] bg-[#F4F7F5] text-[#68756F] hover:border-[#087F5B]/50 hover:text-[#18231F]",
+                            (isCompleted || (currentPrediction && !chosen)) && "opacity-50",
+                          )}
+                        >
+                          <span className="block font-display text-2xl font-extrabold leading-none tabular-nums">
+                            {b.label}
+                          </span>
+                          <span className="mt-1 block text-[10px] font-medium">{b.hint}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <Button
+                    className="w-full bg-[#087F5B] text-white hover:bg-[#173D32]"
+                    size="sm"
+                    disabled={isCompleted || !selectedBucket || Boolean(currentPrediction)}
+                    onClick={handlePredict}
+                  >
+                    {isCompleted
+                      ? "Match Completed"
+                      : currentPrediction
+                        ? `Locked: ${currentPrediction.bucket} runs`
+                        : "Lock Prediction"}
+                  </Button>
+                </>
+              )}
 
               {predFeedback ? (
                 <p
@@ -536,7 +756,13 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
                 </span>
               </div>
 
-              {!lockedQuestion ? (
+              {quizUnavailableReason ? (
+                <div className="rounded-xl border border-dashed border-[#E1E7E3] bg-[#F4F7F5] px-4 py-8 text-center">
+                  <HelpCircle className="mx-auto size-6 text-[#68756F]" />
+                  <p className="mt-2 text-xs font-bold text-[#18231F]">Quiz Unavailable</p>
+                  <p className="mt-1 text-[11px] text-[#68756F]">{quizUnavailableReason}</p>
+                </div>
+              ) : !lockedQuestion ? (
                 <div className="rounded-xl border border-dashed border-[#E1E7E3] bg-[#F4F7F5] px-4 py-8 text-center">
                   <HelpCircle className="mx-auto size-6 text-[#087F5B]" />
                   <p className="mt-2 text-xs font-bold text-[#18231F]">
@@ -851,12 +1077,12 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
                 <span>{connectionStatus} · 5 msgs / 10s</span>
               </div>
               <div className="max-h-72 flex-1 space-y-2 overflow-y-auto pr-1">
-                {chatMessages.length === 0 ? (
+                {scopedChatMessages.length === 0 ? (
                   <p className="rounded-lg border border-dashed border-[#E1E7E3] bg-[#F4F7F5] py-6 text-center text-xs text-[#68756F]">
                     No messages yet. Start the conversation respectfully.
                   </p>
                 ) : (
-                  chatMessages.slice(-20).map((m) => (
+                  scopedChatMessages.slice(-20).map((m) => (
                     <div
                       key={m.id}
                       className="rounded-lg border border-[#E1E7E3] bg-[#F4F7F5] px-2.5 py-2 text-xs"

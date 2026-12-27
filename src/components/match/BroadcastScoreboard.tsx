@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Eye, Shield, Trophy } from "lucide-react";
 
 import { PlayerPortrait } from "@/components/match/PlayerPortrait";
@@ -13,6 +13,7 @@ import {
   getRemainingInfo,
 } from "@/lib/cricket-engine";
 import { teams, type TeamCode } from "@/lib/demo-data";
+import type { RealMatchDisplayMeta } from "@/lib/real-match-adapter";
 import { cn } from "@/lib/utils";
 import type { EngineMatchState, MatchInfo } from "@/types/cricket";
 
@@ -61,6 +62,7 @@ interface BroadcastScoreboardProps {
   innings1Summary?: { team: string; runs: number; wickets: number; overs: string } | null;
   onAllOversClick?: () => void;
   controls?: ReactNode;
+  realDisplay?: RealMatchDisplayMeta;
 }
 
 function ballCircleClass(val: string) {
@@ -129,19 +131,19 @@ function heroOutcomeMeta(val: string | null): { display: string; caption: string
     case "1":
       return {
         display: "1",
-        caption: "SINGLE",
+        caption: "1 RUN",
         tone: "border-[#087F5B]/30 bg-[#087F5B]/10 text-[#087F5B]",
       };
     case "2":
       return {
         display: "2",
-        caption: "TWO RUNS",
+        caption: "2 RUNS",
         tone: "border-[#087F5B]/30 bg-[#087F5B]/10 text-[#087F5B]",
       };
     case "3":
       return {
         display: "3",
-        caption: "THREE RUNS",
+        caption: "3 RUNS",
         tone: "border-[#087F5B]/30 bg-[#087F5B]/10 text-[#087F5B]",
       };
     default:
@@ -178,6 +180,7 @@ export function BroadcastScoreboard({
   innings1Summary,
   onAllOversClick,
   controls,
+  realDisplay,
 }: BroadcastScoreboardProps) {
   const isFreshPreStart =
     matchState.innings === 1 &&
@@ -190,19 +193,26 @@ export function BroadcastScoreboard({
   const bat = resolveTeamInfo(matchState.battingTeam);
   const bowl = resolveTeamInfo(matchState.bowlingTeam);
   const overs = formatOvers(matchState.legalBalls);
-  const crr = calculateRunRate(matchState.totalRuns, matchState.legalBalls);
-  const rrr = calculateRequiredRunRate(
-    matchState.target,
-    matchState.totalRuns,
-    matchState.legalBalls,
-    matchState.maxOvers,
-  );
-  const rem = getRemainingInfo(
-    matchState.target,
-    matchState.totalRuns,
-    matchState.legalBalls,
-    matchState.maxOvers,
-  );
+  const crr =
+    realDisplay?.currentRunRate ?? calculateRunRate(matchState.totalRuns, matchState.legalBalls);
+  const rrr = realDisplay
+    ? realDisplay.requiredRunRate
+    : calculateRequiredRunRate(
+        matchState.target,
+        matchState.totalRuns,
+        matchState.legalBalls,
+        matchState.maxOvers,
+      );
+  const rem = realDisplay
+    ? realDisplay.runsNeeded !== null && realDisplay.ballsRemaining !== null
+      ? { runsNeeded: realDisplay.runsNeeded, ballsRemaining: realDisplay.ballsRemaining }
+      : null
+    : getRemainingInfo(
+        matchState.target,
+        matchState.totalRuns,
+        matchState.legalBalls,
+        matchState.maxOvers,
+      );
 
   const striker = matchState.batters[matchState.striker];
   const nonStriker = matchState.batters[matchState.nonStriker];
@@ -223,6 +233,99 @@ export function BroadcastScoreboard({
         matchState.currentOverBalls[matchState.currentOverBalls.length - 1] ??
         null);
   const heroBall = heroOutcomeMeta(resolvedOutcome);
+
+  // Attached animated cricket bat & ball GIF (plays once ~2.6s on genuinely new scoring updates)
+  const reduceMotion = useReducedMotion();
+  const [gifError, setGifError] = useState(false);
+  const [gifPlaying, setGifPlaying] = useState(false);
+  const [gifPlayId, setGifPlayId] = useState(0);
+  const [scoreFlash, setScoreFlash] = useState(false);
+  const matchKeyRef = useRef<string>("");
+  const lastSigRef = useRef<string | null>(null);
+  const gifTimerRef = useRef<number | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
+
+  const matchIdentityKey = realDisplay?.matchId ?? matchMeta.id;
+  const hasDeliveryFeed = realDisplay ? realDisplay.hasBallByBall : true;
+  const updateSignature = hasDeliveryFeed
+    ? String(
+        latestOutcomeKey ??
+          matchState.events[0]?.eventId ??
+          `${matchState.innings}-${matchState.sequence}-${matchState.totalRuns}-${matchState.wickets}`,
+      )
+    : `${realDisplay?.homeScoreText ?? ""}|${realDisplay?.awayScoreText ?? ""}|${realDisplay?.homeOversText ?? ""}|${realDisplay?.awayOversText ?? ""}`;
+
+  // Preload the exact local GIF once to prevent flickering
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const pre = new window.Image();
+    pre.src = "/animations/cricket-bat-swing.gif";
+    pre.onerror = () => setGifError(true);
+    return () => {
+      if (gifTimerRef.current) window.clearTimeout(gifTimerRef.current);
+      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+    };
+  }, []);
+
+  // Deduplicated single-shot playback trigger strictly on genuine new scoring updates
+  useEffect(() => {
+    // Switching match: record baseline without animating
+    if (matchKeyRef.current !== matchIdentityKey) {
+      matchKeyRef.current = matchIdentityKey;
+      lastSigRef.current = updateSignature;
+      setGifPlaying(false);
+      setScoreFlash(false);
+      if (gifTimerRef.current) window.clearTimeout(gifTimerRef.current);
+      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+      return;
+    }
+    // First observation or duplicate signature: never animate
+    if (lastSigRef.current === null || lastSigRef.current === updateSignature) {
+      lastSigRef.current = updateSignature;
+      return;
+    }
+    lastSigRef.current = updateSignature;
+
+    // Never play on completed, upcoming, abandoned, paused, stumps/breaks, rain delays, or zero-activity states
+    if (
+      effectiveStatus === "COMPLETED" ||
+      effectiveStatus === "PAUSED" ||
+      matchState.status === "COMPLETED" ||
+      matchState.status === "UPCOMING" ||
+      matchState.status === "ABANDONED" ||
+      matchState.status === "INNINGS_BREAK" ||
+      matchState.status === "RAIN_DELAY" ||
+      isFreshPreStart
+    ) {
+      return;
+    }
+
+    if (reduceMotion || gifError) {
+      setScoreFlash(true);
+      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = window.setTimeout(() => setScoreFlash(false), 1200);
+      return;
+    }
+
+    setGifPlayId((n) => n + 1);
+    setGifPlaying(true);
+    setScoreFlash(false);
+    if (gifTimerRef.current) window.clearTimeout(gifTimerRef.current);
+    gifTimerRef.current = window.setTimeout(() => {
+      setGifPlaying(false);
+      setScoreFlash(true);
+      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = window.setTimeout(() => setScoreFlash(false), 1200);
+    }, 2600);
+  }, [
+    matchIdentityKey,
+    updateSignature,
+    effectiveStatus,
+    matchState.status,
+    isFreshPreStart,
+    reduceMotion,
+    gifError,
+  ]);
 
   const activePartnership =
     partnership ??
@@ -332,15 +435,33 @@ export function BroadcastScoreboard({
             ) : null}
             {matchState.status === "INNINGS_BREAK"
               ? "Innings Break"
-              : effectiveStatus === "PAUSED"
-                ? "Paused"
-                : effectiveStatus === "COMPLETED"
-                  ? "Final"
-                  : modeLabel}
+              : matchState.status === "UPCOMING"
+                ? "Upcoming"
+                : matchState.status === "RAIN_DELAY"
+                  ? "Delayed"
+                  : matchState.status === "ABANDONED"
+                    ? "Abandoned"
+                    : effectiveStatus === "PAUSED"
+                      ? "Paused"
+                      : effectiveStatus === "COMPLETED"
+                        ? "Final"
+                        : modeLabel}
           </span>
-          <span className="font-medium text-[#68756F]">{matchMeta.series}</span>
+          <span className="font-medium text-[#68756F]">
+            {realDisplay ? realDisplay.competition : matchMeta.series}
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          {realDisplay ? (
+            <a
+              href={realDisplay.attributionUrl}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="font-semibold text-[#087F5B] hover:underline"
+            >
+              {realDisplay.attribution}
+            </a>
+          ) : null}
           <span className="font-medium tabular-nums text-[#68756F]">{connectionLabel}</span>
           {controls}
         </div>
@@ -348,14 +469,22 @@ export function BroadcastScoreboard({
 
       {/* Symmetrical Match Header (matches reference light card hierarchy) */}
       <div className="grid gap-6 px-5 py-6 sm:px-8 md:grid-cols-[1fr_auto_1fr] md:items-center">
-        {/* Left Team (HBH or Batting Team) */}
+        {/* Left Team (HBH or Real Home Team) */}
         <div className="flex flex-col items-center text-center">
-          <TeamCrest code={isDemoTeams ? hbhCode : matchState.battingTeam} size={56} />
+          <TeamCrest
+            code={isDemoTeams ? hbhCode : matchState.battingTeam}
+            label={realDisplay?.homeShort}
+            logoUrl={realDisplay?.homeLogo}
+            teamName={realDisplay?.homeName}
+            size={56}
+          />
           <h2 className="mt-3 text-base font-bold text-[#18231F]">
-            {isDemoTeams ? "Harbour Hurricanes" : bat.name}
+            {realDisplay ? realDisplay.homeName : isDemoTeams ? "Harbour Hurricanes" : bat.name}
           </h2>
           <div className="mt-1.5 font-display text-4xl font-extrabold leading-none tabular-nums text-[#18231F]">
-            {isDemoTeams ? (
+            {realDisplay ? (
+              realDisplay.homeScoreText
+            ) : isDemoTeams ? (
               matchState.battingTeam === "HBH" ? (
                 <>
                   <AnimatedNumber value={matchState.totalRuns} />/{matchState.wickets}
@@ -370,51 +499,133 @@ export function BroadcastScoreboard({
             )}
           </div>
           <p className="mt-1 text-xs font-medium tabular-nums text-[#68756F]">
-            {isDemoTeams ? hbhDisplayOvers : `${overs} overs`}
+            {realDisplay
+              ? realDisplay.homeOversText
+              : isDemoTeams
+                ? hbhDisplayOvers
+                : `${overs} overs`}
           </p>
         </div>
 
-        {/* Center Latest Ball Indicator */}
+        {/* Center Latest Ball / Animated Cricket Bat Swing Area */}
         <div className="flex flex-col items-center justify-center text-center">
-          <span className="text-xs font-medium text-[#68756F]">Latest ball</span>
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={`${latestOutcomeKey ?? matchState.sequence}-${resolvedOutcome ?? "start"}`}
-              initial={{ scale: 0.72, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.85, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 360, damping: 22 }}
-              className={cn(
-                "mt-2 flex h-14 min-w-16 items-center justify-center rounded-xl border-2 px-4 font-display text-3xl font-extrabold tabular-nums",
-                heroBall.tone,
+          <span className="text-xs font-medium text-[#68756F]">
+            {gifPlaying
+              ? "Live update"
+              : realDisplay && !realDisplay.hasBallByBall
+                ? "Match status"
+                : effectiveStatus === "COMPLETED"
+                  ? "Final result"
+                  : matchState.status === "UPCOMING"
+                    ? "Upcoming"
+                    : "Latest ball"}
+          </span>
+          <div className="mt-2 flex h-[80px] w-[100px] items-center justify-center md:h-[110px] md:w-[140px]">
+            <AnimatePresence mode="wait">
+              {gifPlaying && !gifError ? (
+                <motion.img
+                  key={`bat-gif-${gifPlayId}`}
+                  src={`/animations/cricket-bat-swing.gif?v=${gifPlayId}`}
+                  alt="Cricket bat swing animation"
+                  onError={() => {
+                    setGifError(true);
+                    setGifPlaying(false);
+                  }}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.94 }}
+                  transition={{ duration: 0.18 }}
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <motion.div
+                  key={`${latestOutcomeKey ?? matchState.sequence}-${resolvedOutcome ?? "start"}-${scoreFlash ? "flash" : "idle"}`}
+                  initial={{ scale: 0.78, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.88, opacity: 0 }}
+                  transition={{ type: "spring", stiffness: 360, damping: 22 }}
+                  className={cn(
+                    "flex h-14 min-w-16 items-center justify-center rounded-xl border-2 px-4 font-display text-3xl font-extrabold tabular-nums transition-shadow",
+                    heroBall.tone,
+                    scoreFlash && "ring-4 ring-[#087F5B]/35 shadow-md",
+                  )}
+                  aria-live="polite"
+                >
+                  {realDisplay && !realDisplay.hasBallByBall
+                    ? matchState.status === "COMPLETED"
+                      ? "FT"
+                      : matchState.status === "UPCOMING"
+                        ? "VS"
+                        : matchState.status === "INNINGS_BREAK"
+                          ? /stumps|end of day/i.test(realDisplay.statusText)
+                            ? "STUMPS"
+                            : "BREAK"
+                          : matchState.status === "RAIN_DELAY"
+                            ? "DELAY"
+                            : "LIVE"
+                    : heroBall.display === "—" && realDisplay
+                      ? realDisplay.statusText.toUpperCase().slice(0, 6)
+                      : heroBall.display}
+                </motion.div>
               )}
-              aria-live="polite"
-            >
-              {heroBall.display}
-            </motion.div>
-          </AnimatePresence>
-          <span className="mt-2 text-xs font-semibold text-[#18231F]/80">
-            {isFreshPreStart ? "Match starting" : heroBall.caption}
+            </AnimatePresence>
+          </div>
+          <span
+            className={cn(
+              "mt-1 text-xs font-semibold transition-colors",
+              scoreFlash ? "text-[#087F5B]" : "text-[#18231F]/80",
+            )}
+          >
+            {gifPlaying
+              ? "Revealing confirmed update…"
+              : realDisplay && !realDisplay.hasBallByBall
+                ? realDisplay.statusText
+                : isFreshPreStart
+                  ? realDisplay
+                    ? realDisplay.statusText
+                    : "Match starting"
+                  : heroBall.caption}
           </span>
           <div className="mt-2 flex items-center gap-3 text-[11px] font-semibold tabular-nums text-[#68756F]">
-            <span>CRR {crr.toFixed(2)}</span>
+            {realDisplay ? (
+              crr !== null ? (
+                <span>CRR {crr.toFixed(2)}</span>
+              ) : (
+                <span>CRR —</span>
+              )
+            ) : (
+              <span>CRR {crr.toFixed(2)}</span>
+            )}
             {rrr !== null && effectiveStatus !== "COMPLETED" && !finalResult && (
               <span className="text-[#087F5B]">RRR {rrr.toFixed(2)}</span>
             )}
-            {matchState.target !== null && (
-              <span className="text-[#7A5B0B]">Target {matchState.target}</span>
-            )}
+            {(realDisplay ? realDisplay.target : matchState.target) !== null &&
+              (realDisplay && matchState.format === "TEST"
+                ? realDisplay.inningsTabs.length >= 4
+                : matchState.innings >= 2) && (
+                <span className="text-[#7A5B0B]">
+                  Target {realDisplay ? realDisplay.target : matchState.target}
+                </span>
+              )}
           </div>
         </div>
 
-        {/* Right Team (CPC or Bowling Team) */}
+        {/* Right Team (CPC or Real Away Team) */}
         <div className="flex flex-col items-center text-center">
-          <TeamCrest code={isDemoTeams ? cpcCode : matchState.bowlingTeam} size={56} />
+          <TeamCrest
+            code={isDemoTeams ? cpcCode : matchState.bowlingTeam}
+            label={realDisplay?.awayShort}
+            logoUrl={realDisplay?.awayLogo}
+            teamName={realDisplay?.awayName}
+            size={56}
+          />
           <h2 className="mt-3 text-base font-bold text-[#18231F]">
-            {isDemoTeams ? "Capital Chargers" : bowl.name}
+            {realDisplay ? realDisplay.awayName : isDemoTeams ? "Capital Chargers" : bowl.name}
           </h2>
           <div className="mt-1.5 font-display text-4xl font-extrabold leading-none tabular-nums text-[#18231F]">
-            {isDemoTeams ? (
+            {realDisplay ? (
+              realDisplay.awayScoreText
+            ) : isDemoTeams ? (
               matchState.battingTeam === "CPC" ? (
                 <>
                   <AnimatedNumber value={matchState.totalRuns} />/{matchState.wickets}
@@ -429,11 +640,13 @@ export function BroadcastScoreboard({
             )}
           </div>
           <p className="mt-1 text-xs font-medium tabular-nums text-[#68756F]">
-            {isDemoTeams
-              ? cpcDisplayOvers
-              : innings1Summary
-                ? `${innings1Summary.overs} overs`
-                : "Yet to bat"}
+            {realDisplay
+              ? realDisplay.awayOversText
+              : isDemoTeams
+                ? cpcDisplayOvers
+                : innings1Summary
+                  ? `${innings1Summary.overs} overs`
+                  : "Yet to bat"}
           </p>
         </div>
       </div>
@@ -444,9 +657,13 @@ export function BroadcastScoreboard({
           {matchMeta.venue} · {matchMeta.format} ·{" "}
           {effectiveStatus === "COMPLETED"
             ? "Completed"
-            : isFreshPreStart
-              ? "Opening state"
-              : `Innings ${matchState.innings}`}
+            : matchState.status === "UPCOMING"
+              ? "Scheduled"
+              : isFreshPreStart
+                ? "Opening state"
+                : realDisplay && realDisplay.inningsTabs.length > 0
+                  ? `Innings ${realDisplay.inningsTabs[realDisplay.inningsTabs.length - 1]!.inningNumber}`
+                  : `Innings ${matchState.innings}`}
           {toss || matchMeta.toss ? ` · ${toss || matchMeta.toss}` : ""}
         </span>
         {finalResult || effectiveStatus === "COMPLETED" ? (
@@ -459,6 +676,8 @@ export function BroadcastScoreboard({
             Need {rem.runsNeeded} run{rem.runsNeeded === 1 ? "" : "s"} in {rem.ballsRemaining} ball
             {rem.ballsRemaining === 1 ? "" : "s"}
           </span>
+        ) : realDisplay?.leadTrailText ? (
+          <span className="font-bold tabular-nums text-[#087F5B]">{realDisplay.leadTrailText}</span>
         ) : null}
       </div>
 
@@ -486,7 +705,12 @@ export function BroadcastScoreboard({
               )}
             >
               <div className="flex min-w-0 items-center gap-3">
-                <PlayerPortrait name={player?.name ?? roleLabel} team={teamCode} size={42} />
+                <PlayerPortrait
+                  name={player?.name ?? roleLabel}
+                  team={teamCode}
+                  size={42}
+                  photoUrl={player ? realDisplay?.playerImages[player.name] : undefined}
+                />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-[#18231F]">
                     {player ? player.name : "—"}
@@ -500,12 +724,20 @@ export function BroadcastScoreboard({
                 </div>
               </div>
               <div className="shrink-0 text-right tabular-nums">
-                <p className="font-display text-2xl font-extrabold leading-none text-[#18231F]">
-                  {player ? player.runs : 0}
-                  <span className="ml-1 text-xs font-medium text-[#68756F]">
-                    ({player ? player.balls : 0})
-                  </span>
-                </p>
+                {player ? (
+                  <p className="font-display text-2xl font-extrabold leading-none text-[#18231F]">
+                    {player.runs}
+                    <span className="ml-1 text-xs font-medium text-[#68756F]">
+                      ({player.balls})
+                    </span>
+                  </p>
+                ) : realDisplay ? (
+                  <p className="text-xs font-semibold text-[#68756F]">—</p>
+                ) : (
+                  <p className="font-display text-2xl font-extrabold leading-none text-[#18231F]">
+                    0<span className="ml-1 text-xs font-medium text-[#68756F]">(0)</span>
+                  </p>
+                )}
               </div>
             </div>
           );
@@ -518,6 +750,7 @@ export function BroadcastScoreboard({
               name={bowler?.name ?? "Bowler"}
               team={matchState.bowlingTeam === "HBH" ? "HBH" : "CPC"}
               size={42}
+              photoUrl={bowler ? realDisplay?.playerImages[bowler.name] : undefined}
             />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-[#18231F]">
@@ -526,17 +759,32 @@ export function BroadcastScoreboard({
               <p className="text-[11px] tabular-nums text-[#68756F]">
                 {bowler
                   ? `M ${bowler.maidens} · Econ ${bowler.legalBalls > 0 ? ((bowler.runs / bowler.legalBalls) * 6).toFixed(2) : "0.00"}`
-                  : "Current Bowler"}
+                  : realDisplay
+                    ? "Stats unavailable"
+                    : "Current Bowler"}
               </p>
             </div>
           </div>
           <div className="shrink-0 text-right tabular-nums">
-            <p className="font-display text-2xl font-extrabold leading-none text-[#173D32]">
-              {bowler ? `${bowler.wickets}-${bowler.runs}` : "0-0"}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[#68756F]">
-              ({bowler ? formatOvers(bowler.legalBalls) : "0.0"} ov)
-            </p>
+            {bowler ? (
+              <>
+                <p className="font-display text-2xl font-extrabold leading-none text-[#173D32]">
+                  {`${bowler.wickets}-${bowler.runs}`}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#68756F]">
+                  ({formatOvers(bowler.legalBalls)} ov)
+                </p>
+              </>
+            ) : realDisplay ? (
+              <p className="text-xs font-semibold text-[#68756F]">—</p>
+            ) : (
+              <>
+                <p className="font-display text-2xl font-extrabold leading-none text-[#173D32]">
+                  0-0
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#68756F]">(0.0 ov)</p>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -561,6 +809,13 @@ export function BroadcastScoreboard({
                 {activeLastWicket.score} ({activeLastWicket.over})
               </span>
             </span>
+          ) : realDisplay ? (
+            <span className="text-[#68756F]">
+              {realDisplay.delayedMessage ??
+                (realDisplay.stale
+                  ? "Updates delayed — showing last confirmed score"
+                  : realDisplay.statusText)}
+            </span>
           ) : (
             <span className="text-[#68756F]">No wickets fallen yet</span>
           )}
@@ -571,7 +826,9 @@ export function BroadcastScoreboard({
             OVERS
           </span>
           {fallbackRecentOvers.length === 0 ? (
-            <span className="text-xs text-[#68756F]">Waiting for first delivery…</span>
+            <span className="text-xs text-[#68756F]">
+              {realDisplay ? "No ball-by-ball published yet" : "Waiting for first delivery…"}
+            </span>
           ) : (
             fallbackRecentOvers.slice(-4).map((ov) => {
               const wicketsInOv = ov.wickets ?? ov.balls.filter((b) => b.outcome === "W").length;

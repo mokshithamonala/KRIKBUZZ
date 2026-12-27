@@ -1,16 +1,155 @@
-import { Award, Calendar, Clock, MapPin, Shield, Users } from "lucide-react";
+import { Award, Calendar, Clock, ExternalLink, MapPin, Shield, Users } from "lucide-react";
 
 import { computePlayerOfTheMatch, getMatchResultText } from "@/data/demo-match-sequence";
 import { DEMO_MATCH_OVERVIEW } from "@/data/demo-squads";
-import type { EngineMatchState } from "@/types/cricket";
+import type { RealMatchDisplayMeta } from "@/lib/real-match-adapter";
+import type { EngineMatchState, MatchInfo } from "@/types/cricket";
 
 export function MatchOverviewTab({
   matchState,
   innings1State,
+  matchMeta,
+  realDisplay,
 }: {
   matchState: EngineMatchState;
   innings1State: EngineMatchState | null;
+  matchMeta?: MatchInfo;
+  realDisplay?: RealMatchDisplayMeta;
 }) {
+  if (realDisplay) {
+    const providerLabel = realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore";
+    const statusLabel = realDisplay.resultText
+      ? "Completed"
+      : realDisplay.statusText || matchState.status;
+
+    return (
+      <div className="space-y-5">
+        {realDisplay.resultText && (
+          <div className="rounded-xl border border-[#087F5B]/30 bg-[#087F5B]/5 p-5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#087F5B]">
+              Official Result
+            </div>
+            <div className="mt-1 font-display text-xl font-extrabold text-[#173D32]">
+              {realDisplay.resultText}
+            </div>
+            {realDisplay.winner && (
+              <p className="mt-1 text-xs font-semibold text-[#68756F]">
+                Winner: {realDisplay.winner}
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className="rounded-xl border border-[#E1E7E3] bg-white shadow-[var(--shadow-card)] overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E1E7E3] bg-[#F4F7F5] px-5 py-3">
+            <h3 className="text-sm font-bold text-[#18231F]">Match Information</h3>
+            <a
+              href={realDisplay.attributionUrl}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#087F5B] hover:underline"
+            >
+              {realDisplay.attribution} <ExternalLink className="size-3" />
+            </a>
+          </div>
+          <div className="divide-y divide-[#E1E7E3] text-sm">
+            <InfoRow label="Match" value={`${realDisplay.homeName} vs ${realDisplay.awayName}`} />
+            <InfoRow label="Tournament / Series" value={realDisplay.competition} />
+            <InfoRow
+              label="Format & Status"
+              value={`${matchMeta?.format ?? matchState.format} · ${statusLabel}${realDisplay.hasSuperOver ? " · Super Over" : ""}`}
+            />
+            <InfoRow
+              label="Schedule / Time"
+              value={
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 text-[#087F5B]" />{" "}
+                  {realDisplay.scheduledTime ?? `Not supplied by ${providerLabel}`}
+                </span>
+              }
+            />
+            <InfoRow
+              label="Toss"
+              value={realDisplay.tossText ?? `Not provided by ${providerLabel}`}
+            />
+            {realDisplay.playerOfMatch ? (
+              <InfoRow
+                label="Player of the Match"
+                value={
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#173D32]">
+                    <Award className="h-3.5 w-3.5 text-[#A57E12]" />
+                    {realDisplay.playerOfMatch}
+                  </span>
+                }
+              />
+            ) : null}
+            <InfoRow
+              label="Venue"
+              value={
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5 text-[#087F5B]" />{" "}
+                  {realDisplay.venue
+                    ? `${realDisplay.venue}${realDisplay.venueCity ? `, ${realDisplay.venueCity}` : ""}`
+                    : `Not supplied by ${providerLabel}`}
+                </span>
+              }
+            />
+            <InfoRow
+              label="Innings Scores"
+              value={
+                realDisplay.inningsTabs.length > 0 && realDisplay.hasScores ? (
+                  <div className="space-y-1 tabular-nums">
+                    {realDisplay.inningsTabs.map((inn) => (
+                      <div key={inn.inningNumber}>
+                        <strong className="text-[#173D32]">{inn.label}:</strong> {inn.scoreText} (
+                        {inn.oversText} ov)
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  "No innings scores published yet"
+                )
+              }
+            />
+            <InfoRow
+              label="Data Coverage"
+              value={
+                <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                  <span className={realDisplay.hasScores ? "text-[#087F5B]" : "text-[#68756F]"}>
+                    Scores: {realDisplay.hasScores ? "Available" : "Unavailable"}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className={realDisplay.hasScorecard ? "text-[#087F5B]" : "text-[#68756F]"}>
+                    Scorecard: {realDisplay.hasScorecard ? "Available" : "Unavailable"}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className={realDisplay.hasBallByBall ? "text-[#087F5B]" : "text-[#68756F]"}>
+                    Ball-by-ball: {realDisplay.hasBallByBall ? "Available" : "Unavailable"}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className={realDisplay.hasLineups ? "text-[#087F5B]" : "text-[#68756F]"}>
+                    Playing XI: {realDisplay.hasLineups ? "Available" : "Unavailable"}
+                  </span>
+                </div>
+              }
+            />
+          </div>
+        </div>
+
+        {realDisplay.unavailableNotes.length > 0 && (
+          <div className="rounded-xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)]">
+            <h4 className="text-sm font-bold text-[#18231F]">Provider Data Notes</h4>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[#68756F]">
+              {realDisplay.unavailableNotes.map((note, idx) => (
+                <li key={idx}>{note}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   const meta = DEMO_MATCH_OVERVIEW;
   const resultText = getMatchResultText(
     innings1State,

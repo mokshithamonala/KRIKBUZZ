@@ -3,11 +3,12 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 
 import { calculateRunRate } from "@/lib/cricket-engine";
 import type { TeamCode } from "@/lib/demo-data";
+import type { RealMatchDisplayMeta } from "@/lib/real-match-adapter";
 import type { DeliveryEvent, EngineMatchState } from "@/types/cricket";
 
 interface OverGroup {
-  innings: 1 | 2;
-  team: TeamCode;
+  innings: number;
+  team: string;
   overNumber: number; // 1-based display number
   deliveries: DeliveryEvent[]; // chronological inside over
   bowler: string;
@@ -19,7 +20,11 @@ interface OverGroup {
   crr: number;
 }
 
-function buildOverGroups(state: EngineMatchState | null): OverGroup[] {
+function buildOverGroups(
+  state: EngineMatchState | null,
+  inningNumberOverride?: number,
+  teamLabelOverride?: string,
+): OverGroup[] {
   if (!state || state.events.length === 0) return [];
   const chronological = [...state.events].sort((a, b) => a.sequence - b.sequence);
   const groups = new Map<number, DeliveryEvent[]>();
@@ -51,12 +56,12 @@ function buildOverGroups(state: EngineMatchState | null): OverGroup[] {
         battersSet.add(d.nonStriker);
       });
       out.push({
-        innings: state.innings,
-        team: state.battingTeam,
+        innings: inningNumberOverride ?? state.innings,
+        team: teamLabelOverride ?? (state.battingTeam as TeamCode),
         overNumber: ovNum,
         deliveries,
-        bowler: deliveries[0]?.bowler ?? "",
-        batters: Array.from(battersSet),
+        bowler: deliveries[0]?.bowler || "Not supplied",
+        batters: Array.from(battersSet).filter(Boolean),
         runs,
         wickets,
         endScore: runningRuns,
@@ -81,20 +86,34 @@ function tokenStyle(outcome: DeliveryEvent["outcome"]): string {
 export function OverTrackerTab({
   matchState,
   innings1State,
+  realDisplay,
+  realInningsStates,
 }: {
   matchState: EngineMatchState;
   innings1State: EngineMatchState | null;
+  realDisplay?: RealMatchDisplayMeta;
+  realInningsStates?: EngineMatchState[];
 }) {
   const [newestFirst, setNewestFirst] = useState(true);
-  const [inningsFilter, setInningsFilter] = useState<"all" | 1 | 2>("all");
+  const [inningsFilter, setInningsFilter] = useState<"all" | number>("all");
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
   const allGroups = useMemo(() => {
+    if (realDisplay && realInningsStates && realInningsStates.length > 0) {
+      const combined: OverGroup[] = [];
+      realInningsStates.forEach((st, idx) => {
+        const meta = realDisplay.inningsTabs[idx];
+        const innNo = meta?.inningNumber ?? idx + 1;
+        if (inningsFilter !== "all" && innNo !== inningsFilter) return;
+        combined.push(...buildOverGroups(st, innNo, meta?.teamShort ?? realDisplay.battingShort));
+      });
+      return newestFirst ? [...combined].reverse() : combined;
+    }
     const g1 = buildOverGroups(matchState.innings === 1 ? matchState : innings1State);
     const g2 = matchState.innings === 2 ? buildOverGroups(matchState) : [];
     const combined = inningsFilter === 1 ? g1 : inningsFilter === 2 ? g2 : [...g1, ...g2];
     return newestFirst ? [...combined].reverse() : combined;
-  }, [innings1State, inningsFilter, matchState, newestFirst]);
+  }, [innings1State, inningsFilter, matchState, newestFirst, realDisplay, realInningsStates]);
 
   return (
     <div className="space-y-4">
@@ -108,7 +127,14 @@ export function OverTrackerTab({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg border border-[#E1E7E3] bg-[#F4F7F5] p-0.5 text-xs">
-            {(["all", 1, 2] as const).map((f) => (
+            {(
+              [
+                "all",
+                ...(realDisplay && realDisplay.inningsTabs.length > 0
+                  ? realDisplay.inningsTabs.map((t) => t.inningNumber)
+                  : [1, 2]),
+              ] as Array<"all" | number>
+            ).map((f) => (
               <button
                 key={String(f)}
                 type="button"
@@ -135,9 +161,15 @@ export function OverTrackerTab({
 
       {allGroups.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[#E1E7E3] bg-white p-10 text-center">
-          <div className="text-sm font-bold text-[#18231F]">Match starting at 0/0 (0.0 overs)</div>
+          <div className="text-sm font-bold text-[#18231F]">
+            {realDisplay
+              ? `Ball-by-ball deliveries not published by ${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"} yet`
+              : "Match starting at 0/0 (0.0 overs)"}
+          </div>
           <p className="mt-1 text-xs text-[#68756F]">
-            Overs will appear here automatically as each delivery is bowled.
+            {realDisplay
+              ? `Real deliveries appear automatically when ${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"} supplies structured over-by-over ball data. Fictional deliveries are never generated.`
+              : "Overs will appear here automatically as each delivery is bowled."}
           </p>
         </div>
       ) : (
@@ -175,8 +207,19 @@ export function OverTrackerTab({
                         </span>
                       </div>
                       <div className="text-xs text-[#68756F]">
-                        Bowler: <strong className="text-[#18231F]">{ov.bowler}</strong> · Batters:{" "}
-                        {ov.batters.slice(0, 3).join(", ")}
+                        {ov.bowler !== "Not supplied" ? (
+                          <>
+                            Bowler: <strong className="text-[#18231F]">{ov.bowler}</strong>
+                            {ov.batters.length > 0
+                              ? ` · Batters: ${ov.batters.slice(0, 3).join(", ")}`
+                              : ""}
+                          </>
+                        ) : (
+                          <span>
+                            {ov.deliveries.length} deliver{ov.deliveries.length === 1 ? "y" : "ies"}{" "}
+                            · Player names omitted by provider
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>

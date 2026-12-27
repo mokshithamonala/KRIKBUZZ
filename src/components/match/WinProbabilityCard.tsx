@@ -11,6 +11,7 @@ import { Info, Trophy } from "lucide-react";
 
 import type { WinProbPoint } from "@/context/KrikbuzzContext";
 import { formatOvers } from "@/lib/cricket-engine";
+import type { RealMatchDisplayMeta } from "@/lib/real-match-adapter";
 import { estimateWinProbability } from "@/lib/win-probability";
 import type { EngineMatchState } from "@/types/cricket";
 
@@ -32,12 +33,107 @@ export function WinProbabilityCard({
   history,
   compact = false,
   finalResult = null,
+  realDisplay,
 }: {
   state: EngineMatchState;
   history: WinProbPoint[];
   compact?: boolean;
   finalResult?: string | null;
+  realDisplay?: RealMatchDisplayMeta;
 }) {
+  if (realDisplay) {
+    if (realDisplay.resultText) {
+      return (
+        <div className="flex flex-col justify-between rounded-xl border border-[#D4A72C]/40 bg-white p-4 shadow-[var(--shadow-card)] sm:p-5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-sm font-bold text-[#18231F]">Match Result</div>
+              <p className="mt-0.5 text-xs text-[#68756F]">Final verified outcome</p>
+            </div>
+            <span className="rounded-full border border-[#D4A72C]/40 bg-[#D4A72C]/15 px-2.5 py-1 text-[11px] font-bold text-[#7A5B0B]">
+              Completed
+            </span>
+          </div>
+          <div className="my-4 rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] p-4">
+            <div className="flex items-start gap-2.5">
+              <Trophy className="mt-0.5 size-5 shrink-0 text-[#A57E12]" />
+              <div>
+                <div className="text-sm font-extrabold text-[#173D32]">
+                  {realDisplay.resultText}
+                </div>
+                <p className="mt-1 text-xs text-[#68756F]">
+                  {realDisplay.homeShort} {realDisplay.homeScoreText} · {realDisplay.awayShort}{" "}
+                  {realDisplay.awayScoreText}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="rounded-xl border border-[#E1E7E3] bg-white p-4 shadow-[var(--shadow-card)] sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div className="text-sm font-bold text-[#18231F]">Win probability</div>
+            <p className="mt-0.5 text-xs text-[#68756F]">
+              {realDisplay.homeShort} {realDisplay.homeScoreText} · {realDisplay.awayShort}{" "}
+              {realDisplay.awayScoreText}
+            </p>
+          </div>
+          <span className="rounded-full border border-[#E1E7E3] bg-[#F4F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#173D32]">
+            {realDisplay.oddsWinProb ? "Odds-Implied" : "Unavailable"}
+          </span>
+        </div>
+
+        {!realDisplay.oddsWinProb ? (
+          <div className="my-5 rounded-xl border border-dashed border-[#E1E7E3] bg-[#F4F7F5] p-4 text-center">
+            <div className="text-sm font-bold text-[#18231F]">Probability unavailable</div>
+            <p className="mt-1 text-xs text-[#68756F]">
+              No verified odds or win probability data is supplied by{" "}
+              {realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"} for this match.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="mt-4 flex items-end justify-between gap-4">
+              <div>
+                <div className="text-xs font-medium text-[#68756F]">{realDisplay.homeName}</div>
+                <div className="mt-0.5 font-display text-2xl font-extrabold tabular-nums text-[#087F5B]">
+                  {realDisplay.oddsWinProb.homePct}%
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-xs font-medium text-[#68756F]">{realDisplay.awayName}</div>
+                <div className="mt-0.5 font-display text-2xl font-extrabold tabular-nums text-[#C83C49]">
+                  {realDisplay.oddsWinProb.awayPct}%
+                </div>
+              </div>
+            </div>
+            <div
+              className="mt-2.5 flex h-3 w-full overflow-hidden rounded-full bg-[#F4F7F5]"
+              role="img"
+              aria-label={`${realDisplay.homeName} ${realDisplay.oddsWinProb.homePct} percent, ${realDisplay.awayName} ${realDisplay.oddsWinProb.awayPct} percent`}
+            >
+              <div
+                className="h-full bg-[#087F5B] transition-all duration-500 ease-out"
+                style={{ width: `${realDisplay.oddsWinProb.homePct}%` }}
+              />
+              <div
+                className="h-full bg-[#C83C49] transition-all duration-500 ease-out"
+                style={{ width: `${realDisplay.oddsWinProb.awayPct}%` }}
+              />
+            </div>
+            <div className="mt-3 flex items-start gap-1.5 text-[11px] text-[#68756F]">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#087F5B]" />
+              <span>{realDisplay.oddsWinProb.basis}</span>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
   const recent = recent12(state);
   const est = estimateWinProbability({
     innings: state.innings,

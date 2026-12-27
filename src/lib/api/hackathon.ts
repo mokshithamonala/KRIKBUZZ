@@ -5,6 +5,7 @@
  */
 
 import { WS_BASE_URL, gatewayRequest, isWsConfigured, setAccessToken } from "./client";
+import type { RealDeliveryEvent, RealMatchDetail } from "../sportscore";
 import type { AIAskPayload, AIAskResult, DemoSessionResponse } from "./types";
 
 export interface HackathonUser {
@@ -171,35 +172,59 @@ export interface LiveCricketNormalizedScore {
 export interface LiveCricketMatch {
   id: string;
   external_id: string;
+  slug?: string;
+  match_source?: "REAL_LIVE";
+  read_only?: boolean;
   name: string;
   short_title?: string;
   series?: string;
+  competition?: string;
+  competition_logo?: string | null;
+  competition_popular?: boolean;
+  country?: string | null;
   match_type: string;
   format_label?: string;
   is_international?: boolean;
   status: string;
+  status_text?: string;
   normalized_status?:
     "Upcoming" | "Live" | "Innings Break" | "Delayed" | "Completed" | "Abandoned" | "Cancelled";
+  result_text?: string | null;
   winner?: string | null;
   margin?: string | null;
   venue: string;
+  venue_city?: string | null;
   date: string;
   teams: string[];
+  home?: string;
+  away?: string;
+  home_logo?: string | null;
+  away_logo?: string | null;
+  home_score_text?: string;
+  away_score_text?: string;
+  has_super_over?: boolean;
+  coverage_mlive?: boolean;
   score: Array<{ r?: number; w?: number; o?: number; inning?: string }>;
-  scores?: LiveCricketNormalizedScore[];
+  scores?: Array<LiveCricketNormalizedScore & { superOver?: boolean }>;
   match_started: boolean;
   match_ended: boolean;
   has_ball_by_ball?: boolean;
   source: string;
+  attribution?: string;
+  attribution_url?: string;
   fetched_at: string | null;
 }
 
 export interface LiveCricketResponse {
   available: boolean;
   status: string;
+  provider?: string;
+  attribution?: string;
+  attribution_url?: string;
   freshness_label?: string;
   reason?: string | null;
   matches: LiveCricketMatch[];
+  counts?: { total: number; live: number; upcoming: number; completed: number };
   fetched_at: string | null;
   poll_interval_seconds?: number;
   budget_used?: number;
@@ -207,6 +232,55 @@ export interface LiveCricketResponse {
   budget_remaining?: number;
   stale?: boolean;
   next_refresh_at?: string | null;
+}
+
+export interface RealCricketDetailResponse extends RealMatchDetail {
+  available: boolean;
+  status: string;
+  attribution: string;
+  attributionUrl: string;
+}
+
+export interface RealCricketBallsResponse {
+  matchId: string;
+  matchSource: "REAL_LIVE";
+  available: boolean;
+  lastSeq: number;
+  deliveries: RealDeliveryEvent[];
+  unavailableReason: string | null;
+  attribution: string;
+  attributionUrl: string;
+}
+
+export interface RealCricketAskResponse {
+  answer: string;
+  verifiedFacts: string[];
+  isAiGenerated: boolean;
+  source: string;
+  attribution: string;
+  attributionUrl: string;
+  generatedAt: string;
+}
+
+export interface RealCricketCommentaryEntry {
+  deliveryId: string;
+  text: string;
+  isAiGenerated: true;
+  label: string;
+  model: string;
+  generatedAt: string;
+}
+
+export interface RealCricketCommentaryResponse {
+  matchId: string;
+  matchSource: "REAL_LIVE";
+  isAiGenerated: true;
+  label: string;
+  cachedCount: number;
+  generatedCount: number;
+  entries: Record<string, RealCricketCommentaryEntry>;
+  attribution: string;
+  attributionUrl: string;
 }
 
 export type ReactionKey = "six" | "four" | "wicket" | "amazing" | "pressure" | "comeback";
@@ -259,6 +333,35 @@ export const hackathonApi = {
 
   liveCricket: () =>
     gatewayRequest<LiveCricketResponse>("/api/live/cricket", { timeoutMs: 15_000 }),
+
+  liveCricketDetail: (matchId: string, signal?: AbortSignal) =>
+    gatewayRequest<RealCricketDetailResponse>(`/api/live/cricket/${encodeURIComponent(matchId)}`, {
+      timeoutMs: 15_000,
+      ...(signal ? { signal } : {}),
+    }),
+
+  liveCricketBalls: (matchId: string, since = 0) =>
+    gatewayRequest<RealCricketBallsResponse>(
+      `/api/live/cricket/${encodeURIComponent(matchId)}/balls?since=${Math.max(0, Math.floor(since))}`,
+      { timeoutMs: 15_000 },
+    ),
+
+  liveCricketAsk: (matchId: string, question: string) =>
+    gatewayRequest<RealCricketAskResponse>(`/api/live/cricket/${encodeURIComponent(matchId)}/ask`, {
+      method: "POST",
+      body: { question },
+      timeoutMs: 20_000,
+    }),
+
+  liveCricketCommentary: (matchId: string, deliveryIds: string[]) =>
+    gatewayRequest<RealCricketCommentaryResponse>(
+      `/api/live/cricket/${encodeURIComponent(matchId)}/commentary`,
+      {
+        method: "POST",
+        body: { deliveryIds },
+        timeoutMs: 30_000,
+      },
+    ),
 
   videoConfig: (matchId?: string) => {
     const q = matchId ? `?matchId=${encodeURIComponent(matchId)}` : "";
