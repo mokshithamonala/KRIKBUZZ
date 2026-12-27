@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Search, ShieldCheck, UserX } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { DemoBadge } from "@/components/site/primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
+import { adminApi, isBackendConfigured } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { User } from "@/types/cricket";
 
@@ -15,13 +16,65 @@ export const Route = createFileRoute("/admin/users")({
 });
 
 function AdminUsersPage() {
-  const { usersList, updateUserStatus } = useKrikbuzz();
+  const { isAuthenticated, user, usersList, updateUserStatus } = useKrikbuzz();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | User["status"]>("all");
+  const [backendUsers, setBackendUsers] = useState<User[] | null>(null);
+
+  const isProductionAdmin = isBackendConfigured() && isAuthenticated && user.role === "ADMIN";
+
+  useEffect(() => {
+    if (!isProductionAdmin) {
+      setBackendUsers(null);
+      return;
+    }
+    let cancelled = false;
+    adminApi
+      .users()
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows)) return;
+        const mapped: User[] = rows.map((r) => {
+          const roles = Array.isArray(r["roles"]) ? r["roles"].map(String) : [];
+          const isAdmin = roles.some(
+            (role) => role === "ADMIN" || role === "SUPER_ADMIN" || role === "MODERATOR",
+          );
+          const rawStatus = String(r["status"] ?? "active");
+          const status: User["status"] =
+            rawStatus === "suspended" ? "suspended" : rawStatus === "warned" ? "warned" : "active";
+          return {
+            id: String(r["id"] ?? ""),
+            email: String(r["email"] ?? ""),
+            username: String(r["username"] ?? "user"),
+            displayName: String(r["display_name"] ?? r["username"] ?? "User"),
+            bio: "",
+            avatarInitials: String(r["avatar_initials"] ?? "KB"),
+            role: isAdmin ? "ADMIN" : "FAN",
+            status,
+            level: String(r["level"] ?? "Rookie"),
+            predictionPoints: Number(r["points_balance"] ?? 0),
+            predictionAccuracy: 0,
+            quizzesCompleted: 0,
+            favouriteTeams: [],
+            favouritePlayers: [],
+            verifiedEmail: Boolean(r["verified_email"]),
+            joinedAt: String(r["created_at"] ?? "").slice(0, 10) || "—",
+          };
+        });
+        setBackendUsers(mapped);
+      })
+      .catch(() => {
+        if (!cancelled) setBackendUsers(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isProductionAdmin]);
+
+  const effectiveUsers = backendUsers ?? usersList;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return usersList.filter((u) => {
+    return effectiveUsers.filter((u) => {
       const matchQ =
         !q ||
         u.username.toLowerCase().includes(q) ||
@@ -30,7 +83,7 @@ function AdminUsersPage() {
       const matchStatus = statusFilter === "all" || u.status === statusFilter;
       return matchQ && matchStatus;
     });
-  }, [query, statusFilter, usersList]);
+  }, [effectiveUsers, query, statusFilter]);
 
   return (
     <div className="space-y-6">
@@ -57,7 +110,13 @@ function AdminUsersPage() {
             <option value="suspended">Suspended</option>
           </select>
         </div>
-        <DemoBadge label={`${filtered.length} demo accounts`} />
+        <DemoBadge
+          label={
+            backendUsers
+              ? `${filtered.length} database accounts`
+              : `${filtered.length} demo accounts`
+          }
+        />
       </div>
 
       <div className="glass overflow-hidden rounded-3xl">

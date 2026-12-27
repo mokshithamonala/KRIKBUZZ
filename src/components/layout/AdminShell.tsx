@@ -58,9 +58,10 @@ export const adminNavItems = [
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [open, setOpen] = useState(false);
-  const { isAuthenticated, user, setVoiceModalOpen, voiceState } = useKrikbuzz();
+  const { authReady, isAuthenticated, user, setVoiceModalOpen, voiceState } = useKrikbuzz();
 
   const isProductionAdmin = isAuthenticated && user.role === "ADMIN";
+  const isNonAdminUser = authReady && isAuthenticated && user.role !== "ADMIN";
 
   const currentItem =
     adminNavItems.find((i) =>
@@ -90,6 +91,38 @@ export function AdminShell({ children }: { children: ReactNode }) {
       })}
     </nav>
   );
+
+  if (isNonAdminUser) {
+    return (
+      <div className="shell flex min-h-[calc(100vh-8rem)] items-center justify-center py-12">
+        <div className="ott-panel max-w-lg space-y-4 rounded-3xl p-8 text-center">
+          <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#C83C49]/10 text-[#C83C49]">
+            <ShieldAlert className="size-7" />
+          </div>
+          <p className="text-xs font-bold uppercase tracking-wider text-[#C83C49]">
+            403 · Administrator Access Required
+          </p>
+          <h1 className="font-display text-3xl font-bold text-[#18231F]">
+            Restricted Operations Area
+          </h1>
+          <p className="text-sm text-[#68756F]">
+            You are currently signed in as <strong className="text-[#18231F]">{user.email}</strong>{" "}
+            with role <code className="font-mono font-semibold">{user.role}</code>. Production
+            administrative routes require database-verified <code className="font-mono">ADMIN</code>{" "}
+            or <code className="font-mono">SUPER_ADMIN</code> permissions.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <Button asChild className="bg-[#087F5B] text-white hover:bg-[#06684A]">
+              <Link to="/">Return to Fan App</Link>
+            </Button>
+            <Button asChild variant="outline" className="border-[#D3DCD6]">
+              <Link to="/profile">Open Profile Dashboard</Link>
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen bg-[#F4F7F5]">

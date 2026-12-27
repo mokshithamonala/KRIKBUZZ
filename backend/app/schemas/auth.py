@@ -23,6 +23,19 @@ class PasswordResetRequest(BaseModel):
     email: EmailStr
 
 
+class RefreshTokenRequest(BaseModel):
+    refresh_token: Optional[str] = None
+
+
+class SessionCallbackRequest(BaseModel):
+    access_token: str = Field(min_length=10)
+    refresh_token: Optional[str] = None
+
+
+class UpdatePasswordRequest(BaseModel):
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class AuthUserResponse(BaseModel):
     id: str
     email: str
@@ -37,6 +50,7 @@ class AuthUserResponse(BaseModel):
     favourite_teams: List[str] = Field(default_factory=list)
     favourite_players: List[str] = Field(default_factory=list)
     verified_email: bool = False
+    created_at: Optional[str] = None
 
 
 class AuthSessionResponse(BaseModel):

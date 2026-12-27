@@ -197,18 +197,19 @@ export interface LiveCricketResponse {
 }
 
 export const hackathonApi = {
-  health: () => gatewayRequest<{ status: string }>("/api/health", { timeoutMs: 6_000 }),
+  health: () => gatewayRequest<{ status: string }>("/api/health", { timeoutMs: 12_000 }),
 
   servicesHealth: () =>
-    gatewayRequest<ServicesHealthResponse>("/api/health/services", { timeoutMs: 6_000 }),
+    gatewayRequest<ServicesHealthResponse>("/api/health/services", { timeoutMs: 15_000 }),
 
-  liveCricket: () => apiRequest<LiveCricketResponse>("/api/live/cricket", { timeoutMs: 10_000 }),
+  liveCricket: () => apiRequest<LiveCricketResponse>("/api/live/cricket", { timeoutMs: 12_000 }),
 
   videoConfig: (matchId?: string) => {
     const q = matchId ? `?matchId=${encodeURIComponent(matchId)}` : "";
-    return apiRequest<HackathonVideoConfig>(`/api/video-config${q}`, { timeoutMs: 6_000 });
+    return apiRequest<HackathonVideoConfig>(`/api/video-config${q}`, { timeoutMs: 10_000 });
   },
 
+  /** Legacy hackathon simulator-only auth (production auth uses authApi on /api/v1/auth/*). */
   signup: async (payload: {
     email: string;
     password: string;
@@ -222,6 +223,7 @@ export const hackathonApi = {
     return res;
   },
 
+  /** Legacy hackathon simulator-only auth (production auth uses authApi on /api/v1/auth/*). */
   login: async (payload: { email: string; password: string }): Promise<HackathonAuthResponse> => {
     const res = await apiRequest<HackathonAuthResponse>("/api/auth/login", {
       method: "POST",

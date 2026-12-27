@@ -150,12 +150,25 @@ class DemoSessionState:
         total_pred = len(self.predictions)
         correct_pred = sum(1 for p in self.predictions if p.get("status") == "CORRECT")
         accuracy = round((correct_pred / total_pred) * 100.0, 1) if total_pred > 0 else 66.7
+        quiz_scores = {
+            str(q.get("quiz_id")): int(q.get("score", 0))
+            for q in self.quiz_attempts
+            if q.get("quiz_id")
+        }
         return {
             "sessionId": self.session_id,
             "isDemo": True,
             "accountType": self.account_type,
+            "badge": self.account_type,
+            "name": self.display_name,
+            "username": self.username,
+            "xpPoints": self.xp_points,
+            "leaderboardPosition": self.leaderboard_rank,
             "createdAt": self.created_at,
             "lastActive": self.last_active,
+            "lastActiveAt": self.last_active,
+            "quizScores": quiz_scores,
+            "rewards": self.unlocked_rewards,
             "user": {
                 "id": f"demo-{self.session_id[:8]}",
                 "displayName": self.display_name,
@@ -576,9 +589,16 @@ class HackathonRuntime:
             "source": "deterministic-facts",
         }
 
-    def create_demo_session(self) -> DemoSessionState:
-        sid = f"demo_{secrets.token_urlsafe(18)}"
+    def create_demo_session(self, requested_id: Optional[str] = None) -> DemoSessionState:
         now_iso = datetime.now(timezone.utc).isoformat()
+        if requested_id and re.match(r"^demo[-_][a-zA-Z0-9_-]{6,64}$", requested_id):
+            existing = self.demo_sessions.get(requested_id)
+            if existing is not None:
+                existing.last_active = now_iso
+                return existing
+            sid = requested_id
+        else:
+            sid = f"demo-{secrets.token_urlsafe(18)}"
         sess = DemoSessionState(
             session_id=sid,
             created_at=now_iso,

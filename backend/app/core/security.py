@@ -74,7 +74,12 @@ def sign_hs256_jwt(payload: Mapping[str, Any], secret: str) -> str:
     return f"{header_b64}.{payload_b64}.{_b64url_encode(sig)}"
 
 
-def verify_hs256_jwt(token: str, secret: str, audience: str = "authenticated") -> dict[str, Any]:
+def verify_hs256_jwt(
+    token: str,
+    secret: str,
+    audience: str = "authenticated",
+    issuer: Optional[str] = None,
+) -> dict[str, Any]:
     """Verify an HS256 Supabase access token using constant-time HMAC comparison."""
     if not token or not secret:
         raise ValueError("Missing token or signing secret")
@@ -116,6 +121,11 @@ def verify_hs256_jwt(token: str, secret: str, audience: str = "authenticated") -
         elif aud != audience:
             raise ValueError("Invalid token audience")
 
+    if issuer:
+        iss = payload.get("iss")
+        if str(iss or "").rstrip("/") != issuer.rstrip("/"):
+            raise ValueError("Invalid token issuer")
+
     sub = payload.get("sub")
     if not sub or not isinstance(sub, str):
         raise ValueError("Token missing subject claim")
@@ -135,6 +145,7 @@ def verify_supabase_jwt(
     """Verify Supabase JWTs supporting both legacy HS256 and modern asymmetric JWKS (ES256/RS256)."""
     header = peek_jwt_header(token)
     alg = str(header.get("alg") or "").upper()
+    expected_issuer = f"{supabase_url.rstrip('/')}/auth/v1" if supabase_url else None
 
     if alg in ("ES256", "RS256"):
         if not supabase_url:
@@ -156,6 +167,7 @@ def verify_supabase_jwt(
             signing_key.key,
             algorithms=[alg],
             audience=audience if audience else None,
+            issuer=expected_issuer,
             options={"require": ["sub", "exp"]},
         )
 
@@ -173,10 +185,11 @@ def verify_supabase_jwt(
             jwt_secret,
             algorithms=["HS256"],
             audience=audience if audience else None,
+            issuer=expected_issuer,
             options={"require": ["sub", "exp"]},
         )
     except ImportError:
-        return verify_hs256_jwt(token, jwt_secret, audience=audience)
+        return verify_hs256_jwt(token, jwt_secret, audience=audience, issuer=expected_issuer)
 
 
 def sanitize_url(url: str) -> str:

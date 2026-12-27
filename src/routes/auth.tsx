@@ -23,11 +23,25 @@ import { useKrikbuzz } from "@/context/KrikbuzzContext";
 import { authApi, hackathonApi, type ServicesHealthResponse } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
+function sanitizeRedirect(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return undefined;
+  return trimmed;
+}
+
 export const Route = createFileRoute("/auth")({
-  validateSearch: (search: Record<string, unknown>): { mode?: "login" | "signup" | "forgot" } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { mode?: "login" | "signup" | "forgot" | "reset"; redirect?: string } => {
     const m = search["mode"];
-    if (m === "login" || m === "signup" || m === "forgot") return { mode: m };
-    return {};
+    const redirect = sanitizeRedirect(search["redirect"]);
+    const validMode =
+      m === "login" || m === "signup" || m === "forgot" || m === "reset" ? m : undefined;
+    return {
+      ...(validMode ? { mode: validMode } : {}),
+      ...(redirect ? { redirect } : {}),
+    };
   },
   head: () => ({
     meta: [
@@ -38,7 +52,7 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
-type AuthView = "login" | "signup" | "forgot" | "verify";
+type AuthView = "login" | "signup" | "forgot" | "verify" | "reset";
 
 function evaluatePasswordStrength(pw: string): {
   score: number;
@@ -72,6 +86,7 @@ function AuthPage() {
     rewardBalance,
     loginWithBackend,
     registerWithBackend,
+    completeCallbackSession,
     logoutSession,
   } = useKrikbuzz();
   const navigate = useNavigate();
@@ -88,6 +103,7 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [verifyMessage, setVerifyMessage] = useState<string>("");
+  const [healthLoading, setHealthLoading] = useState(true);
   const [authHealth, setAuthHealth] = useState<
     ServicesHealthResponse["services"]["supabase_auth"] | null
   >(null);
@@ -101,11 +117,58 @@ function AuthPage() {
       })
       .catch(() => {
         if (!cancelled) setAuthHealth(null);
+      })
+      .finally(() => {
+        if (!cancelled) setHealthLoading(false);
       });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // Process Supabase email confirmation or password recovery redirect hash (#access_token=...&type=...)
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.location.hash) return;
+    const rawHash = window.location.hash.replace(/^#/, "");
+    if (!rawHash) return;
+    const params = new URLSearchParams(rawHash);
+    const hashError = params.get("error_description") || params.get("error");
+    const accessToken = params.get("access_token");
+    const refreshToken = params.get("refresh_token");
+    const flowType = params.get("type");
+
+    // Strip sensitive tokens from URL history immediately
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+
+    if (hashError) {
+      setFormError(hashError);
+      return;
+    }
+    if (!accessToken) return;
+
+    setBusy(true);
+    void completeCallbackSession(accessToken, refreshToken)
+      .then((authed) => {
+        if (flowType === "recovery") {
+          setView("reset");
+          toast.info("Recovery verified. Choose your new password below.");
+          return;
+        }
+        toast.success(`Email confirmed. Welcome to KRIKBUZZ, ${authed.display_name}!`);
+        const isAdmin = authed.roles.some(
+          (r) => r === "ADMIN" || r === "SUPER_ADMIN" || r === "MODERATOR",
+        );
+        const dest = search.redirect ?? (isAdmin ? "/admin" : "/");
+        void navigate({ to: dest as "/" });
+      })
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : "Could not verify email callback link.";
+        setFormError(msg);
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  }, [completeCallbackSession, navigate, search.redirect]);
 
   const strength = useMemo(() => evaluatePasswordStrength(password), [password]);
   const supabaseReady = authHealth?.configured ?? false;
@@ -133,7 +196,8 @@ function AuthPage() {
         (r) => r === "ADMIN" || r === "SUPER_ADMIN" || r === "MODERATOR",
       );
       toast.success(`Welcome back, ${authed.display_name}`);
-      void navigate({ to: isAdmin ? "/admin" : "/" });
+      const target = search.redirect ?? (isAdmin ? "/admin" : "/");
+      void navigate({ to: target as "/" });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Unable to sign in.";
       setFormError(msg);
@@ -194,7 +258,7 @@ function AuthPage() {
         setView("verify");
       } else {
         toast.success("Account created and signed in!");
-        void navigate({ to: "/" });
+        void navigate({ to: (search.redirect ?? "/") as "/" });
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Account creation failed.";
@@ -222,6 +286,32 @@ function AuthPage() {
       setView("verify");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Unable to request password reset.";
+      setFormError(msg);
+      toast.error(msg);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitResetPassword = async () => {
+    setFormError(null);
+    if (password.length < 8 || strength.score < 3) {
+      setFormError("Use a stronger password (8+ characters with letters and numbers).");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setFormError("Passwords do not match.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await authApi.updatePassword(password);
+      setPassword("");
+      setConfirmPassword("");
+      toast.success("Password updated! You are signed in.");
+      void navigate({ to: (search.redirect ?? "/profile") as "/" });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Unable to update password.";
       setFormError(msg);
       toast.error(msg);
     } finally {
@@ -290,7 +380,11 @@ function AuthPage() {
             <span>
               Auth Provider:{" "}
               <strong className="text-white">
-                {supabaseReady ? "Supabase Connected" : "Awaiting Server Config"}
+                {healthLoading
+                  ? "Checking connection..."
+                  : supabaseReady
+                    ? "Supabase Connected"
+                    : "Awaiting Server Config"}
               </strong>
             </span>
             <span>Zero client secrets</span>
@@ -299,7 +393,7 @@ function AuthPage() {
 
         {/* Right Form Panel */}
         <div className="space-y-6 p-6 sm:p-10">
-          {isAuthenticated ? (
+          {isAuthenticated && view !== "reset" ? (
             <div className="space-y-5">
               <div className="flex items-center gap-4 rounded-2xl border border-[#087F5B]/25 bg-[#E8F3EE] p-5">
                 <FanAvatar isDemoAccount={false} initials={user.avatarInitials} size="lg" />
@@ -367,16 +461,22 @@ function AuthPage() {
                 <span
                   className={cn(
                     "rounded-full px-2.5 py-0.5 text-[11px] font-bold",
-                    supabaseReady
-                      ? "bg-[#E8F3EE] text-[#087F5B]"
-                      : "bg-[#D4A72C]/15 text-[#7A5B0B]",
+                    healthLoading
+                      ? "bg-[#F4F7F5] text-[#68756F]"
+                      : supabaseReady
+                        ? "bg-[#E8F3EE] text-[#087F5B]"
+                        : "bg-[#D4A72C]/15 text-[#7A5B0B]",
                   )}
                 >
-                  {supabaseReady ? "Supabase Auth Live" : "Supabase Config Required"}
+                  {healthLoading
+                    ? "Checking Auth..."
+                    : supabaseReady
+                      ? "Supabase Auth Live"
+                      : "Supabase Config Required"}
                 </span>
               </div>
 
-              {!supabaseReady ? (
+              {!healthLoading && !supabaseReady ? (
                 <div className="flex items-start gap-2.5 rounded-xl border border-[#D4A72C]/40 bg-[#D4A72C]/10 px-4 py-3 text-xs text-[#7A5B0B]">
                   <AlertCircle className="mt-0.5 size-4 shrink-0" />
                   <div>
@@ -685,6 +785,53 @@ function AuthPage() {
                       {busy ? "Sending..." : "Send Reset Link"}
                     </Button>
                   </div>
+                </form>
+              ) : view === "reset" ? (
+                <form
+                  className="space-y-4"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void submitResetPassword();
+                  }}
+                >
+                  <div className="flex items-center gap-2 text-[#173D32]">
+                    <KeyRound className="size-5 text-[#087F5B]" />
+                    <h2 className="font-display text-3xl font-bold">Set New Password</h2>
+                  </div>
+                  <p className="text-xs text-[#68756F]">
+                    Choose a strong new password for your KRIKBUZZ account.
+                  </p>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="rp-pass">New Password</Label>
+                    <Input
+                      id="rp-pass"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="At least 8 characters"
+                      className="border-[#D3DCD6]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="rp-confirm">Confirm New Password</Label>
+                    <Input
+                      id="rp-confirm"
+                      type={showConfirmPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-enter your new password"
+                      className="border-[#D3DCD6]"
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    className="h-10 w-full bg-[#087F5B] font-bold text-white hover:bg-[#06684A]"
+                    disabled={busy}
+                  >
+                    {busy ? "Updating..." : "Update Password & Continue"}
+                  </Button>
                 </form>
               ) : (
                 <div className="space-y-4 py-6 text-center">

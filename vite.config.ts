@@ -1,4 +1,3 @@
-
 // @lovable.dev/vite-tanstack-config already includes:
 // - TanStack Start
 // - React and Tailwind plugins

@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     api_v1_prefix: str = Field(default="/api/v1")
     frontend_url: str = Field(default="http://localhost:3000")
     cors_origins: str = Field(default="http://localhost:3000,http://127.0.0.1:3000")
+    cors_origin_regex: str = Field(default="")
     log_level: str = Field(default="INFO")
     request_max_body_bytes: int = Field(default=1_048_576, ge=1024, le=10_485_760)
 
@@ -136,6 +137,13 @@ class Settings(BaseSettings):
         return [o for o in raw if o != "*"]
 
     @property
+    def effective_cors_origin_regex(self) -> str:
+        custom = self.cors_origin_regex.strip()
+        if custom and custom != ".*":
+            return custom
+        return r"^https://krikbuzz[a-z0-9-]*\.vercel\.app$"
+
+    @property
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
 
@@ -148,7 +156,13 @@ class Settings(BaseSettings):
     def supabase_configured(self) -> bool:
         u = self.supabase_url.strip()
         k = self.supabase_anon_key.strip()
-        return bool(u and k and "YOUR_PROJECT_REF" not in u and "YOUR_SUPABASE" not in k)
+        return bool(
+            u
+            and k
+            and not self.supabase_keys_misconfigured
+            and "YOUR_PROJECT_REF" not in u
+            and "YOUR_SUPABASE" not in k
+        )
 
     @property
     def supabase_keys_misconfigured(self) -> bool:

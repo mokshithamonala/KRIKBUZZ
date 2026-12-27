@@ -83,19 +83,34 @@ class HistoricalReplayControlBody(BaseModel):
     loop: Optional[bool] = None
 
 
+class DemoInitBody(BaseModel):
+    session_id: Optional[str] = None
+
+
 class DemoActionBody(BaseModel):
-    action: Literal["update_profile", "add_prediction", "record_quiz", "redeem_reward"]
+    action: Optional[Literal["update_profile", "add_prediction", "record_quiz", "redeem_reward"]] = None
     payload: dict[str, Any] = Field(default_factory=dict)
+    action_type: Optional[Literal["prediction", "quiz", "reward", "voice", "navigation", "session"]] = None
+    title: Optional[str] = None
+    detail: Optional[str] = None
+    xp_delta: Optional[int] = None
+    prediction: Optional[dict[str, Any]] = None
+    quiz_id: Optional[str] = None
+    quiz_score: Optional[int] = None
+    reward: Optional[dict[str, Any]] = None
 
 
 class VoiceAskBody(BaseModel):
     question: str = Field(min_length=1, max_length=600)
     match_id: str = Field(default="demo")
+    matchId: Optional[str] = None
     demo_session_id: Optional[str] = None
     level: Literal["beginner", "intermediate", "expert"] = "intermediate"
     language: str = "en"
     match_snapshot: Optional[dict[str, Any]] = None
+    matchSnapshot: Optional[dict[str, Any]] = None
     personal_snapshot: Optional[dict[str, Any]] = None
+    personalSnapshot: Optional[dict[str, Any]] = None
 
 
 def build_match_video_config(match_id: Optional[str]) -> dict[str, Any]:
@@ -415,9 +430,10 @@ async def api_ask(match_id: str, body: HackathonAskBody) -> dict[str, Any]:
 
 
 @hackathon_router.post("/api/demo/session", status_code=201, tags=["Demo Session"])
-def api_create_demo_session() -> dict[str, Any]:
-    """Create a new isolated server-issued Demo Fan session."""
-    return hackathon_runtime.create_demo_session().to_public()
+def api_create_demo_session(body: Optional[DemoInitBody] = None) -> dict[str, Any]:
+    """Create or restore an isolated server-issued Demo Fan session."""
+    req_id = body.session_id if body else None
+    return hackathon_runtime.create_demo_session(req_id).to_public()
 
 
 @hackathon_router.get("/api/demo/session/{session_id}", tags=["Demo Session"])
@@ -432,9 +448,35 @@ def api_get_demo_session(session_id: str) -> dict[str, Any]:
 @hackathon_router.post("/api/demo/session/{session_id}/action", tags=["Demo Session"])
 def api_update_demo_session(session_id: str, body: DemoActionBody) -> dict[str, Any]:
     """Update only this visitor's isolated Demo Fan session state."""
-    sess = hackathon_runtime.update_demo_session(session_id, body.action, body.payload)
-    if sess is None:
-        raise HTTPException(status_code=404, detail="Demo session not found")
+    sess = hackathon_runtime.get_demo_session(session_id) or hackathon_runtime.create_demo_session(session_id)
+    if body.action:
+        updated = hackathon_runtime.update_demo_session(session_id, body.action, body.payload)
+        if updated is not None:
+            return updated.to_public()
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    if isinstance(body.xp_delta, int):
+        sess.xp_points = max(0, sess.xp_points + body.xp_delta)
+        sess.reward_balance = max(0, sess.reward_balance + body.xp_delta)
+    if body.prediction:
+        sess.predictions.insert(0, body.prediction)
+    if body.quiz_id and isinstance(body.quiz_score, int):
+        sess.quiz_attempts.insert(0, {"quiz_id": body.quiz_id, "score": body.quiz_score, "timestamp": now_iso})
+    if body.reward:
+        reward_name = str(body.reward.get("name") or body.reward.get("rewardName") or "Virtual Goodie")
+        if reward_name not in sess.unlocked_rewards:
+            sess.unlocked_rewards.append(reward_name)
+    sess.recent_activity.insert(
+        0,
+        {
+            "id": f"act-{int(datetime.now(timezone.utc).timestamp() * 1000)}",
+            "type": body.action_type or "session",
+            "title": body.title or "Demo Action",
+            "detail": body.detail or "Recorded in isolated demo session.",
+            "timestamp": now_iso,
+        },
+    )
+    sess.recent_activity = sess.recent_activity[:30]
     return sess.to_public()
 
 
@@ -459,10 +501,11 @@ async def api_voice_ask(
             f"Seq #{b['seq']} {b['overLabel']}: {b['outcome']} ({b['batter']} vs {b['bowler']}) -> {b['score']}/{b['wickets']}"
         )
 
-    if body.match_snapshot:
-        ms = body.match_snapshot
-        if ms.get("summaryLine"):
-            facts.insert(0, f"Active UI Match Context: {ms['summaryLine']}")
+    match_snap = body.match_snapshot or body.matchSnapshot
+    if match_snap and match_snap.get("summaryLine"):
+        facts.insert(0, f"Active UI Match Context: {match_snap['summaryLine']}")
+
+    personal_snap = body.personal_snapshot or body.personalSnapshot
 
     # Authorized personal context: only caller's own authenticated user or isolated demo session
     if authorization and authorization.lower().startswith("bearer "):
@@ -483,11 +526,10 @@ async def api_voice_ask(
                 f"{st['totalPredictions']} predictions ({st['correctPredictions']} correct, {st['predictionAccuracy']}% accuracy), "
                 f"{st['quizAttempts']} quizzes completed, unlocked rewards: {', '.join(st['unlockedRewards'][:6])}."
             )
-    elif body.personal_snapshot:
-        ps = body.personal_snapshot
+    elif personal_snap:
         facts.append(
-            f"Caller Session Stats: {ps.get('displayName', 'Demo Fan')} — {ps.get('xpPoints', 0)} XP, "
-            f"rank #{ps.get('rank', '-')}, {ps.get('predictionsCount', 0)} predictions."
+            f"Caller Session Stats: {personal_snap.get('displayName', 'Demo Fan')} — {personal_snap.get('xpPoints', 0)} XP, "
+            f"rank #{personal_snap.get('rank', '-')}, {personal_snap.get('predictionsCount', 0)} predictions."
         )
 
     deterministic = hackathon_runtime.answer_question(body.question)
@@ -499,23 +541,39 @@ async def api_voice_ask(
             verified_facts=facts,
         )
         return {
+            "id": f"ai-{int(datetime.now(timezone.utc).timestamp() * 1000)}",
             "answer": llm_resp["answer"],
             "verifiedFacts": facts[:6],
+            "verified_facts": facts[:6],
+            "tactical_interpretation": "Analysis grounded strictly in verified live match telemetry.",
+            "follow_ups": ["What is the current score?", "Who is batting?", "Summarize the last ball"],
             "grounded": True,
+            "provider": llm_resp["provider"],
+            "model": llm_resp["model"],
             "source": f"{llm_resp['provider']}:{llm_resp['model']}",
             "sequence": hackathon_runtime.global_seq,
             "matchTimestamp": datetime.now(timezone.utc).isoformat(),
             "latencyMs": llm_resp["latency_ms"],
+            "latency_ms": llm_resp["latency_ms"],
+            "tokens_used": 0,
         }
 
     return {
+        "id": f"ai-{int(datetime.now(timezone.utc).timestamp() * 1000)}",
         "answer": deterministic["answer"],
         "verifiedFacts": facts[:5],
+        "verified_facts": facts[:5],
+        "tactical_interpretation": "Deterministic answer computed from authoritative live match state.",
+        "follow_ups": ["What is the current score?", "Who is batting?", "Summarize the last ball"],
         "grounded": True,
+        "provider": "deterministic-facts",
+        "model": "match-state-engine",
         "source": "deterministic-facts",
         "sequence": hackathon_runtime.global_seq,
         "matchTimestamp": datetime.now(timezone.utc).isoformat(),
         "latencyMs": 12,
+        "latency_ms": 12,
+        "tokens_used": 0,
     }
 
 

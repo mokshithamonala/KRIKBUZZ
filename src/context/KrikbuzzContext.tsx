@@ -278,6 +278,7 @@ function loadDemoSnapshot(): PersistedDemoSnapshot | null {
 interface KrikbuzzContextValue {
   // Backend integration status & session (access tokens remain in JS memory only)
   apiMode: "backend" | "demo";
+  authReady: boolean;
   backendUser: AuthUser | null;
   backendError: string | null;
   isDemoAccount: boolean;
@@ -295,6 +296,7 @@ interface KrikbuzzContextValue {
     username: string;
     display_name: string;
   }) => Promise<{ verificationRequired: boolean; message?: string; user: AuthUser }>;
+  completeCallbackSession: (accessToken: string, refreshToken?: string | null) => Promise<AuthUser>;
   logoutSession: () => Promise<void>;
 
   // User & isolated demo session
@@ -427,6 +429,7 @@ const KrikbuzzContext = createContext<KrikbuzzContextValue | null>(null);
 
 export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   const apiMode: "backend" | "demo" = isBackendConfigured() ? "backend" : "demo";
+  const [authReady, setAuthReady] = useState(false);
   const [backendUser, setBackendUser] = useState<AuthUser | null>(null);
   const [backendError, setBackendError] = useState<string | null>(null);
   const [user, setUser] = useState<User>(() => makeFreshDemoFanUser());
@@ -603,37 +606,20 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       try {
         const session = await authApi.session();
         setBackendUser(session.user);
+        setUser(mapBackendUser(session.user));
         setIsAuthenticated(true);
         setAccountCreatedAt(session.user.created_at ?? null);
         try {
           const dash = await usersApi.dashboard();
-          setBackendUser(dash.user);
-          const isAdmin = dash.user.roles.some(
-            (r) => r === "ADMIN" || r === "SUPER_ADMIN" || r === "MODERATOR",
-          );
-          setUser({
-            ...makeFreshDemoFanUser(),
-            id: dash.user.id,
-            email: dash.user.email,
-            username: dash.user.username,
-            displayName: dash.user.display_name,
-            bio: dash.user.bio,
-            avatarInitials: dash.user.avatar_initials,
-            role: isAdmin ? "ADMIN" : "FAN",
-            status:
-              dash.user.status === "suspended"
-                ? "suspended"
-                : dash.user.status === "warned"
-                  ? "warned"
-                  : "active",
-            favouriteTeams: dash.user.favourite_teams as User["favouriteTeams"],
-            favouritePlayers: dash.user.favourite_players,
-            verifiedEmail: dash.user.verified_email,
-          });
-          setRewardBalance(dash.xp_points ?? dash.user.points_balance ?? 0);
-          setTotalEarned(dash.xp_points ?? dash.user.points_balance ?? 0);
+          const dashUser = dash.user ?? dash.profile ?? session.user;
+          const totalXp = dash.xp_points ?? dash.stats?.total_xp ?? dashUser.points_balance ?? 0;
+          const rankVal = dash.leaderboard_rank ?? dash.stats?.leaderboard_rank ?? 0;
+          setBackendUser(dashUser);
+          setUser(mapBackendUser(dashUser));
+          setRewardBalance(totalXp);
+          setTotalEarned(totalXp);
           setTotalRedeemed(0);
-          setLeaderboardRank(dash.leaderboard_rank ?? 0);
+          setLeaderboardRank(rankVal ?? 0);
           setPredictions(
             Array.isArray(dash.predictions)
               ? (dash.predictions as unknown as PredictionRecord[])
@@ -652,11 +638,21 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
           );
           setRecentActivity([]);
         } catch {
-          // fallback to session.user fields only
+          setRewardBalance(session.user.points_balance ?? 0);
+          setTotalEarned(session.user.points_balance ?? 0);
+          setTotalRedeemed(0);
+          setLeaderboardRank(0);
+          setPredictions([]);
+          setQuizScores({});
+          setRewardTransactions([]);
+          setNotifications([]);
+          setRecentActivity([]);
         }
         return;
       } catch {
         // No authenticated session — initialize or restore isolated Demo Fan session
+      } finally {
+        setAuthReady(true);
       }
       let savedDemoId: string | null = null;
       try {
@@ -913,12 +909,15 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       // Do NOT auto-transfer Demo Fan rewards/predictions into a real account
       try {
         const dash = await usersApi.dashboard();
-        setBackendUser(dash.user);
-        setUser(mapBackendUser(dash.user));
-        setRewardBalance(dash.xp_points ?? dash.user.points_balance ?? 0);
-        setTotalEarned(dash.xp_points ?? dash.user.points_balance ?? 0);
+        const dashUser = dash.user ?? dash.profile ?? authUser;
+        const totalXp = dash.xp_points ?? dash.stats?.total_xp ?? dashUser.points_balance ?? 0;
+        const rankVal = dash.leaderboard_rank ?? dash.stats?.leaderboard_rank ?? 0;
+        setBackendUser(dashUser);
+        setUser(mapBackendUser(dashUser));
+        setRewardBalance(totalXp);
+        setTotalEarned(totalXp);
         setTotalRedeemed(0);
-        setLeaderboardRank(dash.leaderboard_rank ?? 0);
+        setLeaderboardRank(rankVal ?? 0);
         setPredictions(
           Array.isArray(dash.predictions)
             ? (dash.predictions as unknown as PredictionRecord[])
@@ -940,6 +939,7 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
         setRewardBalance(authUser.points_balance ?? 0);
         setTotalEarned(authUser.points_balance ?? 0);
         setTotalRedeemed(0);
+        setLeaderboardRank(0);
         setPredictions([]);
         setQuizScores({});
         setRewardTransactions([]);
@@ -987,6 +987,25 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
         };
       } catch (err) {
         const message = err instanceof Error ? err.message : "Registration failed";
+        setBackendError(message);
+        throw err;
+      }
+    },
+    [hydrateAuthenticatedUser],
+  );
+
+  const completeCallbackSession = useCallback(
+    async (accessToken: string, refreshToken?: string | null): Promise<AuthUser> => {
+      setBackendError(null);
+      try {
+        const session = await authApi.callback({
+          access_token: accessToken,
+          refresh_token: refreshToken ?? null,
+        });
+        await hydrateAuthenticatedUser(session.user);
+        return session.user;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Verification callback failed";
         setBackendError(message);
         throw err;
       }
@@ -1769,6 +1788,7 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   const value = useMemo<KrikbuzzContextValue>(
     () => ({
       apiMode,
+      authReady,
       backendUser,
       backendError,
       isDemoAccount: !isAuthenticated,
@@ -1779,6 +1799,7 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       recordDemoActivity,
       loginWithBackend,
       registerWithBackend,
+      completeCallbackSession,
       logoutSession,
       user,
       isAuthenticated,
@@ -1870,6 +1891,7 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
     [
       accountCreatedAt,
       apiMode,
+      authReady,
       backendUser,
       backendError,
       demoSessionId,
@@ -1878,6 +1900,7 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       recordDemoActivity,
       loginWithBackend,
       registerWithBackend,
+      completeCallbackSession,
       logoutSession,
       user,
       isAuthenticated,

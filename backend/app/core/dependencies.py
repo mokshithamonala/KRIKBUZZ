@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -27,22 +27,25 @@ class AuthenticatedUser:
     status: str
 
 
-def _extract_bearer(authorization: Optional[str]) -> str:
-    if not authorization or not authorization.lower().startswith("bearer "):
-        raise UnauthorizedError("Missing Bearer access token")
-    token = authorization.split(" ", 1)[1].strip()
-    if not token:
-        raise UnauthorizedError("Empty Bearer access token")
-    return token
+def _extract_bearer(authorization: Optional[str], cookie_token: Optional[str] = None) -> str:
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        if token:
+            return token
+    if cookie_token and cookie_token.strip():
+        return cookie_token.strip()
+    raise UnauthorizedError("Missing Bearer access token")
 
 
 def get_current_user(
     authorization: Optional[str] = Header(default=None),
     db: Session = Depends(get_db),
+    request: Optional[Request] = None,
 ) -> AuthenticatedUser:
     """Verify Supabase JWT and resolve authoritative roles directly from `user_roles`."""
     settings = get_settings()
-    token = _extract_bearer(authorization)
+    cookie_token = request.cookies.get("krikbuzz_sb_session") if request is not None else None
+    token = _extract_bearer(authorization, cookie_token=cookie_token)
     try:
         claims = verify_supabase_jwt(
             token,
@@ -52,11 +55,39 @@ def get_current_user(
         )
         user_id = uuid.UUID(str(claims["sub"]))
     except Exception as exc:
-        raise UnauthorizedError(f"Invalid or expired access token") from exc
+        raise UnauthorizedError("Invalid or expired access token") from exc
 
     profile = db.get(Profile, user_id)
     if profile is None:
-        raise UnauthorizedError("Authenticated profile does not exist")
+        raw_email = str(claims.get("email") or "").strip().lower()
+        if not raw_email:
+            raise UnauthorizedError("Authenticated profile does not exist")
+        meta = claims.get("user_metadata") if isinstance(claims.get("user_metadata"), dict) else {}
+        display_name = str(
+            meta.get("display_name") or meta.get("full_name") or raw_email.split("@")[0] or "Cricket Fan"
+        ).strip()[:80]
+        base_username = str(meta.get("username") or raw_email.split("@")[0] or "fan").lower()[:32]
+        clean_username = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in base_username) or "fan"
+        if db.scalar(select(Profile.id).where(Profile.username == clean_username)) is not None:
+            clean_username = f"{clean_username[:30]}_{str(user_id)[:4]}"
+        parts = [p for p in display_name.split() if p]
+        initials = ((parts[0][0] + parts[-1][0]) if len(parts) > 1 else (parts[0][:2] if parts else "KB")).upper()
+        profile = Profile(
+            id=user_id,
+            email=raw_email,
+            username=clean_username,
+            display_name=display_name,
+            avatar_initials=initials,
+            verified_email=bool(claims.get("email_verified") or meta.get("email_verified")),
+        )
+        db.add(profile)
+        db.add(UserRole(user_id=user_id, role=Role.USER.value))
+        from app.database.models import UserPreference
+
+        db.add(UserPreference(user_id=user_id))
+        db.commit()
+        db.refresh(profile)
+
     if profile.status == "suspended":
         raise ForbiddenError("Your account has been suspended")
 

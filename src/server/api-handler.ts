@@ -42,16 +42,13 @@ const MAX_DEMO_SESSIONS = 500;
 const MAX_VOICE_CACHE = 300;
 const VOICE_CACHE_TTL_MS = 15_000;
 const SESSION_COOKIE_NAME = "krikbuzz_sb_session";
+const REFRESH_COOKIE_NAME = "krikbuzz_sb_refresh";
 
-function json(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store",
-      ...extraHeaders,
-    },
-  });
+function json(data: unknown, status = 200, extraHeaders?: HeadersInit): Response {
+  const headers = new Headers(extraHeaders);
+  headers.set("content-type", "application/json; charset=utf-8");
+  headers.set("cache-control", "no-store");
+  return new Response(JSON.stringify(data), { status, headers });
 }
 
 async function readJsonBody<T extends Record<string, unknown>>(request: Request): Promise<T> {
@@ -82,13 +79,57 @@ function parseCookies(request: Request): Record<string, string> {
   return out;
 }
 
-function buildSessionCookie(accessToken: string, maxAgeSec = 3600): string {
-  const encoded = encodeURIComponent(accessToken);
-  return `${SESSION_COOKIE_NAME}=${encoded}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`;
+function isHttpsRequest(request: Request): boolean {
+  const proto = (request.headers.get("x-forwarded-proto") ?? "")
+    .split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (proto) return proto === "https";
+  return request.url.startsWith("https://");
 }
 
-function clearSessionCookie(): string {
-  return `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`;
+function cookieAttrs(request: Request, maxAgeSec: number): string {
+  if (isHttpsRequest(request)) {
+    return `Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`;
+  }
+  return `Path=/; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Lax`;
+}
+
+function buildAuthCookieHeaders(
+  request: Request,
+  accessToken: string,
+  refreshToken?: string | null,
+  maxAgeSec = 3600,
+): Headers {
+  const headers = new Headers();
+  headers.append(
+    "set-cookie",
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(accessToken)}; ${cookieAttrs(request, maxAgeSec)}`,
+  );
+  if (refreshToken) {
+    headers.append(
+      "set-cookie",
+      `${REFRESH_COOKIE_NAME}=${encodeURIComponent(refreshToken)}; ${cookieAttrs(request, 60 * 60 * 24 * 30)}`,
+    );
+  }
+  return headers;
+}
+
+function clearAuthCookieHeaders(request: Request): Headers {
+  const headers = new Headers();
+  headers.append("set-cookie", `${SESSION_COOKIE_NAME}=; ${cookieAttrs(request, 0)}`);
+  headers.append("set-cookie", `${REFRESH_COOKIE_NAME}=; ${cookieAttrs(request, 0)}`);
+  return headers;
+}
+
+function hasValidCsrfForCookieMutation(request: Request): boolean {
+  const auth = request.headers.get("authorization") ?? "";
+  if (auth.toLowerCase().startsWith("bearer ") && auth.slice(7).trim()) return true;
+  if (request.headers.get("x-requested-with")) return true;
+  const origin = (request.headers.get("origin") ?? "").replace(/\/+$/, "");
+  const host = request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
+  if (origin && host && origin.endsWith(`://${host}`)) return true;
+  return false;
 }
 
 function getBearerToken(request: Request): string | null {
@@ -99,6 +140,22 @@ function getBearerToken(request: Request): string | null {
   }
   const cookies = parseCookies(request);
   return cookies[SESSION_COOKIE_NAME] ?? null;
+}
+
+function getRefreshCookie(request: Request): string | null {
+  const cookies = parseCookies(request);
+  return cookies[REFRESH_COOKIE_NAME] ?? null;
+}
+
+function resolveRequestOrigin(request: Request): string {
+  const origin = (request.headers.get("origin") ?? "").trim().replace(/\/+$/, "");
+  if (origin && /^https?:\/\//i.test(origin)) return origin;
+  const proto =
+    (request.headers.get("x-forwarded-proto") ?? "").split(",")[0]?.trim() ||
+    (request.url.startsWith("https://") ? "https" : "http");
+  const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
+  if (host) return `${proto}://${host}`;
+  return "";
 }
 
 function pruneMapIfNeeded<K, V>(map: Map<K, V>, max: number): void {
@@ -741,6 +798,9 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
     "content-type": "application/json",
   };
 
+  const requestOrigin = resolveRequestOrigin(request);
+  const authRedirect = requestOrigin ? `${requestOrigin}/auth` : undefined;
+
   if (subpath === "/register" && request.method === "POST") {
     const body = await readJsonBody<{
       email?: string;
@@ -767,7 +827,10 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
       );
     }
 
-    const upstream = await fetchJsonSafe(`${sb.url}/auth/v1/signup`, {
+    const signupUrl = authRedirect
+      ? `${sb.url}/auth/v1/signup?redirect_to=${encodeURIComponent(authRedirect)}`
+      : `${sb.url}/auth/v1/signup`;
+    const upstream = await fetchJsonSafe(signupUrl, {
       method: "POST",
       headers: sbHeaders,
       body: JSON.stringify({
@@ -793,21 +856,39 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
     }
     const data = upstream.data;
     if (!upstream.ok) {
+      const rawErr = String(
+        data.msg || data.error_description || data.message || "Unable to create account.",
+      );
+      const isConflict =
+        upstream.status === 422 ||
+        rawErr.toLowerCase().includes("already registered") ||
+        rawErr.toLowerCase().includes("already exists");
       return json(
         {
           error: {
-            code: "AUTH_SIGNUP_FAILED",
-            message: String(
-              data.msg || data.error_description || data.message || "Unable to create account.",
-            ),
+            code: isConflict ? "EMAIL_EXISTS" : "AUTH_SIGNUP_FAILED",
+            message: rawErr,
           },
         },
-        upstream.status >= 400 ? upstream.status : 400,
+        isConflict ? 409 : upstream.status >= 400 ? upstream.status : 400,
       );
     }
 
     const sbUser = (data.user as Record<string, unknown> | undefined) ?? data;
+    if (Array.isArray(sbUser.identities) && sbUser.identities.length === 0) {
+      return json(
+        {
+          error: {
+            code: "EMAIL_EXISTS",
+            message: "An account with this email already exists. Please sign in instead.",
+          },
+        },
+        409,
+      );
+    }
     const accessToken = typeof data.access_token === "string" ? data.access_token : undefined;
+    const refreshToken = typeof data.refresh_token === "string" ? data.refresh_token : null;
+    const expiresIn = Number(data.expires_in) || 3600;
     const verificationRequired = !accessToken;
 
     return json(
@@ -817,12 +898,13 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
         message: verificationRequired
           ? "Check your email inbox to confirm your account before signing in."
           : "Account created successfully.",
-        ...(accessToken ? { access_token: accessToken } : {}),
+        ...(accessToken ? { access_token: accessToken, expires_in: expiresIn } : {}),
+        ...(refreshToken ? { refresh_token: refreshToken } : {}),
         user: mapSupabaseUserPayload(sbUser),
       },
       201,
       accessToken
-        ? { "set-cookie": buildSessionCookie(accessToken, Number(data.expires_in) || 3600) }
+        ? buildAuthCookieHeaders(request, accessToken, refreshToken, expiresIn)
         : undefined,
     );
   }
@@ -858,11 +940,38 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
     }
     const data = upstream.data;
     if (!upstream.ok || typeof data.access_token !== "string") {
+      const rawMsg = String(
+        data.error_description || data.msg || data.message || "Invalid email or password.",
+      );
+      const lowerMsg = rawMsg.toLowerCase();
+      if (lowerMsg.includes("email not confirmed") || lowerMsg.includes("confirm your email")) {
+        return json(
+          {
+            error: {
+              code: "EMAIL_NOT_CONFIRMED",
+              message:
+                "Please confirm your email address using the verification link sent to your inbox before signing in.",
+            },
+          },
+          403,
+        );
+      }
+      if (upstream.status === 429 || lowerMsg.includes("rate limit")) {
+        return json(
+          {
+            error: {
+              code: "RATE_LIMITED",
+              message: "Too many sign-in attempts. Please wait a moment and try again.",
+            },
+          },
+          429,
+        );
+      }
       return json(
         {
           error: {
             code: "INVALID_CREDENTIALS",
-            message: String(data.error_description || data.msg || "Invalid email or password."),
+            message: rawMsg,
           },
         },
         401,
@@ -871,16 +980,111 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
 
     const sbUser = (data.user as Record<string, unknown> | undefined) ?? {};
     const expiresIn = Number(data.expires_in) || 3600;
+    const refreshToken = typeof data.refresh_token === "string" ? data.refresh_token : null;
     return json(
       {
         access_token: data.access_token,
-        refresh_token: typeof data.refresh_token === "string" ? data.refresh_token : null,
+        refresh_token: refreshToken,
         token_type: "bearer",
         expires_in: expiresIn,
         user: mapSupabaseUserPayload(sbUser),
       },
       200,
-      { "set-cookie": buildSessionCookie(data.access_token, expiresIn) },
+      buildAuthCookieHeaders(request, data.access_token, refreshToken, expiresIn),
+    );
+  }
+
+  if (subpath === "/refresh" && request.method === "POST") {
+    const body = await readJsonBody<{ refresh_token?: string }>(request);
+    const bodyRefresh =
+      typeof body.refresh_token === "string" && body.refresh_token.trim()
+        ? body.refresh_token.trim()
+        : null;
+    const cookieRefresh = getRefreshCookie(request);
+    if (!bodyRefresh && cookieRefresh && !hasValidCsrfForCookieMutation(request)) {
+      return json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "Cross-site cookie refresh requires X-Requested-With or matching Origin.",
+          },
+        },
+        403,
+      );
+    }
+    const refreshTok = bodyRefresh || cookieRefresh;
+    if (!refreshTok) {
+      return json(
+        { error: { code: "UNAUTHENTICATED", message: "No refresh token available." } },
+        401,
+      );
+    }
+    const upstream = await fetchJsonSafe(`${sb.url}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: sbHeaders,
+      body: JSON.stringify({ refresh_token: refreshTok }),
+    });
+    if (upstream.networkError) {
+      return json({ error: { code: "SUPABASE_UNREACHABLE", message: upstream.networkError } }, 502);
+    }
+    const data = upstream.data;
+    if (!upstream.ok || typeof data.access_token !== "string") {
+      return json(
+        { error: { code: "INVALID_SESSION", message: "Session expired. Please sign in again." } },
+        401,
+        clearAuthCookieHeaders(request),
+      );
+    }
+    const sbUser = (data.user as Record<string, unknown> | undefined) ?? {};
+    const expiresIn = Number(data.expires_in) || 3600;
+    const nextRefresh = typeof data.refresh_token === "string" ? data.refresh_token : refreshTok;
+    return json(
+      {
+        access_token: data.access_token,
+        refresh_token: nextRefresh,
+        token_type: "bearer",
+        expires_in: expiresIn,
+        user: mapSupabaseUserPayload(sbUser),
+      },
+      200,
+      buildAuthCookieHeaders(request, data.access_token, nextRefresh, expiresIn),
+    );
+  }
+
+  if (subpath === "/callback" && request.method === "POST") {
+    const body = await readJsonBody<{ access_token?: string; refresh_token?: string }>(request);
+    const accessToken = typeof body.access_token === "string" ? body.access_token.trim() : "";
+    const refreshToken = typeof body.refresh_token === "string" ? body.refresh_token.trim() : null;
+    if (!accessToken) {
+      return json(
+        { error: { code: "VALIDATION_ERROR", message: "Access token is required." } },
+        400,
+      );
+    }
+    const upstream = await fetchJsonSafe(`${sb.url}/auth/v1/user`, {
+      headers: { apikey: sb.anonKey, authorization: `Bearer ${accessToken}` },
+    });
+    if (upstream.networkError) {
+      return json({ error: { code: "SUPABASE_UNREACHABLE", message: upstream.networkError } }, 502);
+    }
+    if (!upstream.ok) {
+      return json(
+        { error: { code: "INVALID_SESSION", message: "Verification link expired or invalid." } },
+        401,
+        clearAuthCookieHeaders(request),
+      );
+    }
+    const user = mapSupabaseUserPayload(upstream.data);
+    return json(
+      {
+        access_token: accessToken,
+        refresh_token: refreshToken,
+        token_type: "bearer",
+        expires_in: 3600,
+        user,
+      },
+      200,
+      buildAuthCookieHeaders(request, accessToken, refreshToken, 3600),
     );
   }
 
@@ -892,7 +1096,10 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
     if (!email) {
       return json({ error: { code: "VALIDATION_ERROR", message: "Email is required." } }, 400);
     }
-    const upstream = await fetchJsonSafe(`${sb.url}/auth/v1/recover`, {
+    const recoverUrl = authRedirect
+      ? `${sb.url}/auth/v1/recover?redirect_to=${encodeURIComponent(authRedirect)}`
+      : `${sb.url}/auth/v1/recover`;
+    const upstream = await fetchJsonSafe(recoverUrl, {
       method: "POST",
       headers: sbHeaders,
       body: JSON.stringify({ email }),
@@ -914,7 +1121,69 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
     });
   }
 
+  if (subpath === "/update-password" && request.method === "POST") {
+    const token = getBearerToken(request);
+    if (!token) {
+      return json({ error: { code: "UNAUTHENTICATED", message: "No active session." } }, 401);
+    }
+    const hasCookieSession = Boolean(parseCookies(request)[SESSION_COOKIE_NAME]);
+    if (hasCookieSession && !hasValidCsrfForCookieMutation(request)) {
+      return json(
+        { error: { code: "FORBIDDEN", message: "Missing CSRF header for cookie mutation." } },
+        403,
+      );
+    }
+    const body = await readJsonBody<{ new_password?: string }>(request);
+    const newPassword = typeof body.new_password === "string" ? body.new_password : "";
+    if (newPassword.length < 8) {
+      return json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "New password must be at least 8 characters.",
+          },
+        },
+        400,
+      );
+    }
+    const upstream = await fetchJsonSafe(`${sb.url}/auth/v1/user`, {
+      method: "PUT",
+      headers: { ...sbHeaders, authorization: `Bearer ${token}` },
+      body: JSON.stringify({ password: newPassword }),
+    });
+    if (upstream.networkError) {
+      return json({ error: { code: "SUPABASE_UNREACHABLE", message: upstream.networkError } }, 502);
+    }
+    if (!upstream.ok) {
+      return json(
+        {
+          error: {
+            code: "PASSWORD_UPDATE_FAILED",
+            message: String(
+              upstream.data.msg ||
+                upstream.data.error_description ||
+                upstream.data.message ||
+                "Unable to update password.",
+            ),
+          },
+        },
+        upstream.status >= 400 ? upstream.status : 400,
+      );
+    }
+    return json({ ok: true, message: "Password updated successfully." });
+  }
+
   if (subpath === "/logout" && request.method === "POST") {
+    const cookies = parseCookies(request);
+    if (
+      (cookies[SESSION_COOKIE_NAME] || cookies[REFRESH_COOKIE_NAME]) &&
+      !hasValidCsrfForCookieMutation(request)
+    ) {
+      return json(
+        { error: { code: "FORBIDDEN", message: "Missing CSRF header for cookie logout." } },
+        403,
+      );
+    }
     const token = getBearerToken(request);
     if (token) {
       await fetchJsonSafe(`${sb.url}/auth/v1/logout`, {
@@ -922,36 +1191,68 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
         headers: { ...sbHeaders, authorization: `Bearer ${token}` },
       });
     }
-    return json({ ok: true, message: "Signed out." }, 200, { "set-cookie": clearSessionCookie() });
+    return json({ ok: true, message: "Signed out." }, 200, clearAuthCookieHeaders(request));
   }
 
   if ((subpath === "/me" || subpath === "/session") && request.method === "GET") {
     const token = getBearerToken(request);
-    if (!token) {
-      return json({ error: { code: "UNAUTHENTICATED", message: "No active session." } }, 401);
-    }
-    const upstream = await fetchJsonSafe(`${sb.url}/auth/v1/user`, {
-      headers: { apikey: sb.anonKey, authorization: `Bearer ${token}` },
-    });
-    if (upstream.networkError) {
-      return json(
-        {
-          error: {
-            code: "SUPABASE_UNREACHABLE",
-            message: `Could not verify session with Supabase Auth: ${upstream.networkError}`,
-          },
-        },
-        502,
-      );
-    }
-    if (!upstream.ok) {
-      return json({ error: { code: "INVALID_SESSION", message: "Session expired." } }, 401, {
-        "set-cookie": clearSessionCookie(),
+    if (token) {
+      const upstream = await fetchJsonSafe(`${sb.url}/auth/v1/user`, {
+        headers: { apikey: sb.anonKey, authorization: `Bearer ${token}` },
       });
+      if (upstream.networkError) {
+        return json(
+          {
+            error: {
+              code: "SUPABASE_UNREACHABLE",
+              message: `Could not verify session with Supabase Auth: ${upstream.networkError}`,
+            },
+          },
+          502,
+        );
+      }
+      if (upstream.ok) {
+        const mapped = mapSupabaseUserPayload(upstream.data);
+        return json(
+          subpath === "/session"
+            ? { access_token: token, token_type: "bearer", user: mapped }
+            : mapped,
+        );
+      }
     }
-    const mapped = mapSupabaseUserPayload(upstream.data);
+
+    const refreshTok = subpath === "/session" ? getRefreshCookie(request) : null;
+    if (refreshTok) {
+      const refreshed = await fetchJsonSafe(`${sb.url}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: sbHeaders,
+        body: JSON.stringify({ refresh_token: refreshTok }),
+      });
+      if (refreshed.ok && typeof refreshed.data.access_token === "string") {
+        const sbUser = (refreshed.data.user as Record<string, unknown> | undefined) ?? {};
+        const expiresIn = Number(refreshed.data.expires_in) || 3600;
+        const nextRefresh =
+          typeof refreshed.data.refresh_token === "string"
+            ? refreshed.data.refresh_token
+            : refreshTok;
+        return json(
+          {
+            access_token: refreshed.data.access_token,
+            refresh_token: nextRefresh,
+            token_type: "bearer",
+            expires_in: expiresIn,
+            user: mapSupabaseUserPayload(sbUser),
+          },
+          200,
+          buildAuthCookieHeaders(request, refreshed.data.access_token, nextRefresh, expiresIn),
+        );
+      }
+    }
+
     return json(
-      subpath === "/session" ? { access_token: token, token_type: "bearer", user: mapped } : mapped,
+      { error: { code: "INVALID_SESSION", message: "No active session." } },
+      401,
+      clearAuthCookieHeaders(request),
     );
   }
 
@@ -961,7 +1262,7 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
 export async function handleApiRequest(request: Request): Promise<Response> {
   try {
     const url = new URL(request.url);
-    const path = url.pathname;
+    const path = url.pathname.replace(/^\/api(?=\/api\/)/, "");
 
     // Health & Readiness
     if (path === "/api/health" && request.method === "GET") {
@@ -1078,7 +1379,7 @@ export async function handleApiRequest(request: Request): Promise<Response> {
     // Current user profile & dashboard when authenticated via Supabase
     if (
       (path === "/api/v1/users/me" || path === "/api/v1/users/me/dashboard") &&
-      request.method === "GET"
+      (request.method === "GET" || (path === "/api/v1/users/me" && request.method === "PATCH"))
     ) {
       const sb = getSupabaseEnv();
       const token = getBearerToken(request);
@@ -1095,6 +1396,37 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           { error: { code: "UNAUTHENTICATED", message: "Authentication required." } },
           401,
         );
+      }
+      if (request.method === "PATCH") {
+        const body = await readJsonBody<{
+          display_name?: string;
+          username?: string;
+          bio?: string;
+        }>(request);
+        const upstream = await fetchJsonSafe(`${sb.url}/auth/v1/user`, {
+          method: "PUT",
+          headers: {
+            apikey: sb.anonKey,
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            data: {
+              ...(body.display_name
+                ? { display_name: body.display_name, full_name: body.display_name }
+                : {}),
+              ...(body.username ? { username: body.username } : {}),
+              ...(body.bio !== undefined ? { bio: body.bio } : {}),
+            },
+          }),
+        });
+        if (!upstream.ok) {
+          return json(
+            { error: { code: "PROFILE_UPDATE_FAILED", message: "Unable to save profile." } },
+            upstream.status >= 400 ? upstream.status : 400,
+          );
+        }
+        return json(mapSupabaseUserPayload(upstream.data));
       }
       const upstream = await fetchJsonSafe(`${sb.url}/auth/v1/user`, {
         headers: { apikey: sb.anonKey, authorization: `Bearer ${token}` },
@@ -1122,8 +1454,18 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       }
       return json({
         user,
+        profile: user,
         xp_points: user.points_balance,
         leaderboard_rank: null,
+        stats: {
+          total_xp: user.points_balance,
+          leaderboard_rank: null,
+          predictions_count: 0,
+          correct_predictions: 0,
+          quiz_attempts_count: 0,
+          rewards_redeemed_count: 0,
+          unread_notifications: 0,
+        },
         predictions: [],
         quiz_attempts: [],
         transactions: [],

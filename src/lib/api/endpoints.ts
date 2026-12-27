@@ -2,7 +2,7 @@
  * Typed endpoint modules covering every FastAPI `/api/v1/*` domain.
  */
 
-import { apiRequest, gatewayRequest, setAccessToken } from "./client";
+import { apiRequest, gatewayRequest, registerTokenRefresher, setAccessToken } from "./client";
 import type {
   AIAskPayload,
   AIAskResult,
@@ -16,22 +16,60 @@ import type {
 } from "./types";
 
 export const healthApi = {
-  check: () => apiRequest<BackendHealth>("/health", { timeoutMs: 6_000 }),
+  check: () => apiRequest<BackendHealth>("/health", { timeoutMs: 12_000 }),
 };
 
 export const authApi = {
-  register: (payload: {
+  register: async (payload: {
     email: string;
     password: string;
     username: string;
     display_name: string;
-  }) =>
-    gatewayRequest<RegisterResponse>("/api/v1/auth/register", { method: "POST", body: payload }),
+  }): Promise<RegisterResponse> => {
+    const res = await gatewayRequest<RegisterResponse>("/api/v1/auth/register", {
+      method: "POST",
+      body: payload,
+      includeCredentials: true,
+      timeoutMs: 15_000,
+    });
+    if (res.access_token) {
+      setAccessToken(res.access_token);
+    }
+    return res;
+  },
 
   login: async (payload: { email: string; password: string }): Promise<AuthSession> => {
     const session = await gatewayRequest<AuthSession>("/api/v1/auth/login", {
       method: "POST",
       body: payload,
+      includeCredentials: true,
+      timeoutMs: 15_000,
+    });
+    setAccessToken(session.access_token);
+    return session;
+  },
+
+  refresh: async (): Promise<AuthSession> => {
+    const session = await gatewayRequest<AuthSession>("/api/v1/auth/refresh", {
+      method: "POST",
+      includeCredentials: true,
+      skipAuthRefresh: true,
+      timeoutMs: 15_000,
+    });
+    setAccessToken(session.access_token);
+    return session;
+  },
+
+  callback: async (payload: {
+    access_token: string;
+    refresh_token?: string | null;
+  }): Promise<AuthSession> => {
+    const session = await gatewayRequest<AuthSession>("/api/v1/auth/callback", {
+      method: "POST",
+      body: payload,
+      includeCredentials: true,
+      skipAuthRefresh: true,
+      timeoutMs: 15_000,
     });
     setAccessToken(session.access_token);
     return session;
@@ -41,6 +79,9 @@ export const authApi = {
     try {
       await gatewayRequest<{ ok: boolean; message: string }>("/api/v1/auth/logout", {
         method: "POST",
+        includeCredentials: true,
+        skipAuthRefresh: true,
+        timeoutMs: 10_000,
       });
     } finally {
       setAccessToken(null);
@@ -51,22 +92,53 @@ export const authApi = {
     gatewayRequest<{ ok: boolean; message: string }>("/api/v1/auth/password-reset", {
       method: "POST",
       body: { email },
+      timeoutMs: 15_000,
     }),
 
-  me: () => gatewayRequest<AuthUser>("/api/v1/auth/me"),
+  updatePassword: (newPassword: string) =>
+    gatewayRequest<{ ok: boolean; message: string }>("/api/v1/auth/update-password", {
+      method: "POST",
+      body: { new_password: newPassword },
+      includeCredentials: true,
+      timeoutMs: 15_000,
+    }),
+
+  me: () => gatewayRequest<AuthUser>("/api/v1/auth/me", { includeCredentials: true }),
 
   session: async (): Promise<AuthSession> => {
-    const session = await gatewayRequest<AuthSession>("/api/v1/auth/session", { timeoutMs: 4_000 });
+    const session = await gatewayRequest<AuthSession>("/api/v1/auth/session", {
+      includeCredentials: true,
+      skipAuthRefresh: true,
+      timeoutMs: 15_000,
+    });
     setAccessToken(session.access_token);
     return session;
   },
 };
 
+registerTokenRefresher(async () => {
+  try {
+    const refreshed = await authApi.refresh();
+    return refreshed.access_token;
+  } catch {
+    setAccessToken(null);
+    return null;
+  }
+});
+
 export const usersApi = {
-  me: () => gatewayRequest<AuthUser>("/api/v1/users/me"),
-  dashboard: () => gatewayRequest<UserDashboardResponse>("/api/v1/users/me/dashboard"),
+  me: () => gatewayRequest<AuthUser>("/api/v1/users/me", { includeCredentials: true }),
+  dashboard: () =>
+    gatewayRequest<UserDashboardResponse>("/api/v1/users/me/dashboard", {
+      includeCredentials: true,
+      timeoutMs: 15_000,
+    }),
   updateMe: (body: Record<string, unknown>) =>
-    apiRequest<AuthUser>("/api/v1/users/me", { method: "PATCH", body }),
+    gatewayRequest<AuthUser>("/api/v1/users/me", {
+      method: "PATCH",
+      body,
+      includeCredentials: true,
+    }),
   getPreferences: () => apiRequest<Record<string, unknown>>("/api/v1/users/me/preferences"),
   updatePreferences: (body: Record<string, unknown>) =>
     apiRequest<Record<string, unknown>>("/api/v1/users/me/preferences", { method: "PATCH", body }),

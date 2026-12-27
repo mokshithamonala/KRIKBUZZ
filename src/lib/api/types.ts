@@ -157,9 +157,19 @@ export interface DemoSessionResponse {
 }
 
 export interface UserDashboardResponse {
-  user: AuthUser;
-  xp_points: number;
-  leaderboard_rank: number | null;
+  user?: AuthUser;
+  profile?: AuthUser;
+  xp_points?: number;
+  leaderboard_rank?: number | null;
+  stats?: {
+    total_xp?: number;
+    leaderboard_rank?: number | null;
+    predictions_count?: number;
+    correct_predictions?: number;
+    quiz_attempts_count?: number;
+    rewards_redeemed_count?: number;
+    unread_notifications?: number;
+  };
   predictions: Record<string, unknown>[];
   quiz_attempts: Record<string, unknown>[];
   transactions: Record<string, unknown>[];

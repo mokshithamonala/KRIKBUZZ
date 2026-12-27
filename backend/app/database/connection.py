@@ -6,6 +6,7 @@ from collections.abc import Generator
 from typing import Optional
 
 from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import get_settings
@@ -39,6 +40,7 @@ def get_engine() -> Optional[Engine]:
             pool_pre_ping=True,
             pool_size=5,
             max_overflow=10,
+            connect_args={"connect_timeout": 5},
             future=True,
         )
         _SessionLocal = sessionmaker(bind=_engine, autocommit=False, autoflush=False, expire_on_commit=False)
@@ -58,11 +60,17 @@ def get_db() -> Generator[Session, None, None]:
     factory = get_session_factory()
     if factory is None:
         raise ServiceUnavailableError(
-            "Database is not configured. Set DATABASE_URL in backend/.env and run SQL migrations."
+            "Database is not configured. Set DATABASE_URL and run SQL migrations."
         )
     session = factory()
     try:
         yield session
+    except (OperationalError, ProgrammingError) as exc:
+        session.rollback()
+        raise ServiceUnavailableError(
+            "Database is temporarily unreachable or schema migrations have not been applied. "
+            "On Render, verify DATABASE_URL uses the Supabase Pooler URI."
+        ) from exc
     except Exception:
         session.rollback()
         raise

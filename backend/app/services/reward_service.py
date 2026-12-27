@@ -162,8 +162,8 @@ def verify_redemption(
 def get_leaderboard(db: Session, limit: int = 50) -> list[dict[str, Any]]:
     rows = db.scalars(
         select(Profile)
-        .where(Profile.status == "active")
-        .order_by(desc(Profile.points_balance), desc(Profile.prediction_accuracy))
+        .where(Profile.status == "active", or_(Profile.total_earned > 0, Profile.points_balance > 0))
+        .order_by(desc(Profile.points_balance), desc(Profile.total_earned), desc(Profile.prediction_accuracy))
         .limit(min(100, max(1, limit)))
     ).all()
     return [
