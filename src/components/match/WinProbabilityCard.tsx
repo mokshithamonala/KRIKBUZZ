@@ -7,7 +7,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Info } from "lucide-react";
+import { Info, Trophy } from "lucide-react";
 
 import type { WinProbPoint } from "@/context/KrikbuzzContext";
 import { formatOvers } from "@/lib/cricket-engine";
@@ -31,10 +31,12 @@ export function WinProbabilityCard({
   state,
   history,
   compact = false,
+  finalResult = null,
 }: {
   state: EngineMatchState;
   history: WinProbPoint[];
   compact?: boolean;
+  finalResult?: string | null;
 }) {
   const recent = recent12(state);
   const est = estimateWinProbability({
@@ -49,6 +51,12 @@ export function WinProbabilityCard({
     status: state.status,
   });
 
+  const isCompleted =
+    state.status === "COMPLETED" ||
+    est.phase === "Completed" ||
+    est.phase === "Tied" ||
+    Boolean(finalResult);
+
   const hbhPct = state.battingTeam === "HBH" ? est.battingWinPct : est.bowlingWinPct;
   const cpcPct = 100 - hbhPct;
 
@@ -58,6 +66,47 @@ export function WinProbabilityCard({
     HBH: p.hbhPct,
     CPC: p.cpcPct,
   }));
+
+  if (isCompleted) {
+    return (
+      <div className="flex flex-col justify-between rounded-xl border border-[#D4A72C]/40 bg-white p-4 shadow-[var(--shadow-card)] sm:p-5">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="text-sm font-bold text-[#18231F]">Match Result</div>
+            <p className="mt-0.5 text-xs text-[#68756F]">
+              Final state · Live win probability closed
+            </p>
+          </div>
+          <span className="rounded-full border border-[#D4A72C]/40 bg-[#D4A72C]/15 px-2.5 py-1 text-[11px] font-bold text-[#7A5B0B]">
+            {est.phase === "Tied" ? "Tied" : "Completed"}
+          </span>
+        </div>
+
+        <div className="my-5 rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] p-4">
+          <div className="flex items-start gap-2.5">
+            <Trophy className="mt-0.5 size-5 shrink-0 text-[#A57E12]" />
+            <div>
+              <div className="text-sm font-extrabold text-[#173D32]">
+                {finalResult ?? est.label}
+              </div>
+              <p className="mt-1 text-xs text-[#68756F]">
+                {state.battingTeam} {state.totalRuns}/{state.wickets} (
+                {formatOvers(state.legalBalls)} ov)
+                {state.target !== null ? ` · Target ${state.target}` : ""}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-start gap-1.5 text-[11px] text-[#68756F]">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#087F5B]" />
+          <span>
+            Simulated live cycle completed. Next match cycle starts automatically at 0/0 shortly.
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-xl border border-[#E1E7E3] bg-white p-4 shadow-[var(--shadow-card)] sm:p-5">
@@ -70,44 +119,54 @@ export function WinProbabilityCard({
             {state.target !== null ? ` · Target ${state.target}` : " · 1st Innings"}
           </p>
         </div>
-        <span className="rounded-full bg-[#F4F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#173D32] border border-[#E1E7E3]">
+        <span className="rounded-full border border-[#E1E7E3] bg-[#F4F7F5] px-2.5 py-1 text-[11px] font-semibold text-[#173D32]">
           {est.phase}
         </span>
       </div>
 
-      <div className="mt-4 flex items-end justify-between gap-4">
-        <div>
-          <div className="text-xs font-medium text-[#68756F]">Harbour Hurricanes</div>
-          <div className="mt-0.5 font-display text-2xl font-extrabold tabular-nums text-[#087F5B]">
-            {hbhPct}%
-          </div>
+      {!est.available ? (
+        <div className="my-6 rounded-xl border border-dashed border-[#E1E7E3] bg-[#F4F7F5] p-4 text-center">
+          <div className="text-sm font-bold text-[#18231F]">Probability unavailable</div>
+          <p className="mt-1 text-xs text-[#68756F]">{est.explanation}</p>
         </div>
-        <div className="text-center text-[11px] font-semibold text-[#68756F] pb-1">{est.label}</div>
-        <div className="text-right">
-          <div className="text-xs font-medium text-[#68756F]">Capital Chargers</div>
-          <div className="mt-0.5 font-display text-2xl font-extrabold tabular-nums text-[#C83C49]">
-            {cpcPct}%
+      ) : (
+        <>
+          <div className="mt-4 flex items-end justify-between gap-4">
+            <div>
+              <div className="text-xs font-medium text-[#68756F]">Harbour Hurricanes</div>
+              <div className="mt-0.5 font-display text-2xl font-extrabold tabular-nums text-[#087F5B]">
+                {hbhPct}%
+              </div>
+            </div>
+            <div className="pb-1 text-center text-[11px] font-semibold text-[#68756F]">
+              {est.label}
+            </div>
+            <div className="text-right">
+              <div className="text-xs font-medium text-[#68756F]">Capital Chargers</div>
+              <div className="mt-0.5 font-display text-2xl font-extrabold tabular-nums text-[#C83C49]">
+                {cpcPct}%
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
 
-      {/* Horizontal Split Bar */}
-      <div
-        className="mt-2.5 flex h-3 w-full overflow-hidden rounded-full bg-[#F4F7F5]"
-        role="img"
-        aria-label={`Win probability Harbour Hurricanes ${hbhPct} percent, Capital Chargers ${cpcPct} percent`}
-      >
-        <div
-          className="h-full bg-[#087F5B] transition-all duration-500 ease-out"
-          style={{ width: `${hbhPct}%` }}
-        />
-        <div
-          className="h-full bg-[#C83C49] transition-all duration-500 ease-out"
-          style={{ width: `${cpcPct}%` }}
-        />
-      </div>
+          <div
+            className="mt-2.5 flex h-3 w-full overflow-hidden rounded-full bg-[#F4F7F5]"
+            role="img"
+            aria-label={`Win probability Harbour Hurricanes ${hbhPct} percent, Capital Chargers ${cpcPct} percent`}
+          >
+            <div
+              className="h-full bg-[#087F5B] transition-all duration-500 ease-out"
+              style={{ width: `${hbhPct}%` }}
+            />
+            <div
+              className="h-full bg-[#C83C49] transition-all duration-500 ease-out"
+              style={{ width: `${cpcPct}%` }}
+            />
+          </div>
 
-      <p className="mt-2.5 text-xs text-[#18231F]/80">{est.explanation}</p>
+          <p className="mt-2.5 text-xs text-[#18231F]/80">{est.explanation}</p>
+        </>
+      )}
 
       {!compact && chartData.length > 1 && (
         <div className="mt-4 h-44 w-full border-t border-[#E1E7E3] pt-3">
@@ -169,8 +228,8 @@ export function WinProbabilityCard({
       <div className="mt-3 flex items-start gap-1.5 text-[11px] text-[#68756F]">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#087F5B]" />
         <span>
-          Estimated analytical indicator calculated deterministically from current match state (par
-          rate, required run rate, wickets in hand, and recent momentum). Not a guaranteed outcome.
+          Analytical estimate calculated deterministically from live match state (par rate, required
+          rate, wickets in hand, and recent momentum). Not a trained ML model or guarantee.
         </span>
       </div>
     </div>

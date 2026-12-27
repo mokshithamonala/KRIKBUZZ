@@ -3,6 +3,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import {
+  getFreshnessLabel,
+  normalizeCricketMatch,
+  type RawCricketMatch,
+} from "../lib/cricket-feed";
+
 export interface DemoActivityEntry {
   id: string;
   type: "prediction" | "quiz" | "reward" | "voice" | "navigation" | "session";
@@ -346,15 +352,447 @@ function extractJwtRoles(token: string): string[] {
   }
 }
 
+const DEFAULT_UPSTREAM_BACKEND = "https://krikbuzz-d8nc.onrender.com";
+
+function getUpstreamBackendBase(): string {
+  const raw = (process.env.KRIKBUZZ_UPSTREAM_BACKEND_URL || "").trim().replace(/\/+$/, "");
+  if (raw && isValidHttpUrl(raw)) return raw;
+  return DEFAULT_UPSTREAM_BACKEND;
+}
+
+function getCricketConfig(): { baseUrl: string; apiKey: string; provider: string } | null {
+  const rawKey = (process.env.CRICKET_API_KEY || "").trim();
+  if (!isConfiguredValue(rawKey)) return null;
+  const rawBase = (process.env.CRICKET_API_BASE_URL || process.env.CRICKET_API_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  const normalizedBase =
+    rawBase && isValidHttpUrl(rawBase) ? rawBase : "https://api.cricapi.com/v1";
+  const provider = (process.env.CRICKET_DATA_PROVIDER || "cricapi").trim().toLowerCase();
+  return { baseUrl: normalizedBase, apiKey: rawKey, provider };
+}
+
+interface CachedEntry<T> {
+  value: T;
+  fetchedAtMs: number;
+}
+
+let cachedLiveCricket: CachedEntry<Record<string, unknown>> | null = null;
+let inFlightLiveCricket: Promise<Record<string, unknown>> | null = null;
+let cachedUpstreamHealth: CachedEntry<Record<string, unknown>> | null = null;
+const LIVE_CRICKET_TTL_MS = 10 * 60 * 1000;
+const UPSTREAM_HEALTH_TTL_MS = 30 * 1000;
+
+async function fetchUpstreamJson(
+  path: string,
+  options: { method?: string; body?: unknown; authHeader?: string | null; timeoutMs?: number } = {},
+): Promise<{ ok: boolean; status: number; data: unknown; error?: string }> {
+  const base = getUpstreamBackendBase();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 10_000);
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (options.body !== undefined) headers["content-type"] = "application/json";
+  if (options.authHeader) headers.authorization = options.authHeader;
+  try {
+    const res = await fetch(`${base}${path}`, {
+      method: options.method ?? "GET",
+      headers,
+      signal: controller.signal,
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+    });
+    const text = await res.text();
+    let parsed: unknown = {};
+    try {
+      parsed = text ? JSON.parse(text) : {};
+    } catch {
+      parsed = { message: text };
+    }
+    return { ok: res.ok, status: res.status, data: parsed };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      data: null,
+      error: err instanceof Error ? err.message : "Upstream unreachable",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function getLiveCricketPayload(): Promise<Record<string, unknown>> {
+  const now = Date.now();
+  if (cachedLiveCricket && now - cachedLiveCricket.fetchedAtMs < LIVE_CRICKET_TTL_MS) {
+    return cachedLiveCricket.value;
+  }
+  if (inFlightLiveCricket) return inFlightLiveCricket;
+
+  inFlightLiveCricket = (async () => {
+    // 1. Direct provider request if a valid server-side CRICKET_API_KEY is configured
+    const cfg = getCricketConfig();
+    if (cfg) {
+      const endpoint = `${cfg.baseUrl}/currentMatches?apikey=${encodeURIComponent(cfg.apiKey)}&offset=0`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10_000);
+      try {
+        const res = await fetch(endpoint, { signal: controller.signal });
+        const payload = (await res.json()) as {
+          status?: string;
+          reason?: string;
+          data?: Array<Record<string, unknown>>;
+        };
+        if (res.ok && payload.status === "success" && Array.isArray(payload.data)) {
+          const fetchedAt = new Date().toISOString();
+          const matches = payload.data.map((m) => {
+            const norm = normalizeCricketMatch({
+              ...(m as RawCricketMatch),
+              source: cfg.provider,
+              fetched_at: fetchedAt,
+            });
+            return {
+              id: norm.id,
+              external_id: norm.id,
+              name: norm.name,
+              short_title: norm.shortTitle,
+              series: norm.series,
+              match_type: String(m.matchType ?? "cricket").toUpperCase(),
+              format_label: norm.formatLabel,
+              is_international: norm.isInternational,
+              status: norm.statusText,
+              normalized_status: norm.status,
+              winner: norm.winner,
+              margin: norm.margin,
+              venue: norm.venue,
+              date: norm.date,
+              teams: norm.teams,
+              score: Array.isArray(m.score) ? m.score : [],
+              scores: norm.scores,
+              match_started:
+                norm.status === "Live" ||
+                norm.status === "Innings Break" ||
+                norm.status === "Completed",
+              match_ended:
+                norm.status === "Completed" ||
+                norm.status === "Abandoned" ||
+                norm.status === "Cancelled",
+              has_ball_by_ball: false,
+              source: cfg.provider,
+              fetched_at: fetchedAt,
+            };
+          });
+          const value: Record<string, unknown> = {
+            available: true,
+            status: matches.length > 0 ? "connected" : "no_live_matches",
+            freshness_label: matches.length > 0 ? "Fresh live data" : "No ongoing matches",
+            reason: null,
+            matches,
+            fetched_at: fetchedAt,
+            poll_interval_seconds: Math.round(LIVE_CRICKET_TTL_MS / 1000),
+            stale: false,
+            next_refresh_at: new Date(Date.now() + LIVE_CRICKET_TTL_MS).toISOString(),
+          };
+          cachedLiveCricket = { value, fetchedAtMs: Date.now() };
+          return value;
+        }
+        const reasonText = String(payload.reason ?? "").toLowerCase();
+        const statusLabel =
+          res.status === 429 || reasonText.includes("limit") || reasonText.includes("hit")
+            ? "rate_limited"
+            : res.status === 401 || reasonText.includes("invalid") || reasonText.includes("key")
+              ? "invalid_credentials"
+              : "temporarily_unavailable";
+        if (cachedLiveCricket) {
+          return { ...cachedLiveCricket.value, stale: true, status: "cached_data" };
+        }
+        return {
+          available: false,
+          status: statusLabel,
+          reason:
+            statusLabel === "rate_limited"
+              ? "Live cricket data quota temporarily reached."
+              : statusLabel === "invalid_credentials"
+                ? "Live cricket provider credentials were rejected."
+                : "Live cricket provider is temporarily unavailable.",
+          matches: [],
+          fetched_at: null,
+          stale: false,
+        };
+      } catch {
+        if (cachedLiveCricket) {
+          return { ...cachedLiveCricket.value, stale: true, status: "cached_data" };
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // 2. Proxy server-side to KRIKBUZZ 2.0 FastAPI backend (eliminates browser CORS & exposes zero secrets)
+    const upstream = await fetchUpstreamJson("/api/live/cricket", { timeoutMs: 12_000 });
+    if (upstream.ok && upstream.data && typeof upstream.data === "object") {
+      const dataObj = upstream.data as Record<string, unknown>;
+      const rawMatches = Array.isArray(dataObj.matches)
+        ? (dataObj.matches as RawCricketMatch[])
+        : [];
+      const normalizedMatches = rawMatches.map((m) => {
+        const norm = normalizeCricketMatch(m);
+        return {
+          ...m,
+          id: norm.id,
+          external_id: String(m.external_id ?? norm.id),
+          name: norm.name,
+          short_title: norm.shortTitle,
+          series: norm.series,
+          format_label: norm.formatLabel,
+          is_international: norm.isInternational,
+          status: norm.statusText,
+          normalized_status: norm.status,
+          winner: norm.winner,
+          margin: norm.margin,
+          venue: norm.venue,
+          teams: norm.teams,
+          scores: norm.scores,
+          match_started:
+            norm.status === "Live" ||
+            norm.status === "Innings Break" ||
+            norm.status === "Delayed" ||
+            norm.status === "Completed",
+          match_ended:
+            norm.status === "Completed" ||
+            norm.status === "Abandoned" ||
+            norm.status === "Cancelled",
+          has_ball_by_ball: false,
+        };
+      });
+      const enriched: Record<string, unknown> = {
+        ...dataObj,
+        matches: normalizedMatches,
+        freshness_label: getFreshnessLabel({
+          available: Boolean(dataObj.available),
+          status: typeof dataObj.status === "string" ? dataObj.status : undefined,
+          stale: Boolean(dataObj.stale),
+          fetched_at: typeof dataObj.fetched_at === "string" ? dataObj.fetched_at : null,
+          matches: normalizedMatches,
+        }),
+      };
+      cachedLiveCricket = { value: enriched, fetchedAtMs: Date.now() };
+      return enriched;
+    }
+
+    if (cachedLiveCricket) {
+      return {
+        ...cachedLiveCricket.value,
+        stale: true,
+        status: "cached_data",
+        freshness_label: "Cached data",
+      };
+    }
+
+    return {
+      available: false,
+      status: upstream.error ? "temporarily_unavailable" : "not_configured",
+      reason: "Live cricket scores are temporarily unavailable.",
+      matches: [],
+      fetched_at: null,
+      stale: false,
+    };
+  })().finally(() => {
+    inFlightLiveCricket = null;
+  });
+
+  return inFlightLiveCricket;
+}
+
+const chatRateBuckets = new Map<string, number[]>();
+const CHAT_RATE_LIMIT_MAX = 5;
+const CHAT_RATE_WINDOW_MS = 10_000;
+
+const VALID_REACTIONS = new Set(["six", "four", "wicket", "amazing", "pressure", "comeback"]);
+const matchReactionCounts = new Map<string, Record<string, number>>();
+const matchPulseActivity = new Map<
+  string,
+  Array<{ id: string; type: "reaction" | "vote" | "poll"; label: string; timestamp: string }>
+>();
+const reactionRateBuckets = new Map<string, number[]>();
+const REACTION_RATE_LIMIT_MAX = 20;
+const REACTION_RATE_WINDOW_MS = 10_000;
+
+interface ServerMatchPoll {
+  id: string;
+  matchId: string;
+  cycleId: string | null;
+  question: string;
+  status: "open" | "closed";
+  trigger: string;
+  closingCondition: string;
+  options: Array<{ id: string; label: string; votes: number }>;
+  voters: Map<string, string>; // voterKey -> optionId
+  createdAt: string;
+  closedAt: string | null;
+}
+
+const serverPollsByMatch = new Map<string, ServerMatchPoll[]>();
+
+function scopeKey(matchId: string, cycleId?: string | null): string {
+  return cycleId ? `${matchId}::${cycleId}` : matchId;
+}
+
+function getOrCreateReactionCounts(key: string): Record<string, number> {
+  const existing = matchReactionCounts.get(key);
+  if (existing) return existing;
+  const fresh: Record<string, number> = {
+    six: 0,
+    four: 0,
+    wicket: 0,
+    amazing: 0,
+    pressure: 0,
+    comeback: 0,
+  };
+  matchReactionCounts.set(key, fresh);
+  return fresh;
+}
+
+function pushPulseActivity(key: string, type: "reaction" | "vote" | "poll", label: string) {
+  const list = matchPulseActivity.get(key) ?? [];
+  list.unshift({
+    id: randomUUID(),
+    type,
+    label,
+    timestamp: new Date().toISOString(),
+  });
+  matchPulseActivity.set(key, list.slice(0, 15));
+}
+
+function buildPulseResponse(matchId: string, cycleId?: string | null) {
+  const key = scopeKey(matchId, cycleId);
+  const counts = getOrCreateReactionCounts(key);
+  const totalReactions = Object.values(counts).reduce((sum, v) => sum + v, 0);
+  return {
+    matchId,
+    cycleId: cycleId ?? null,
+    isDemo: matchId === "demo",
+    totalReactions,
+    counts: { ...counts },
+    recentActivity: (matchPulseActivity.get(key) ?? []).slice(0, 8),
+    updatedAt: new Date().toISOString(),
+    persisted: false,
+  };
+}
+
+function getOrSeedPollsForMatch(matchId: string, cycleId?: string | null): ServerMatchPoll[] {
+  const key = scopeKey(matchId, cycleId);
+  const existing = serverPollsByMatch.get(key);
+  if (existing && existing.length > 0) return existing;
+
+  const isDemo = matchId === "demo";
+  const initial: ServerMatchPoll[] = isDemo
+    ? [
+        {
+          id: `${key}-winner`,
+          matchId,
+          cycleId: cycleId ?? null,
+          question: "Who do you think will win this match?",
+          status: "open",
+          trigger: "Match start",
+          closingCondition: "Closes at match completion",
+          options: [
+            { id: "opt-hbh", label: "Harbour Hurricanes", votes: 0 },
+            { id: "opt-cpc", label: "Capital Chargers", votes: 0 },
+          ],
+          voters: new Map(),
+          createdAt: new Date().toISOString(),
+          closedAt: null,
+        },
+        {
+          id: `${key}-momentum`,
+          matchId,
+          cycleId: cycleId ?? null,
+          question: "Which team currently has the momentum?",
+          status: "open",
+          trigger: "Live contest",
+          closingCondition: "Closes at innings break / match end",
+          options: [
+            { id: "opt-mom-hbh", label: "Harbour Hurricanes", votes: 0 },
+            { id: "opt-mom-cpc", label: "Capital Chargers", votes: 0 },
+            { id: "opt-mom-even", label: "Evenly poised", votes: 0 },
+          ],
+          voters: new Map(),
+          createdAt: new Date().toISOString(),
+          closedAt: null,
+        },
+      ]
+    : [];
+
+  serverPollsByMatch.set(key, initial);
+  return initial;
+}
+
+function serializePoll(poll: ServerMatchPoll, voterKey?: string | null) {
+  const totalVotes = poll.options.reduce((sum, o) => sum + o.votes, 0);
+  return {
+    id: poll.id,
+    matchId: poll.matchId,
+    cycleId: poll.cycleId,
+    question: poll.question,
+    status: poll.status,
+    trigger: poll.trigger,
+    closingCondition: poll.closingCondition,
+    totalVotes,
+    options: poll.options.map((o) => ({
+      id: o.id,
+      label: o.label,
+      votes: o.votes,
+      percentage: totalVotes === 0 ? 0 : Math.round((o.votes / totalVotes) * 100),
+    })),
+    userVoteOptionId: voterKey ? (poll.voters.get(voterKey) ?? null) : null,
+    createdAt: poll.createdAt,
+    closedAt: poll.closedAt,
+  };
+}
+
+const BLOCKED_CHAT_TERMS = [
+  "fuck",
+  "shit",
+  "bitch",
+  "asshole",
+  "idiot",
+  "kill yourself",
+  "bastard",
+  "slur",
+  "hate you",
+];
+
+function checkChatRateLimit(userKey: string): boolean {
+  const now = Date.now();
+  const prev = chatRateBuckets.get(userKey) ?? [];
+  const active = prev.filter((ts) => now - ts < CHAT_RATE_WINDOW_MS);
+  if (active.length >= CHAT_RATE_LIMIT_MAX) {
+    chatRateBuckets.set(userKey, active);
+    return false;
+  }
+  active.push(now);
+  chatRateBuckets.set(userKey, active);
+  return true;
+}
+
+function passesFallbackModeration(text: string): { allowed: boolean; reason?: string } {
+  const lower = text.toLowerCase();
+  for (const term of BLOCKED_CHAT_TERMS) {
+    if (lower.includes(term)) {
+      return { allowed: false, reason: "Message blocked by safety moderation." };
+    }
+  }
+  return { allowed: true };
+}
+
 function buildServicesHealth() {
   const sb = getSupabaseEnv();
   const geminiKey = extractGeminiKey();
   const dbConfigured = isConfiguredValue(process.env.DATABASE_URL || "");
   const redisConfigured = isConfiguredValue(process.env.REDIS_URL || "");
-  const cricketConfigured = isConfiguredValue(process.env.CRICKET_API_KEY || "");
+  const cricketCfg = getCricketConfig();
   const videoUrl = (process.env.DEMO_VIDEO_URL || "").trim();
   const configuredModel = (process.env.LLM_MODEL || "").trim();
-  const effectiveModel = isConfiguredValue(configuredModel) ? configuredModel : "gemini-helium";
+  const effectiveModel = isConfiguredValue(configuredModel) ? configuredModel : "gemini-2.5-flash";
   const allCoreOk = Boolean(sb.url && sb.anonKey && geminiKey);
 
   return {
@@ -362,8 +800,12 @@ function buildServicesHealth() {
     environment: process.env.NODE_ENV || "development",
     services: {
       database: {
-        configured: dbConfigured,
-        status: dbConfigured ? "configured" : "not_configured",
+        configured: dbConfigured || Boolean(sb.url && sb.anonKey),
+        status: dbConfigured
+          ? "configured"
+          : sb.url && sb.anonKey
+            ? "connected_via_https"
+            : "not_configured",
       },
       supabase_auth: {
         configured: Boolean(sb.url && sb.anonKey),
@@ -374,8 +816,8 @@ function buildServicesHealth() {
         status: redisConfigured ? "configured" : "not_configured",
       },
       cricket_provider: {
-        configured: cricketConfigured,
-        status: cricketConfigured ? "configured" : "not_configured",
+        configured: Boolean(cricketCfg),
+        status: cricketCfg ? "configured" : "not_configured",
       },
       llm_provider: {
         configured: Boolean(geminiKey),
@@ -390,6 +832,53 @@ function buildServicesHealth() {
     },
     timestamp: new Date().toISOString(),
   };
+}
+
+async function buildMergedServicesHealth() {
+  const base = buildServicesHealth();
+  const now = Date.now();
+  let upstreamData: Record<string, unknown> | null =
+    cachedUpstreamHealth && now - cachedUpstreamHealth.fetchedAtMs < UPSTREAM_HEALTH_TTL_MS
+      ? cachedUpstreamHealth.value
+      : null;
+
+  if (!upstreamData) {
+    const res = await fetchUpstreamJson("/api/health/services", { timeoutMs: 6_000 });
+    if (res.ok && res.data && typeof res.data === "object") {
+      upstreamData = res.data as Record<string, unknown>;
+      cachedUpstreamHealth = { value: upstreamData, fetchedAtMs: Date.now() };
+    }
+  }
+
+  const upstreamServices =
+    upstreamData && typeof upstreamData.services === "object" && upstreamData.services
+      ? (upstreamData.services as Record<string, Record<string, unknown>>)
+      : null;
+
+  if (upstreamServices) {
+    const upCricket = upstreamServices.cricket_provider;
+    if (
+      upCricket &&
+      (!base.services.cricket_provider.configured || upCricket.configured === true)
+    ) {
+      base.services.cricket_provider = {
+        ...base.services.cricket_provider,
+        ...upCricket,
+        configured: Boolean(upCricket.configured),
+        status: upCricket.configured
+          ? upCricket.last_error
+            ? "temporarily_unavailable"
+            : "connected"
+          : String(upCricket.status ?? "not_configured"),
+      } as typeof base.services.cricket_provider;
+    }
+    const upRedis = upstreamServices.redis;
+    if (upRedis && upRedis.status === "connected") {
+      base.services.redis = { configured: true, status: "connected" };
+    }
+  }
+
+  return base;
 }
 
 function deterministicCricketVoiceAnswer(params: {
@@ -778,6 +1267,251 @@ async function fetchJsonSafe(
   }
 }
 
+async function sbRestFetch<T = unknown>(
+  sb: { url: string; anonKey: string },
+  pathWithQuery: string,
+  token: string | null,
+  init: RequestInit = {},
+): Promise<{ ok: boolean; status: number; data: T | null; errorText: string; code?: string }> {
+  try {
+    const headers = new Headers(init.headers);
+    headers.set("apikey", sb.anonKey);
+    headers.set("Authorization", `Bearer ${token || sb.anonKey}`);
+    if (init.body && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    const res = await fetch(`${sb.url}/rest/v1${pathWithQuery}`, {
+      ...init,
+      headers,
+      signal: init.signal ?? AbortSignal.timeout(10_000),
+    });
+    const text = await res.text();
+    let parsed: unknown = null;
+    if (text) {
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = null;
+      }
+    }
+    const errObj =
+      !res.ok && parsed && typeof parsed === "object"
+        ? (parsed as { code?: string; message?: string })
+        : undefined;
+    return {
+      ok: res.ok,
+      status: res.status,
+      data: res.ok ? (parsed as T) : null,
+      errorText: !res.ok ? errObj?.message || text.slice(0, 240) : "",
+      ...(errObj?.code ? { code: errObj.code } : {}),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      data: null,
+      errorText: err instanceof Error ? err.message : "Supabase REST unreachable.",
+    };
+  }
+}
+
+function normalizeUsername(raw: string, fallbackEmail: string): string {
+  const base = raw.trim() || fallbackEmail.split("@")[0] || "fan";
+  const cleaned = base
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 32);
+  return cleaned || "cricket_fan";
+}
+
+function computeInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "KB";
+  if (parts.length === 1) return (parts[0] ?? "KB").slice(0, 2).toUpperCase();
+  return `${parts[0]?.[0] ?? ""}${parts[parts.length - 1]?.[0] ?? ""}`.toUpperCase() || "KB";
+}
+
+function mapProfileRowToAuthUser(
+  row: Record<string, unknown>,
+  sbUser: Record<string, unknown>,
+  roles: string[],
+) {
+  const base = mapSupabaseUserPayload(sbUser);
+  const displayName = String(row["display_name"] || base.display_name);
+  return {
+    id: String(row["id"] || base.id),
+    email: String(row["email"] || base.email),
+    username: String(row["username"] || base.username),
+    display_name: displayName,
+    bio: String(row["bio"] ?? base.bio ?? ""),
+    avatar_initials: String(row["avatar_initials"] || computeInitials(displayName)),
+    status: String(row["status"] || "active"),
+    roles: roles.length > 0 ? roles : ["FAN"],
+    points_balance: Number(row["points_balance"] ?? 0),
+    total_earned: Number(row["total_earned"] ?? 0),
+    total_redeemed: Number(row["total_redeemed"] ?? 0),
+    prediction_accuracy: Number(row["prediction_accuracy"] ?? 0),
+    winning_streak: Number(row["winning_streak"] ?? 0),
+    quizzes_completed: Number(row["quizzes_completed"] ?? 0),
+    level: String(row["level"] || "Rookie"),
+    favourite_teams: Array.isArray(row["favourite_teams"])
+      ? (row["favourite_teams"] as string[])
+      : base.favourite_teams,
+    favourite_players: Array.isArray(row["favourite_players"])
+      ? (row["favourite_players"] as string[])
+      : base.favourite_players,
+    verified_email: Boolean(row["verified_email"] ?? base.verified_email),
+    created_at: (row["created_at"] ?? base.created_at) as string | null,
+  };
+}
+
+async function resolveAuthenticatedUser(
+  sb: { url: string; anonKey: string },
+  token: string,
+): Promise<{
+  ok: boolean;
+  status: number;
+  sbUser?: Record<string, unknown>;
+  user?: ReturnType<typeof mapSupabaseUserPayload>;
+  roles?: string[];
+  errorCode?: string;
+  errorMessage?: string;
+}> {
+  const upstream = await fetchJsonSafe(`${sb.url}/auth/v1/user`, {
+    headers: { apikey: sb.anonKey, authorization: `Bearer ${token}` },
+  });
+  if (upstream.networkError) {
+    return {
+      ok: false,
+      status: 502,
+      errorCode: "SUPABASE_UNREACHABLE",
+      errorMessage: `Could not reach Supabase Auth: ${upstream.networkError}`,
+    };
+  }
+  if (!upstream.ok) {
+    return {
+      ok: false,
+      status: 401,
+      errorCode: "INVALID_SESSION",
+      errorMessage: "Invalid or expired session.",
+    };
+  }
+  const sbUser = upstream.data;
+  const uid = String(sbUser["id"] ?? "");
+  const fallbackUser = mapSupabaseUserPayload(sbUser);
+
+  // Fetch roles from DB (strictly authoritative; never grant admin from client metadata)
+  let dbRoles: string[] = [];
+  if (uid) {
+    const rolesRes = await sbRestFetch<Array<{ role: string }>>(
+      sb,
+      `/user_roles?select=role&user_id=eq.${encodeURIComponent(uid)}`,
+      token,
+    );
+    if (rolesRes.ok && Array.isArray(rolesRes.data) && rolesRes.data.length > 0) {
+      dbRoles = rolesRes.data
+        .map((r) => String(r.role).toUpperCase())
+        .map((r) => (r === "USER" ? "FAN" : r));
+    }
+  }
+  const finalRoles = dbRoles.length > 0 ? [...new Set(dbRoles)] : ["FAN"];
+
+  // Ensure profile row exists in PostgreSQL via RPC first, else direct SELECT + INSERT
+  const rpcRes = await sbRestFetch<Record<string, unknown>>(sb, "/rpc/ensure_my_profile", token, {
+    method: "POST",
+    body: JSON.stringify({
+      p_display_name: fallbackUser.display_name,
+      p_username: fallbackUser.username,
+    }),
+  });
+  if (rpcRes.ok && rpcRes.data && typeof rpcRes.data === "object") {
+    return {
+      ok: true,
+      status: 200,
+      sbUser,
+      roles: finalRoles,
+      user: mapProfileRowToAuthUser(rpcRes.data, sbUser, finalRoles),
+    };
+  }
+
+  // Fallback to direct RLS SELECT on public.profiles
+  const profRes = await sbRestFetch<Array<Record<string, unknown>>>(
+    sb,
+    `/profiles?select=*&id=eq.${encodeURIComponent(uid)}&limit=1`,
+    token,
+  );
+  if (profRes.ok && Array.isArray(profRes.data) && profRes.data[0]) {
+    return {
+      ok: true,
+      status: 200,
+      sbUser,
+      roles: finalRoles,
+      user: mapProfileRowToAuthUser(profRes.data[0], sbUser, finalRoles),
+    };
+  }
+
+  // Try creating zero-initialized profile row directly (succeeds once profiles_insert_self_zero policy exists)
+  const cleanUser = normalizeUsername(fallbackUser.username, fallbackUser.email);
+  const insertRes = await sbRestFetch<Array<Record<string, unknown>>>(sb, "/profiles", token, {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      id: uid,
+      username: cleanUser,
+      display_name: fallbackUser.display_name,
+      email: fallbackUser.email.toLowerCase(),
+      avatar_initials: computeInitials(fallbackUser.display_name),
+      verified_email: fallbackUser.verified_email,
+      points_balance: 0,
+      total_earned: 0,
+      total_redeemed: 0,
+      prediction_accuracy: 0,
+      winning_streak: 0,
+      quizzes_completed: 0,
+      level: "Rookie",
+    }),
+  });
+  if (insertRes.ok && Array.isArray(insertRes.data) && insertRes.data[0]) {
+    return {
+      ok: true,
+      status: 200,
+      sbUser,
+      roles: finalRoles,
+      user: mapProfileRowToAuthUser(insertRes.data[0], sbUser, finalRoles),
+    };
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    sbUser,
+    roles: finalRoles,
+    user: { ...fallbackUser, roles: finalRoles, points_balance: 0 },
+  };
+}
+
+async function resolveDefaultMatchUuid(
+  sb: { url: string; anonKey: string },
+  token: string,
+  matchRef?: string,
+): Promise<string | null> {
+  if (matchRef && /^[0-9a-f-]{36}$/i.test(matchRef)) return matchRef;
+  const ref = matchRef === "demo" || !matchRef ? "m1" : matchRef;
+  const byRef = await sbRestFetch<Array<{ id: string }>>(
+    sb,
+    `/matches?select=id&external_ref=eq.${encodeURIComponent(ref)}&limit=1`,
+    token,
+  );
+  if (byRef.ok && byRef.data?.[0]?.id) return byRef.data[0].id;
+  const anyMatch = await sbRestFetch<Array<{ id: string }>>(
+    sb,
+    "/matches?select=id&order=created_at.asc&limit=1",
+    token,
+  );
+  return anyMatch.ok && anyMatch.data?.[0]?.id ? anyMatch.data[0].id : null;
+}
+
 async function handleSupabaseAuth(request: Request, subpath: string): Promise<Response> {
   const sb = getSupabaseEnv();
   if (!sb.url || !sb.anonKey) {
@@ -801,6 +1535,23 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
   const requestOrigin = resolveRequestOrigin(request);
   const authRedirect = requestOrigin ? `${requestOrigin}/auth` : undefined;
 
+  if (subpath === "/check-username" && request.method === "GET") {
+    const url = new URL(request.url);
+    const rawUsername = url.searchParams.get("username") ?? "";
+    const normalized = normalizeUsername(rawUsername, "");
+    if (!rawUsername.trim() || normalized.length < 2) {
+      return json({ available: false, checked: true, username: normalized });
+    }
+    const rpc = await sbRestFetch<boolean>(sb, "/rpc/check_username_available", null, {
+      method: "POST",
+      body: JSON.stringify({ p_username: normalized }),
+    });
+    if (rpc.ok && typeof rpc.data === "boolean") {
+      return json({ available: rpc.data, checked: true, username: normalized });
+    }
+    return json({ available: true, checked: false, username: normalized });
+  }
+
   if (subpath === "/register" && request.method === "POST") {
     const body = await readJsonBody<{
       email?: string;
@@ -813,7 +1564,7 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
       .toLowerCase();
     const password = String(body.password ?? "");
     const displayName = String(body.display_name ?? "").trim();
-    const username = String(body.username ?? "").trim();
+    const username = normalizeUsername(String(body.username ?? ""), email);
 
     if (!email || !password || password.length < 8 || !displayName) {
       return json(
@@ -824,6 +1575,23 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
           },
         },
         400,
+      );
+    }
+
+    // Check duplicate username cleanly when the check_username_available RPC is deployed
+    const unameCheck = await sbRestFetch<boolean>(sb, "/rpc/check_username_available", null, {
+      method: "POST",
+      body: JSON.stringify({ p_username: username }),
+    });
+    if (unameCheck.ok && unameCheck.data === false) {
+      return json(
+        {
+          error: {
+            code: "USERNAME_EXISTS",
+            message: `Username "@${username}" is already taken. Please choose a different username.`,
+          },
+        },
+        409,
       );
     }
 
@@ -839,7 +1607,7 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
         data: {
           display_name: displayName,
           full_name: displayName,
-          username: username || email.split("@")[0],
+          username,
         },
       }),
     });
@@ -867,7 +1635,9 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
         {
           error: {
             code: isConflict ? "EMAIL_EXISTS" : "AUTH_SIGNUP_FAILED",
-            message: rawErr,
+            message: isConflict
+              ? "An account with this email already exists. Please sign in instead."
+              : rawErr,
           },
         },
         isConflict ? 409 : upstream.status >= 400 ? upstream.status : 400,
@@ -891,6 +1661,14 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
     const expiresIn = Number(data.expires_in) || 3600;
     const verificationRequired = !accessToken;
 
+    let profileUser = { ...mapSupabaseUserPayload(sbUser), points_balance: 0, roles: ["FAN"] };
+    if (accessToken) {
+      const resolved = await resolveAuthenticatedUser(sb, accessToken);
+      if (resolved.ok && resolved.user) {
+        profileUser = { ...resolved.user, points_balance: resolved.user.points_balance ?? 0 };
+      }
+    }
+
     return json(
       {
         ok: true,
@@ -900,7 +1678,7 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
           : "Account created successfully.",
         ...(accessToken ? { access_token: accessToken, expires_in: expiresIn } : {}),
         ...(refreshToken ? { refresh_token: refreshToken } : {}),
-        user: mapSupabaseUserPayload(sbUser),
+        user: profileUser,
       },
       201,
       accessToken
@@ -971,23 +1749,29 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
         {
           error: {
             code: "INVALID_CREDENTIALS",
-            message: rawMsg,
+            message: "Incorrect email or password. Please try again.",
           },
         },
         401,
       );
     }
 
-    const sbUser = (data.user as Record<string, unknown> | undefined) ?? {};
     const expiresIn = Number(data.expires_in) || 3600;
     const refreshToken = typeof data.refresh_token === "string" ? data.refresh_token : null;
+    const resolved = await resolveAuthenticatedUser(sb, data.access_token);
+    const sbUser = (data.user as Record<string, unknown> | undefined) ?? {};
+    const mappedUser =
+      resolved.ok && resolved.user
+        ? resolved.user
+        : { ...mapSupabaseUserPayload(sbUser), points_balance: 0, roles: ["FAN"] };
+
     return json(
       {
         access_token: data.access_token,
         refresh_token: refreshToken,
         token_type: "bearer",
         expires_in: expiresIn,
-        user: mapSupabaseUserPayload(sbUser),
+        user: mappedUser,
       },
       200,
       buildAuthCookieHeaders(request, data.access_token, refreshToken, expiresIn),
@@ -1118,6 +1902,67 @@ async function handleSupabaseAuth(request: Request, subpath: string): Promise<Re
     return json({
       ok: true,
       message: "If an account exists for that email, password reset instructions have been sent.",
+    });
+  }
+
+  if (subpath === "/resend-verification" && request.method === "POST") {
+    const body = await readJsonBody<{ email?: string }>(request);
+    const email = String(body.email ?? "")
+      .trim()
+      .toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return json(
+        { error: { code: "VALIDATION_ERROR", message: "Enter a valid email address." } },
+        400,
+      );
+    }
+    const resendUrl = authRedirect
+      ? `${sb.url}/auth/v1/resend?redirect_to=${encodeURIComponent(authRedirect)}`
+      : `${sb.url}/auth/v1/resend`;
+    const upstream = await fetchJsonSafe(resendUrl, {
+      method: "POST",
+      headers: sbHeaders,
+      body: JSON.stringify({
+        type: "signup",
+        email,
+      }),
+    });
+    if (upstream.networkError) {
+      return json(
+        {
+          error: {
+            code: "SUPABASE_UNREACHABLE",
+            message: `Could not reach Supabase Auth: ${upstream.networkError}`,
+          },
+        },
+        502,
+      );
+    }
+    if (!upstream.ok) {
+      const rawMsg = String(
+        upstream.data.error_description || upstream.data.msg || upstream.data.message || "",
+      );
+      if (upstream.status === 429 || rawMsg.toLowerCase().includes("rate limit")) {
+        return json(
+          {
+            error: {
+              code: "RATE_LIMITED",
+              message: "Please wait a minute before requesting another verification email.",
+            },
+          },
+          429,
+        );
+      }
+      return json({
+        ok: true,
+        message:
+          "If that email is registered and unverified, a fresh confirmation link has been sent.",
+      });
+    }
+    return json({
+      ok: true,
+      message:
+        "If that email is registered and unverified, a fresh confirmation link has been sent. Please check your inbox and spam folder.",
     });
   }
 
@@ -1264,12 +2109,693 @@ export async function handleApiRequest(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname.replace(/^\/api(?=\/api\/)/, "");
 
-    // Health & Readiness
+    // Health & Readiness (strict hackathon contract: GET /api/health -> { status: "ok" })
     if (path === "/api/health" && request.method === "GET") {
-      return json({ status: "ok", timestamp: new Date().toISOString() });
+      return json({ status: "ok" });
     }
     if (path === "/api/health/services" && request.method === "GET") {
-      return json(buildServicesHealth());
+      return json(await buildMergedServicesHealth());
+    }
+
+    // Strict Hackathon Auth Contract Aliases (backed by real Supabase Auth)
+    if (path === "/api/auth/signup" && request.method === "POST") {
+      const body = await readJsonBody<{
+        email?: string;
+        password?: string;
+        name?: string;
+        username?: string;
+      }>(request);
+      const mappedReq = new Request(request.url, {
+        method: "POST",
+        headers: request.headers,
+        body: JSON.stringify({
+          email: body.email,
+          password: body.password,
+          display_name: body.name || body.username || "Cricket Fan",
+          username: body.username || undefined,
+        }),
+      });
+      const res = await handleSupabaseAuth(mappedReq, "/register");
+      const raw = (await res.json()) as Record<string, unknown>;
+      if (!res.ok) return json(raw, res.status);
+      return json(
+        {
+          token: raw.access_token ?? null,
+          user: raw.user ?? null,
+          verification_required: Boolean(raw.verification_required),
+          message: raw.message,
+        },
+        res.status,
+      );
+    }
+    if (path === "/api/auth/login" && request.method === "POST") {
+      const res = await handleSupabaseAuth(request, "/login");
+      const raw = (await res.json()) as Record<string, unknown>;
+      if (!res.ok) return json(raw, res.status);
+      return json({ token: raw.access_token, user: raw.user }, res.status);
+    }
+
+    // External CricketData Live Feed (server-cached, quota-aware, zero exposed keys)
+    if (path === "/api/live/cricket" && request.method === "GET") {
+      return json(await getLiveCricketPayload());
+    }
+    const extDetailMatch = path.match(/^\/api\/live\/cricket\/([^/]+)$/);
+    if (extDetailMatch && request.method === "GET") {
+      const upstream = await fetchUpstreamJson(
+        `/api/live/cricket/${encodeURIComponent(decodeURIComponent(extDetailMatch[1]!))}`,
+      );
+      if (upstream.ok) return json(upstream.data);
+      return json({ error: { code: "NOT_FOUND", message: "External match not found." } }, 404);
+    }
+
+    // Authorized Video Config & Historical Replays (proxied to KRIKBUZZ 2.0 backend)
+    if (path === "/api/video-config" && request.method === "GET") {
+      const upstream = await fetchUpstreamJson(`/api/video-config${url.search}`);
+      if (upstream.ok) return json(upstream.data);
+      return json({
+        provider: "none",
+        stream_type: "none",
+        playback_status: "unavailable",
+        embed_url: null,
+        watch_url: null,
+        synchronized: false,
+        feeds: [],
+      });
+    }
+    if (path === "/api/replays" && request.method === "GET") {
+      const upstream = await fetchUpstreamJson("/api/replays");
+      return json(upstream.ok && Array.isArray(upstream.data) ? upstream.data : []);
+    }
+    const replayBallsMatch = path.match(/^\/api\/replays\/([^/]+)\/balls$/);
+    if (replayBallsMatch && request.method === "GET") {
+      const upstream = await fetchUpstreamJson(
+        `/api/replays/${encodeURIComponent(decodeURIComponent(replayBallsMatch[1]!))}/balls${url.search}`,
+      );
+      return json(upstream.ok && Array.isArray(upstream.data) ? upstream.data : []);
+    }
+    const replayControlMatch = path.match(/^\/api\/replays\/([^/]+)\/control$/);
+    if (replayControlMatch && request.method === "POST") {
+      const body = await readJsonBody<Record<string, unknown>>(request);
+      const upstream = await fetchUpstreamJson(
+        `/api/replays/${encodeURIComponent(decodeURIComponent(replayControlMatch[1]!))}/control`,
+        { method: "POST", body, authHeader: request.headers.get("authorization") },
+      );
+      return json(
+        upstream.data ?? { error: { code: "UPSTREAM_ERROR", message: "Unavailable" } },
+        upstream.status,
+      );
+    }
+    const replayGetMatch = path.match(/^\/api\/replays\/([^/]+)$/);
+    if (replayGetMatch && request.method === "GET") {
+      const upstream = await fetchUpstreamJson(
+        `/api/replays/${encodeURIComponent(decodeURIComponent(replayGetMatch[1]!))}`,
+      );
+      if (upstream.ok) return json(upstream.data);
+      return json({ error: { code: "NOT_FOUND", message: "Replay not found." } }, 404);
+    }
+
+    // Strict Hackathon Match Contract Routes (proxied server-side, zero CORS issues)
+    if (path === "/api/matches" && request.method === "GET") {
+      const upstream = await fetchUpstreamJson("/api/matches");
+      if (upstream.ok && Array.isArray(upstream.data)) {
+        return json(upstream.data);
+      }
+      return json([]);
+    }
+
+    // Match Pulse, Recorded Reactions & Match-Specific Live Fan Voting (zero fabricated counts, cycle-scoped, rate-limited)
+    const matchPulseRoute = path.match(/^\/api\/matches\/([^/]+)\/pulse$/);
+    if (matchPulseRoute && request.method === "GET") {
+      const matchId = decodeURIComponent(matchPulseRoute[1]!);
+      const cycleId = url.searchParams.get("cycleId") || null;
+      return json(buildPulseResponse(matchId, cycleId));
+    }
+    const matchReactionsRoute = path.match(/^\/api\/matches\/([^/]+)\/reactions$/);
+    if (matchReactionsRoute && request.method === "POST") {
+      const matchId = decodeURIComponent(matchReactionsRoute[1]!);
+      const body = await readJsonBody<{
+        reaction?: string;
+        cycleId?: string | null;
+        matchStatus?: string | null;
+      }>(request);
+      const reaction = String(body?.reaction ?? "")
+        .trim()
+        .toLowerCase();
+      const cycleId = body?.cycleId ? String(body.cycleId).trim() : null;
+      const matchStatus = body?.matchStatus ? String(body.matchStatus).trim().toUpperCase() : "";
+      if (matchStatus === "COMPLETED") {
+        return json(
+          {
+            error: {
+              code: "MATCH_COMPLETED",
+              message: "Reactions are closed because this match has ended.",
+            },
+          },
+          409,
+        );
+      }
+      if (!VALID_REACTIONS.has(reaction)) {
+        return json(
+          { error: { code: "INVALID_REACTION", message: "Unsupported reaction type." } },
+          400,
+        );
+      }
+      const clientIp =
+        request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+        request.headers.get("x-real-ip") ||
+        "local";
+      const rateKey = `${clientIp}:${matchId}`;
+      const now = Date.now();
+      const recent = (reactionRateBuckets.get(rateKey) ?? []).filter(
+        (ts) => now - ts < REACTION_RATE_WINDOW_MS,
+      );
+      if (recent.length >= REACTION_RATE_LIMIT_MAX) {
+        return json(
+          {
+            error: {
+              code: "RATE_LIMITED",
+              message: "Reaction rate limit reached. Please wait a few seconds.",
+            },
+          },
+          429,
+        );
+      }
+      recent.push(now);
+      reactionRateBuckets.set(rateKey, recent);
+      const key = scopeKey(matchId, cycleId);
+      const counts = getOrCreateReactionCounts(key);
+      counts[reaction] = (counts[reaction] ?? 0) + 1;
+      const labelMap: Record<string, string> = {
+        six: "Fan reacted SIX!",
+        four: "Fan reacted FOUR!",
+        wicket: "Fan reacted WICKET!",
+        amazing: "Fan reacted AMAZING!",
+        pressure: "Fan reacted PRESSURE!",
+        comeback: "Fan reacted COMEBACK!",
+      };
+      pushPulseActivity(key, "reaction", labelMap[reaction] ?? `Fan reacted ${reaction}`);
+      return json(buildPulseResponse(matchId, cycleId));
+    }
+
+    const matchPollsRoute = path.match(/^\/api\/matches\/([^/]+)\/polls$/);
+    if (matchPollsRoute && request.method === "GET") {
+      const matchId = decodeURIComponent(matchPollsRoute[1]!);
+      const cycleId = url.searchParams.get("cycleId") || null;
+      const token = getBearerToken(request);
+      let voterKey: string | null = null;
+      if (token) {
+        const sb = getSupabaseEnv();
+        if (sb.url && sb.anonKey) {
+          const resolved = await resolveAuthenticatedUser(sb, token);
+          if (resolved.ok && resolved.user?.id) voterKey = resolved.user.id;
+        }
+      }
+      const list = getOrSeedPollsForMatch(matchId, cycleId);
+      return json({
+        matchId,
+        cycleId,
+        persisted: false,
+        polls: list.map((p) => serializePoll(p, voterKey)),
+      });
+    }
+
+    const matchPollVoteRoute = path.match(/^\/api\/matches\/([^/]+)\/polls\/([^/]+)\/vote$/);
+    if (matchPollVoteRoute && request.method === "POST") {
+      const token = getBearerToken(request);
+      if (!token) {
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Sign in to vote in live polls." } },
+          401,
+        );
+      }
+      const sb = getSupabaseEnv();
+      if (!sb.url || !sb.anonKey) {
+        return json(
+          { error: { code: "AUTH_UNAVAILABLE", message: "Authentication service unavailable." } },
+          503,
+        );
+      }
+      const resolved = await resolveAuthenticatedUser(sb, token);
+      if (!resolved.ok || !resolved.user?.id) {
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Valid session required to vote." } },
+          401,
+        );
+      }
+      const matchId = decodeURIComponent(matchPollVoteRoute[1]!);
+      const pollId = decodeURIComponent(matchPollVoteRoute[2]!);
+      const body = await readJsonBody<{
+        optionId?: string;
+        cycleId?: string | null;
+        matchStatus?: string | null;
+      }>(request);
+      const cycleId = body?.cycleId ? String(body.cycleId).trim() : null;
+      const matchStatus = body?.matchStatus ? String(body.matchStatus).trim().toUpperCase() : "";
+      if (matchStatus === "COMPLETED") {
+        return json(
+          { error: { code: "POLL_CLOSED", message: "Voting closes when the match completes." } },
+          409,
+        );
+      }
+      const list = getOrSeedPollsForMatch(matchId, cycleId);
+      const poll = list.find((p) => p.id === pollId);
+      if (!poll) {
+        return json({ error: { code: "NOT_FOUND", message: "Poll not found." } }, 404);
+      }
+      if (poll.status !== "open") {
+        return json(
+          { error: { code: "POLL_CLOSED", message: "This poll is already closed." } },
+          409,
+        );
+      }
+      const optionId = String(body?.optionId ?? "").trim();
+      const option = poll.options.find((o) => o.id === optionId);
+      if (!option) {
+        return json({ error: { code: "VALIDATION_ERROR", message: "Invalid poll option." } }, 400);
+      }
+      if (poll.voters.has(resolved.user.id)) {
+        return json(
+          { error: { code: "ALREADY_VOTED", message: "You have already voted in this poll." } },
+          409,
+        );
+      }
+      poll.voters.set(resolved.user.id, optionId);
+      option.votes += 1;
+      pushPulseActivity(
+        scopeKey(matchId, cycleId),
+        "vote",
+        `Vote cast for "${option.label}" in live poll`,
+      );
+      return json({
+        ok: true,
+        persisted: false,
+        poll: serializePoll(poll, resolved.user.id),
+      });
+    }
+
+    if (path === "/api/v1/admin/polls" && request.method === "POST") {
+      const sb = getSupabaseEnv();
+      const token = getBearerToken(request);
+      if (!token) {
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Administrator authentication required." } },
+          401,
+        );
+      }
+      const resolved = sb.url && sb.anonKey ? await resolveAuthenticatedUser(sb, token) : null;
+      const isAdmin = Boolean(
+        resolved?.ok && resolved.user?.roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN"),
+      );
+      if (!isAdmin) {
+        return json(
+          { error: { code: "FORBIDDEN", message: "Administrator privileges required." } },
+          403,
+        );
+      }
+      const body = await readJsonBody<{
+        matchId?: string;
+        cycleId?: string | null;
+        question?: string;
+        options?: string[];
+        trigger?: string;
+        closingCondition?: string;
+      }>(request);
+      const matchId = String(body?.matchId ?? "demo").trim() || "demo";
+      const cycleId = body?.cycleId ? String(body.cycleId).trim() : null;
+      const question = String(body?.question ?? "").trim();
+      const rawOptions = Array.isArray(body?.options)
+        ? body.options.map((o) => String(o ?? "").trim()).filter(Boolean)
+        : [];
+      if (question.length < 5 || question.length > 200) {
+        return json(
+          {
+            error: {
+              code: "VALIDATION_ERROR",
+              message: "Poll question must be 5–200 characters.",
+            },
+          },
+          400,
+        );
+      }
+      if (rawOptions.length < 2 || rawOptions.length > 6) {
+        return json(
+          {
+            error: {
+              code: "VALIDATION_ERROR",
+              message: "Provide between 2 and 6 poll options.",
+            },
+          },
+          400,
+        );
+      }
+      const key = scopeKey(matchId, cycleId);
+      const list = getOrSeedPollsForMatch(matchId, cycleId);
+      const newPoll: ServerMatchPoll = {
+        id: `poll-${randomUUID().slice(0, 8)}`,
+        matchId,
+        cycleId,
+        question,
+        status: "open",
+        trigger: String(body?.trigger ?? "Admin live poll").trim() || "Admin live poll",
+        closingCondition:
+          String(body?.closingCondition ?? "Closes by admin or match end").trim() ||
+          "Closes by admin or match end",
+        options: rawOptions.map((label, idx) => ({
+          id: `opt-${idx + 1}-${randomUUID().slice(0, 4)}`,
+          label,
+          votes: 0,
+        })),
+        voters: new Map(),
+        createdAt: new Date().toISOString(),
+        closedAt: null,
+      };
+      list.unshift(newPoll);
+      serverPollsByMatch.set(key, list);
+      pushPulseActivity(key, "poll", `New live poll opened: "${question}"`);
+      return json({ ok: true, persisted: false, poll: serializePoll(newPoll, null) }, 201);
+    }
+
+    const adminClosePollRoute = path.match(/^\/api\/v1\/admin\/polls\/([^/]+)\/close$/);
+    if (adminClosePollRoute && request.method === "POST") {
+      const sb = getSupabaseEnv();
+      const token = getBearerToken(request);
+      if (!token) {
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Administrator authentication required." } },
+          401,
+        );
+      }
+      const resolved = sb.url && sb.anonKey ? await resolveAuthenticatedUser(sb, token) : null;
+      const isAdmin = Boolean(
+        resolved?.ok && resolved.user?.roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN"),
+      );
+      if (!isAdmin) {
+        return json(
+          { error: { code: "FORBIDDEN", message: "Administrator privileges required." } },
+          403,
+        );
+      }
+      const targetPollId = decodeURIComponent(adminClosePollRoute[1]!);
+      let found: ServerMatchPoll | null = null;
+      for (const pollsList of serverPollsByMatch.values()) {
+        const matchPoll = pollsList.find((p) => p.id === targetPollId);
+        if (matchPoll) {
+          matchPoll.status = "closed";
+          matchPoll.closedAt = new Date().toISOString();
+          found = matchPoll;
+          break;
+        }
+      }
+      if (!found) {
+        return json({ error: { code: "NOT_FOUND", message: "Poll not found." } }, 404);
+      }
+      return json({ ok: true, persisted: false, poll: serializePoll(found, null) });
+    }
+
+    const matchBallsRoute = path.match(/^\/api\/matches\/([^/]+)\/balls$/);
+    if (matchBallsRoute && request.method === "GET") {
+      const matchId = decodeURIComponent(matchBallsRoute[1]!);
+      const since = Math.max(0, Number.parseInt(url.searchParams.get("since") || "0", 10) || 0);
+      const upstream = await fetchUpstreamJson(
+        `/api/matches/${encodeURIComponent(matchId)}/balls?since=${since}`,
+      );
+      const rawBalls = Array.isArray(upstream.data)
+        ? upstream.data
+        : upstream.data &&
+            typeof upstream.data === "object" &&
+            Array.isArray((upstream.data as { balls?: unknown[] }).balls)
+          ? (upstream.data as { balls: unknown[] }).balls
+          : [];
+      const sorted = [...rawBalls]
+        .filter((b): b is Record<string, unknown> => Boolean(b && typeof b === "object"))
+        .filter((b) => Number(b.seq ?? 0) > since)
+        .sort((a, b) => Number(a.seq ?? 0) - Number(b.seq ?? 0));
+      return json({ balls: sorted });
+    }
+    const matchLeaderboardRoute = path.match(/^\/api\/matches\/([^/]+)\/leaderboard$/);
+    if (matchLeaderboardRoute && request.method === "GET") {
+      const matchId = decodeURIComponent(matchLeaderboardRoute[1]!);
+      const upstream = await fetchUpstreamJson(
+        `/api/matches/${encodeURIComponent(matchId)}/leaderboard`,
+      );
+      if (upstream.ok && Array.isArray(upstream.data)) return json(upstream.data);
+      return json([]);
+    }
+    const matchAskRoute = path.match(/^\/api\/matches\/([^/]+)\/ask$/);
+    if (matchAskRoute && request.method === "POST") {
+      const matchId = decodeURIComponent(matchAskRoute[1]!);
+      const body = await readJsonBody<{ question?: string }>(request);
+      const question = String(body.question ?? "").trim();
+      if (!question) {
+        return json({ error: { code: "VALIDATION_ERROR", message: "Question is required." } }, 400);
+      }
+      const upstream = await fetchUpstreamJson(`/api/matches/${encodeURIComponent(matchId)}/ask`, {
+        method: "POST",
+        body: { question },
+        timeoutMs: 15_000,
+      });
+      if (upstream.ok && upstream.data && typeof upstream.data === "object") {
+        const upObj = upstream.data as Record<string, unknown>;
+        const rawAnswer = String(upObj.answer ?? "");
+        // Clean up technical upstream error phrasing if LLM provider threw UnsupportedProtocol
+        const cleaned = rawAnswer.includes("UnsupportedProtocol")
+          ? rawAnswer.replace(/^AI provider unavailable \(UnsupportedProtocol\)\.\s*/i, "")
+          : rawAnswer;
+        return json({
+          answer: cleaned || "Match details are temporarily unavailable.",
+          grounded: true,
+          source: String(upObj.source ?? "match-grounded"),
+        });
+      }
+      const fallback = deterministicCricketVoiceAnswer({ question });
+      return json({
+        answer: fallback.answer,
+        grounded: true,
+        source: "deterministic-fallback",
+      });
+    }
+    const matchPredictRoute = path.match(/^\/api\/matches\/([^/]+)\/predictions$/);
+    if (matchPredictRoute && request.method === "POST") {
+      const token = getBearerToken(request);
+      if (!token) {
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Sign in to submit predictions." } },
+          401,
+        );
+      }
+      const body = await readJsonBody<{ innings?: number; over?: number; bucket?: string }>(
+        request,
+      );
+      if (!["0-5", "6-10", "11+"].includes(String(body.bucket ?? ""))) {
+        return json(
+          {
+            error: {
+              code: "VALIDATION_ERROR",
+              message: "Bucket must be one of: 0-5, 6-10, 11+.",
+            },
+          },
+          400,
+        );
+      }
+      const matchId = decodeURIComponent(matchPredictRoute[1]!);
+      const upstream = await fetchUpstreamJson(
+        `/api/matches/${encodeURIComponent(matchId)}/predictions`,
+        { method: "POST", body, authHeader: `Bearer ${token}` },
+      );
+      return json(
+        upstream.data ?? { error: { code: "UPSTREAM_ERROR", message: "Prediction unavailable." } },
+        upstream.status,
+      );
+    }
+    const matchChatRoute = path.match(/^\/api\/matches\/([^/]+)\/chat$/);
+    if (matchChatRoute && request.method === "POST") {
+      const token = getBearerToken(request);
+      if (!token) {
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Sign in to send chat messages." } },
+          401,
+        );
+      }
+      const body = await readJsonBody<{ text?: string; message?: string }>(request);
+      const text = String(body.text ?? body.message ?? "").trim();
+      if (!text || text.length > 500) {
+        return json(
+          { error: { code: "VALIDATION_ERROR", message: "Message must be 1–500 characters." } },
+          400,
+        );
+      }
+      const mod = passesFallbackModeration(text);
+      if (!mod.allowed) {
+        return json({ error: { code: "MODERATION_BLOCKED", message: mod.reason } }, 422);
+      }
+      if (!checkChatRateLimit(token.slice(-16))) {
+        return json(
+          {
+            error: {
+              code: "RATE_LIMITED",
+              message: "Rate limit exceeded: maximum 5 messages per 10 seconds.",
+            },
+          },
+          429,
+        );
+      }
+      const matchId = decodeURIComponent(matchChatRoute[1]!);
+      const upstream = await fetchUpstreamJson(`/api/matches/${encodeURIComponent(matchId)}/chat`, {
+        method: "POST",
+        body: { text, message: text },
+        authHeader: `Bearer ${token}`,
+      });
+      return json(
+        upstream.data ?? { error: { code: "UPSTREAM_ERROR", message: "Chat unavailable." } },
+        upstream.status,
+      );
+    }
+    const matchSimulateRoute = path.match(/^\/api\/matches\/([^/]+)\/simulate$/);
+    if (matchSimulateRoute && request.method === "POST") {
+      const sb = getSupabaseEnv();
+      const token = getBearerToken(request);
+      if (!token) {
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Administrator authentication required." } },
+          401,
+        );
+      }
+      const resolved = sb.url && sb.anonKey ? await resolveAuthenticatedUser(sb, token) : null;
+      const isAdmin = Boolean(
+        resolved?.ok && resolved.user?.roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN"),
+      );
+      if (!isAdmin) {
+        return json(
+          { error: { code: "FORBIDDEN", message: "Administrator privileges required." } },
+          403,
+        );
+      }
+      const body = await readJsonBody<Record<string, unknown>>(request);
+      const matchId = decodeURIComponent(matchSimulateRoute[1]!);
+      const upstream = await fetchUpstreamJson(
+        `/api/matches/${encodeURIComponent(matchId)}/simulate`,
+        { method: "POST", body, authHeader: `Bearer ${token}` },
+      );
+      return json(
+        upstream.data ?? { error: { code: "UPSTREAM_ERROR", message: "Simulation unavailable." } },
+        upstream.status,
+      );
+    }
+
+    // Restart Match & Simulation (Role-aware: admin global / fan personal practice / visitor sandbox)
+    const matchRestartRoute = path.match(/^\/api\/matches\/([^/]+)\/restart$/);
+    if (matchRestartRoute && request.method === "POST") {
+      const matchId = decodeURIComponent(matchRestartRoute[1]!);
+      const body = await readJsonBody<{ scope?: string }>(request);
+      const requestedScope = String(body?.scope ?? "auto")
+        .trim()
+        .toLowerCase();
+      const token = getBearerToken(request);
+      const sb = getSupabaseEnv();
+      const resolved =
+        token && sb.url && sb.anonKey ? await resolveAuthenticatedUser(sb, token) : null;
+      const isAuthenticatedUser = Boolean(resolved?.ok && resolved.user?.id);
+      const isAdmin = Boolean(
+        resolved?.ok && resolved.user?.roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN"),
+      );
+
+      // Strict RBAC if global restart is explicitly requested
+      if (requestedScope === "global" && !isAdmin) {
+        return json(
+          {
+            error: {
+              code: isAuthenticatedUser ? "FORBIDDEN" : "UNAUTHENTICATED",
+              message: isAuthenticatedUser
+                ? "Administrator privileges are required to restart the shared global demo match."
+                : "Sign in as an administrator to restart the shared global demo match.",
+            },
+          },
+          isAuthenticatedUser ? 403 : 401,
+        );
+      }
+
+      const restartedAt = new Date().toISOString();
+
+      // Authorized admin global restart: attempt upstream Render restart, honestly report sync status
+      if (isAdmin && (requestedScope === "global" || requestedScope === "auto")) {
+        let upstreamSynced = false;
+        let matchCycleId = `cycle-${randomUUID()}`;
+        let cycleNumber: number | undefined;
+        let lastSeq = 0;
+        let message = "Global demo match restarted to 0/0 (0.0 overs).";
+
+        const upstream = await fetchUpstreamJson(
+          `/api/matches/${encodeURIComponent(matchId)}/restart`,
+          { method: "POST", authHeader: token ? `Bearer ${token}` : null, timeoutMs: 10_000 },
+        );
+        if (upstream.ok && upstream.data && typeof upstream.data === "object") {
+          const data = upstream.data as Record<string, unknown>;
+          upstreamSynced = true;
+          if (typeof data.matchCycleId === "string" && data.matchCycleId) {
+            matchCycleId = data.matchCycleId;
+          }
+          if (typeof data.cycleNumber === "number") cycleNumber = data.cycleNumber;
+          if (typeof data.lastSeq === "number") lastSeq = data.lastSeq;
+        } else {
+          message =
+            "Restarted local simulation cycle to 0/0. Shared Render backend has not yet deployed /api/matches/demo/restart.";
+        }
+
+        const key = scopeKey(matchId, matchCycleId);
+        getOrCreateReactionCounts(key);
+        getOrSeedPollsForMatch(matchId, matchCycleId);
+        pushPulseActivity(key, "poll", "New match cycle started (0/0 · 0.0 overs)");
+
+        return json({
+          ok: true,
+          mode: "global",
+          matchId,
+          matchCycleId,
+          ...(cycleNumber !== undefined ? { cycleNumber } : {}),
+          status: "LIVE",
+          innings: 1,
+          score: 0,
+          wickets: 0,
+          overs: "0.0",
+          lastSeq,
+          upstreamSynced,
+          message,
+          restartedAt,
+        });
+      }
+
+      // Public demo visitor OR normal registered fan -> isolated personal/sandbox cycle reset
+      const mode = isAuthenticatedUser ? "personal_practice" : "sandbox";
+      const matchCycleId = `${isAuthenticatedUser ? "prac" : "sbx"}-${randomUUID()}`;
+      const key = scopeKey(matchId, matchCycleId);
+      getOrCreateReactionCounts(key);
+      getOrSeedPollsForMatch(matchId, matchCycleId);
+      pushPulseActivity(
+        key,
+        "poll",
+        mode === "personal_practice"
+          ? "Personal practice match restarted (0/0 · 0.0 overs)"
+          : "Isolated demo sandbox restarted (0/0 · 0.0 overs)",
+      );
+
+      return json({
+        ok: true,
+        mode,
+        matchId,
+        matchCycleId,
+        status: "LIVE",
+        innings: 1,
+        score: 0,
+        wickets: 0,
+        overs: "0.0",
+        lastSeq: 0,
+        upstreamSynced: false,
+        message:
+          mode === "personal_practice"
+            ? "Your personal practice simulation has restarted at 0/0 (0.0 overs). Shared global match and your earned points remain untouched."
+            : "Your isolated demo sandbox has restarted at 0/0 (0.0 overs). Live updates resume immediately.",
+        restartedAt,
+      });
     }
 
     // Isolated Demo Fan Sessions
@@ -1348,8 +2874,9 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       return await handleSupabaseAuth(request, path.slice("/api/v1/auth".length));
     }
 
-    // Production Admin RBAC guard (always fail closed unless valid admin JWT)
+    // Production Admin RBAC guard (server-verified via Supabase Auth + DB user_roles)
     if (path.startsWith("/api/v1/admin/")) {
+      const sb = getSupabaseEnv();
       const token = getBearerToken(request);
       if (!token) {
         return json(
@@ -1357,29 +2884,134 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           401,
         );
       }
-      const roles = extractJwtRoles(token);
-      if (!roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN" || r === "MODERATOR")) {
+      if (!sb.url || !sb.anonKey) {
+        return json(
+          {
+            error: { code: "SERVICE_UNAVAILABLE", message: "Authentication service unavailable." },
+          },
+          503,
+        );
+      }
+      const resolved = await resolveAuthenticatedUser(sb, token);
+      if (!resolved.ok || !resolved.user) {
+        return json(
+          { error: { code: "UNAUTHORIZED", message: "Invalid or expired session." } },
+          401,
+        );
+      }
+      if (
+        !resolved.user.roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN" || r === "MODERATOR")
+      ) {
         return json(
           { error: { code: "FORBIDDEN", message: "Administrator privileges required." } },
           403,
         );
       }
+
+      if (path === "/api/v1/admin/users" && request.method === "GET") {
+        const profilesRes = await sbRestFetch<Array<Record<string, unknown>>>(
+          sb,
+          "/profiles?select=id,email,username,display_name,avatar_initials,bio,level,points_balance,verified_email,status,created_at,updated_at&order=created_at.desc&limit=200",
+          token,
+        );
+        const rows = profilesRes.ok && Array.isArray(profilesRes.data) ? profilesRes.data : [];
+        const rolesRes = await sbRestFetch<Array<Record<string, unknown>>>(
+          sb,
+          "/user_roles?select=user_id,role",
+          token,
+        );
+        const roleMap = new Map<string, string[]>();
+        if (rolesRes.ok && Array.isArray(rolesRes.data)) {
+          for (const rr of rolesRes.data) {
+            const uidKey = String(rr.user_id ?? "");
+            const existing = roleMap.get(uidKey) ?? [];
+            existing.push(String(rr.role ?? "FAN").toUpperCase());
+            roleMap.set(uidKey, existing);
+          }
+        }
+        return json(
+          rows.map((r) => ({
+            ...r,
+            roles: roleMap.get(String(r.id ?? "")) ?? ["FAN"],
+          })),
+        );
+      }
+
+      if (
+        (path === "/api/v1/admin/analytics" || path === "/api/v1/admin/overview") &&
+        request.method === "GET"
+      ) {
+        const [profilesRes, predsRes, quizzesRes, rewardsRes] = await Promise.all([
+          sbRestFetch<Array<Record<string, unknown>>>(
+            sb,
+            "/profiles?select=id,created_at,points_balance,status&limit=500",
+            token,
+          ),
+          sbRestFetch<Array<Record<string, unknown>>>(
+            sb,
+            "/predictions?select=id,status,points_awarded,created_at&limit=1000",
+            token,
+          ),
+          sbRestFetch<Array<Record<string, unknown>>>(
+            sb,
+            "/quiz_attempts?select=id,score,completed_at&limit=1000",
+            token,
+          ),
+          sbRestFetch<Array<Record<string, unknown>>>(
+            sb,
+            "/points_transactions?select=id,tx_type,points_delta,created_at&limit=1000",
+            token,
+          ),
+        ]);
+        const profiles = profilesRes.ok && Array.isArray(profilesRes.data) ? profilesRes.data : [];
+        const preds = predsRes.ok && Array.isArray(predsRes.data) ? predsRes.data : [];
+        const quizzes = quizzesRes.ok && Array.isArray(quizzesRes.data) ? quizzesRes.data : [];
+        const txs = rewardsRes.ok && Array.isArray(rewardsRes.data) ? rewardsRes.data : [];
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const weekAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        const resolvedPreds = preds.filter(
+          (p) => p.status === "CORRECT" || p.status === "ADJACENT" || p.status === "INCORRECT",
+        );
+        const correctPreds = preds.filter((p) => p.status === "CORRECT");
+        return json({
+          total_users: profiles.length,
+          new_users_today: profiles.filter((p) => String(p.created_at ?? "").startsWith(todayIso))
+            .length,
+          new_users_week: profiles.filter((p) => {
+            const ts = Date.parse(String(p.created_at ?? ""));
+            return Number.isFinite(ts) && ts >= weekAgoMs;
+          }).length,
+          total_predictions: preds.length,
+          resolved_predictions: resolvedPreds.length,
+          prediction_accuracy:
+            resolvedPreds.length > 0
+              ? Math.round((correctPreds.length / resolvedPreds.length) * 100)
+              : null,
+          quiz_attempts: quizzes.length,
+          rewards_redeemed: txs.filter((t) => String(t.tx_type ?? "").includes("REDEEM")).length,
+          active_demo_sessions: demoSessions.size,
+          timestamp: new Date().toISOString(),
+        });
+      }
     }
 
     // Sandbox System Overview for Admin Demo Console (never exposes secrets)
     if (path === "/api/admin/system-overview" && request.method === "GET") {
+      const merged = await buildMergedServicesHealth();
       return json({
         active_demo_sessions: demoSessions.size,
-        services: buildServicesHealth().services,
+        services: merged.services,
         voice_cache_entries: voiceCache.size,
         timestamp: new Date().toISOString(),
       });
     }
 
-    // Current user profile & dashboard when authenticated via Supabase
+    // Current user profile, dashboard & preferences (real Supabase PostgreSQL via RLS)
     if (
-      (path === "/api/v1/users/me" || path === "/api/v1/users/me/dashboard") &&
-      (request.method === "GET" || (path === "/api/v1/users/me" && request.method === "PATCH"))
+      (path === "/api/v1/users/me" ||
+        path === "/api/v1/users/me/dashboard" ||
+        path === "/api/v1/users/me/preferences") &&
+      (request.method === "GET" || request.method === "PATCH")
     ) {
       const sb = getSupabaseEnv();
       const token = getBearerToken(request);
@@ -1397,13 +3029,135 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           401,
         );
       }
-      if (request.method === "PATCH") {
+      const hasCookieSession = Boolean(parseCookies(request)[SESSION_COOKIE_NAME]);
+      if (
+        request.method === "PATCH" &&
+        hasCookieSession &&
+        !hasValidCsrfForCookieMutation(request)
+      ) {
+        return json(
+          { error: { code: "FORBIDDEN", message: "Missing CSRF header for cookie mutation." } },
+          403,
+        );
+      }
+
+      const resolved = await resolveAuthenticatedUser(sb, token);
+      if (!resolved.ok || !resolved.user || !resolved.sbUser) {
+        return json(
+          {
+            error: {
+              code: resolved.errorCode ?? "INVALID_SESSION",
+              message: resolved.errorMessage ?? "Invalid or expired session.",
+            },
+          },
+          resolved.status,
+        );
+      }
+      const authUser = resolved.user;
+      const uid = authUser.id;
+
+      if (path === "/api/v1/users/me/preferences") {
+        if (request.method === "GET") {
+          const prefRes = await sbRestFetch<Array<Record<string, unknown>>>(
+            sb,
+            `/user_preferences?select=*&user_id=eq.${encodeURIComponent(uid)}&limit=1`,
+            token,
+          );
+          return json(prefRes.ok && prefRes.data?.[0] ? prefRes.data[0] : {});
+        }
+        const body = await readJsonBody<Record<string, unknown>>(request);
+        const allowedKeys = [
+          "spoiler_enabled",
+          "hide_live_scores",
+          "hide_wickets",
+          "hide_results",
+          "hide_boundaries",
+          "hide_summaries",
+          "spoiler_delay_minutes",
+          "commentary_style",
+          "commentary_language",
+          "explanation_level",
+          "connectivity_mode",
+          "timeline_delay_seconds",
+          "quiet_mode",
+        ];
+        const patch: Record<string, unknown> = { user_id: uid };
+        for (const key of allowedKeys) {
+          if (body[key] !== undefined) patch[key] = body[key];
+        }
+        const upsertRes = await sbRestFetch<Array<Record<string, unknown>>>(
+          sb,
+          "/user_preferences?on_conflict=user_id",
+          token,
+          {
+            method: "POST",
+            headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+            body: JSON.stringify(patch),
+          },
+        );
+        if (!upsertRes.ok) {
+          return json(
+            {
+              error: {
+                code: "PREFERENCES_SAVE_FAILED",
+                message: upsertRes.errorText || "Unable to save preferences.",
+              },
+            },
+            upsertRes.status >= 400 ? upsertRes.status : 400,
+          );
+        }
+        return json(upsertRes.data?.[0] ?? patch);
+      }
+
+      if (path === "/api/v1/users/me" && request.method === "PATCH") {
         const body = await readJsonBody<{
           display_name?: string;
           username?: string;
           bio?: string;
+          favourite_teams?: string[];
+          favourite_players?: string[];
         }>(request);
-        const upstream = await fetchJsonSafe(`${sb.url}/auth/v1/user`, {
+        const nextDisplay = body.display_name?.trim();
+        const nextUsername = body.username
+          ? normalizeUsername(body.username, authUser.email)
+          : undefined;
+        const dbPatch: Record<string, unknown> = {};
+        if (nextDisplay) {
+          dbPatch["display_name"] = nextDisplay.slice(0, 80);
+          dbPatch["avatar_initials"] = computeInitials(nextDisplay);
+        }
+        if (nextUsername) dbPatch["username"] = nextUsername;
+        if (body.bio !== undefined) dbPatch["bio"] = String(body.bio).slice(0, 300);
+        if (Array.isArray(body.favourite_teams)) dbPatch["favourite_teams"] = body.favourite_teams;
+        if (Array.isArray(body.favourite_players)) {
+          dbPatch["favourite_players"] = body.favourite_players;
+        }
+
+        // Update PostgreSQL public.profiles under RLS
+        const profPatchRes = await sbRestFetch<Array<Record<string, unknown>>>(
+          sb,
+          `/profiles?id=eq.${encodeURIComponent(uid)}`,
+          token,
+          {
+            method: "PATCH",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify(dbPatch),
+          },
+        );
+        if (!profPatchRes.ok && (profPatchRes.code === "23505" || profPatchRes.status === 409)) {
+          return json(
+            {
+              error: {
+                code: "USERNAME_EXISTS",
+                message: `Username "@${nextUsername}" is already taken. Please choose another.`,
+              },
+            },
+            409,
+          );
+        }
+
+        // Also sync Supabase Auth user_metadata
+        const metaSync = await fetchJsonSafe(`${sb.url}/auth/v1/user`, {
           method: "PUT",
           headers: {
             apikey: sb.anonKey,
@@ -1412,65 +3166,738 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           },
           body: JSON.stringify({
             data: {
-              ...(body.display_name
-                ? { display_name: body.display_name, full_name: body.display_name }
+              ...(nextDisplay ? { display_name: nextDisplay, full_name: nextDisplay } : {}),
+              ...(nextUsername ? { username: nextUsername } : {}),
+              ...(body.bio !== undefined ? { bio: String(body.bio).slice(0, 300) } : {}),
+              ...(Array.isArray(body.favourite_teams)
+                ? { favourite_teams: body.favourite_teams }
                 : {}),
-              ...(body.username ? { username: body.username } : {}),
-              ...(body.bio !== undefined ? { bio: body.bio } : {}),
+              ...(Array.isArray(body.favourite_players)
+                ? { favourite_players: body.favourite_players }
+                : {}),
             },
           }),
         });
-        if (!upstream.ok) {
+        if (!metaSync.ok) {
           return json(
             { error: { code: "PROFILE_UPDATE_FAILED", message: "Unable to save profile." } },
-            upstream.status >= 400 ? upstream.status : 400,
+            metaSync.status >= 400 ? metaSync.status : 400,
           );
         }
-        return json(mapSupabaseUserPayload(upstream.data));
+
+        if (profPatchRes.ok && profPatchRes.data?.[0]) {
+          return json(
+            mapProfileRowToAuthUser(profPatchRes.data[0], metaSync.data, resolved.roles ?? ["FAN"]),
+          );
+        }
+        return json({
+          ...mapSupabaseUserPayload(metaSync.data),
+          roles: resolved.roles ?? ["FAN"],
+          points_balance: authUser.points_balance,
+        });
       }
-      const upstream = await fetchJsonSafe(`${sb.url}/auth/v1/user`, {
-        headers: { apikey: sb.anonKey, authorization: `Bearer ${token}` },
+
+      if (path === "/api/v1/users/me") {
+        return json(authUser);
+      }
+
+      // Full real-time PostgreSQL dashboard scoped to auth.uid() via RLS
+      const [
+        predsRes,
+        attemptsRes,
+        quizzesRes,
+        txRes,
+        notifsRes,
+        achCatalogRes,
+        userAchRes,
+        actRes,
+        lbRes,
+      ] = await Promise.all([
+        sbRestFetch<Array<Record<string, unknown>>>(
+          sb,
+          `/predictions?select=*&user_id=eq.${encodeURIComponent(uid)}&order=submitted_at.desc`,
+          token,
+        ),
+        sbRestFetch<Array<Record<string, unknown>>>(
+          sb,
+          `/quiz_attempts?select=*&user_id=eq.${encodeURIComponent(uid)}&order=completed_at.desc`,
+          token,
+        ),
+        sbRestFetch<Array<Record<string, unknown>>>(sb, "/quizzes?select=id,title,category", token),
+        sbRestFetch<Array<Record<string, unknown>>>(
+          sb,
+          `/points_transactions?select=*&user_id=eq.${encodeURIComponent(uid)}&order=created_at.desc`,
+          token,
+        ),
+        sbRestFetch<Array<Record<string, unknown>>>(
+          sb,
+          `/notifications?select=*&or=(user_id.eq.${encodeURIComponent(uid)},user_id.is.null)&order=created_at.desc&limit=50`,
+          token,
+        ),
+        sbRestFetch<Array<Record<string, unknown>>>(sb, "/achievements?select=*", token),
+        sbRestFetch<Array<Record<string, unknown>>>(
+          sb,
+          `/user_achievements?select=*&user_id=eq.${encodeURIComponent(uid)}`,
+          token,
+        ),
+        sbRestFetch<Array<Record<string, unknown>>>(
+          sb,
+          `/user_activities?select=*&user_id=eq.${encodeURIComponent(uid)}&order=created_at.desc&limit=40`,
+          token,
+        ),
+        sbRestFetch<Array<Record<string, unknown>>>(sb, "/rpc/get_leaderboard", token, {
+          method: "POST",
+          body: JSON.stringify({ p_limit: 100 }),
+        }),
+      ]);
+
+      const quizMap = new Map<string, { title: string; category: string }>();
+      if (quizzesRes.ok && Array.isArray(quizzesRes.data)) {
+        for (const q of quizzesRes.data) {
+          quizMap.set(String(q["id"]), {
+            title: String(q["title"] ?? "Quiz"),
+            category: String(q["category"] ?? "quiz"),
+          });
+        }
+      }
+
+      const rawPredictions = predsRes.ok && Array.isArray(predsRes.data) ? predsRes.data : [];
+      const predictions = rawPredictions.map((p) => ({
+        id: String(p["id"]),
+        matchId: String(p["match_id"]),
+        matchLabel: "HBH vs CPC",
+        over: Number(p["over_number"] ?? 1),
+        bucket: String(p["predicted_bucket"] ?? "6-10"),
+        locked: Boolean(p["locked"] ?? true),
+        status: String(p["status"] ?? "LOCKED"),
+        ...(p["actual_runs"] !== null && p["actual_runs"] !== undefined
+          ? { actualRuns: Number(p["actual_runs"]) }
+          : {}),
+        ...(p["actual_bucket"] ? { actualBucket: String(p["actual_bucket"]) } : {}),
+        ...(p["points_awarded"] !== null && p["points_awarded"] !== undefined
+          ? { pointsAwarded: Number(p["points_awarded"]) }
+          : {}),
+        submittedAt: String(p["submitted_at"] ?? new Date().toISOString()),
+      }));
+
+      const rawAttempts = attemptsRes.ok && Array.isArray(attemptsRes.data) ? attemptsRes.data : [];
+      const quizAttempts = rawAttempts.map((a) => {
+        const meta = quizMap.get(String(a["quiz_id"]));
+        return {
+          id: String(a["id"]),
+          quiz_id: String(a["quiz_id"]),
+          title: meta?.title ?? String(a["quiz_id"]),
+          category: meta?.category ?? "quiz",
+          score: Number(a["score"] ?? 0),
+          correct_count: Number(a["correct_count"] ?? 0),
+          total_questions: Number(a["total_questions"] ?? 0),
+          completed_at: String(a["completed_at"] ?? new Date().toISOString()),
+        };
       });
-      if (upstream.networkError) {
+
+      const rawTxs = txRes.ok && Array.isArray(txRes.data) ? txRes.data : [];
+      const transactions = rawTxs.map((t) => ({
+        id: String(t["id"]),
+        userId: String(t["user_id"]),
+        username: authUser.username,
+        ...(t["reward_id"] ? { rewardId: String(t["reward_id"]) } : {}),
+        rewardName: String(t["reason"] ?? "XP Transaction"),
+        type: t["tx_type"] === "redeem" ? "redeem" : "earn",
+        points: Number(t["points"] ?? 0),
+        date: String(t["created_at"] ?? new Date().toISOString()).slice(0, 10),
+        verificationStatus: String(t["verification_status"] ?? "verified"),
+        ...(t["admin_notes"] ? { notes: String(t["admin_notes"]) } : {}),
+      }));
+
+      const rawNotifs = notifsRes.ok && Array.isArray(notifsRes.data) ? notifsRes.data : [];
+      const notifications = rawNotifs.map((n) => ({
+        id: String(n["id"]),
+        category: String(n["category"] ?? "match"),
+        title: String(n["title"] ?? "Update"),
+        body: String(n["body"] ?? ""),
+        spoilerBody: String(n["spoiler_body"] ?? "Hidden by Spoiler Shield"),
+        read: Boolean(n["is_read"]),
+        timestamp: String(n["created_at"] ?? new Date().toISOString()),
+        ...(n["match_id"] ? { matchId: String(n["match_id"]) } : {}),
+      }));
+
+      const userAchMap = new Map<string, { progress: number; unlocked_at: string | null }>();
+      if (userAchRes.ok && Array.isArray(userAchRes.data)) {
+        for (const ua of userAchRes.data) {
+          userAchMap.set(String(ua["achievement_id"]), {
+            progress: Number(ua["progress"] ?? 0),
+            unlocked_at: (ua["unlocked_at"] ?? null) as string | null,
+          });
+        }
+      }
+      const rawCatalog =
+        achCatalogRes.ok && Array.isArray(achCatalogRes.data) ? achCatalogRes.data : [];
+      const settledPredictions = rawPredictions.filter(
+        (p) => p["settled_at"] !== null && p["settled_at"] !== undefined,
+      );
+      const correctPredictions = settledPredictions.filter((p) => p["status"] === "CORRECT");
+      const predictionPoints = rawPredictions.reduce(
+        (sum, p) => sum + Number(p["points_awarded"] ?? 0),
+        0,
+      );
+      const quizXp = rawAttempts.reduce((sum, a) => sum + Number(a["score"] ?? 0), 0);
+      const redeemedTxs = rawTxs.filter(
+        (t) => t["tx_type"] === "redeem" && t["verification_status"] !== "rejected",
+      );
+
+      const achievements = rawCatalog.map((a) => {
+        const ua = userAchMap.get(String(a["id"]));
+        const code = String(a["code"] ?? "");
+        const target = Math.max(1, Number(a["target"] ?? 1));
+        let computedProgress = ua?.progress ?? 0;
+        if (code === "first_prediction")
+          computedProgress = Math.max(computedProgress, rawPredictions.length);
+        if (code === "quiz_champion") {
+          const perfectQuiz = rawAttempts.some(
+            (at) =>
+              Number(at["total_questions"] ?? 0) > 0 &&
+              Number(at["correct_count"] ?? 0) >= Number(at["total_questions"]),
+          );
+          if (perfectQuiz) computedProgress = Math.max(computedProgress, 1);
+        }
+        const unlocked =
+          Boolean(ua?.unlocked_at) || (ua !== undefined && computedProgress >= target);
+        return {
+          id: String(a["id"]),
+          code,
+          name: String(a["name"] ?? ""),
+          description: String(a["description"] ?? ""),
+          icon_key: String(a["icon_key"] ?? "award"),
+          progress: Math.min(target, computedProgress),
+          target,
+          unlocked,
+          unlocked_at: ua?.unlocked_at ?? null,
+        };
+      });
+
+      const rawActivities = actRes.ok && Array.isArray(actRes.data) ? actRes.data : [];
+      const activities = rawActivities.map((act) => ({
+        id: String(act["id"]),
+        type: String(act["activity_type"] ?? "account"),
+        title: String(act["title"] ?? "Activity"),
+        detail: String(act["detail"] ?? ""),
+        xp_delta: Number(act["xp_delta"] ?? 0),
+        timestamp: String(act["created_at"] ?? new Date().toISOString()),
+      }));
+
+      let leaderboardRank: number | null = null;
+      if (lbRes.ok && Array.isArray(lbRes.data)) {
+        const meRow = lbRes.data.find((r) => String(r["user_id"]) === uid);
+        if (meRow && Number(meRow["rank"]) > 0) leaderboardRank = Number(meRow["rank"]);
+      }
+
+      const authExtra = authUser as Record<string, unknown>;
+      const totalEarned = Number(authExtra["total_earned"] ?? authUser.points_balance ?? 0);
+      const totalRedeemed = Number(authExtra["total_redeemed"] ?? 0);
+      const totalXp = Number(authUser.points_balance ?? 0);
+      const accuracyPct =
+        settledPredictions.length > 0
+          ? Math.round((correctPredictions.length / settledPredictions.length) * 1000) / 10
+          : null;
+
+      const schemaNotice =
+        actRes.status === 404 || lbRes.status === 404
+          ? "Apply backend/app/database/migrations/004_supabase_auth_sync_and_rls.sql in Supabase SQL Editor to enable atomic XP/reward RPCs, activity timelines, and auto-profile triggers."
+          : undefined;
+
+      return json({
+        user: authUser,
+        profile: authUser,
+        xp_points: totalXp,
+        leaderboard_rank: leaderboardRank,
+        stats: {
+          total_xp: totalXp,
+          leaderboard_rank: leaderboardRank,
+          predictions_count: rawPredictions.length,
+          settled_predictions_count: settledPredictions.length,
+          correct_predictions: correctPredictions.length,
+          prediction_accuracy: accuracyPct,
+          prediction_points: predictionPoints,
+          quiz_attempts_count: rawAttempts.length,
+          quiz_xp: quizXp,
+          goodies_collected: redeemedTxs.length,
+          rewards_unlocked: redeemedTxs.length,
+          achievements_unlocked: achievements.filter((a) => a.unlocked).length,
+          total_earned: totalEarned,
+          total_redeemed: totalRedeemed,
+          unread_notifications: notifications.filter((n) => !n.read).length,
+        },
+        predictions,
+        quiz_attempts: quizAttempts,
+        transactions,
+        notifications,
+        achievements,
+        activities,
+        ...(schemaNotice ? { schema_notice: schemaNotice } : {}),
+      });
+    }
+
+    // Authenticated Predictions (persisted in Supabase PostgreSQL via RLS / RPC)
+    if (
+      (path === "/api/v1/predictions" ||
+        path === "/api/v1/predictions/me" ||
+        path === "/api/v1/predictions/settle") &&
+      (request.method === "GET" || request.method === "POST")
+    ) {
+      const sb = getSupabaseEnv();
+      const token = getBearerToken(request);
+      if (!sb.url || !sb.anonKey) {
         return json(
-          {
-            error: {
-              code: "SUPABASE_UNREACHABLE",
-              message: `Could not load authenticated dashboard: ${upstream.networkError}`,
-            },
-          },
-          502,
+          { error: { code: "SUPABASE_NOT_CONFIGURED", message: "Supabase not configured." } },
+          503,
         );
       }
-      if (!upstream.ok) {
+      if (!token) {
         return json(
-          { error: { code: "INVALID_SESSION", message: "Invalid or expired session." } },
+          { error: { code: "UNAUTHENTICATED", message: "Sign in to save predictions." } },
           401,
         );
       }
-      const user = mapSupabaseUserPayload(upstream.data);
-      if (path === "/api/v1/users/me") {
-        return json(user);
+      const resolved = await resolveAuthenticatedUser(sb, token);
+      if (!resolved.ok || !resolved.user) {
+        return json({ error: { code: "INVALID_SESSION", message: "Session expired." } }, 401);
       }
-      return json({
-        user,
-        profile: user,
-        xp_points: user.points_balance,
-        leaderboard_rank: null,
-        stats: {
-          total_xp: user.points_balance,
-          leaderboard_rank: null,
-          predictions_count: 0,
-          correct_predictions: 0,
-          quiz_attempts_count: 0,
-          rewards_redeemed_count: 0,
-          unread_notifications: 0,
+      const uid = resolved.user.id;
+      if (path === "/api/v1/predictions/me" && request.method === "GET") {
+        const res = await sbRestFetch<Array<Record<string, unknown>>>(
+          sb,
+          `/predictions?select=*&user_id=eq.${encodeURIComponent(uid)}&order=submitted_at.desc`,
+          token,
+        );
+        return json(res.ok && Array.isArray(res.data) ? res.data : []);
+      }
+      if (request.method === "POST") {
+        const hasCookieSession = Boolean(parseCookies(request)[SESSION_COOKIE_NAME]);
+        if (hasCookieSession && !hasValidCsrfForCookieMutation(request)) {
+          return json({ error: { code: "FORBIDDEN", message: "Missing CSRF header." } }, 403);
+        }
+        const body = await readJsonBody<{
+          match_id?: string;
+          over_number?: number;
+          bucket?: string;
+          actual_runs?: number;
+        }>(request);
+        const overNumber = Number(body.over_number);
+        const bucket = String(body.bucket ?? "");
+        if (
+          !Number.isInteger(overNumber) ||
+          overNumber < 1 ||
+          !["0-5", "6-10", "11+"].includes(bucket)
+        ) {
+          return json(
+            {
+              error: {
+                code: "VALIDATION_ERROR",
+                message: "Valid over number and bucket are required.",
+              },
+            },
+            400,
+          );
+        }
+        const rpcPayload: Record<string, unknown> = {
+          p_match_ref: String(body.match_id ?? "m1"),
+          p_over_number: overNumber,
+          p_bucket: bucket,
+          ...(typeof body.actual_runs === "number"
+            ? { p_actual_runs: Math.max(0, Math.round(body.actual_runs)) }
+            : {}),
+        };
+        const rpc = await sbRestFetch<Record<string, unknown>>(
+          sb,
+          "/rpc/submit_and_settle_prediction",
+          token,
+          { method: "POST", body: JSON.stringify(rpcPayload) },
+        );
+        if (rpc.ok && rpc.data) {
+          return json(rpc.data, path.endsWith("/settle") ? 200 : 201);
+        }
+        if (path.endsWith("/settle")) {
+          return json(
+            {
+              error: {
+                code: "MIGRATION_REQUIRED",
+                message:
+                  "Run 004_supabase_auth_sync_and_rls.sql in Supabase SQL Editor to enable atomic prediction settlement.",
+              },
+            },
+            503,
+          );
+        }
+        const matchId = await resolveDefaultMatchUuid(sb, token, body.match_id);
+        if (!matchId) {
+          return json(
+            {
+              error: {
+                code: "MATCH_NOT_FOUND",
+                message:
+                  "No active match found in Supabase. Run migration 004_supabase_auth_sync_and_rls.sql to seed demo match m1.",
+              },
+            },
+            404,
+          );
+        }
+        const insertRes = await sbRestFetch<Array<Record<string, unknown>>>(
+          sb,
+          "/predictions",
+          token,
+          {
+            method: "POST",
+            headers: { Prefer: "return=representation" },
+            body: JSON.stringify({
+              user_id: uid,
+              match_id: matchId,
+              over_number: overNumber,
+              predicted_bucket: bucket,
+              locked: true,
+              status: "LOCKED",
+            }),
+          },
+        );
+        if (insertRes.ok && insertRes.data?.[0]) return json(insertRes.data[0], 201);
+        if (insertRes.code === "23505" || insertRes.status === 409) {
+          return json(
+            {
+              error: {
+                code: "DUPLICATE_PREDICTION",
+                message: `Prediction already locked for over ${overNumber}.`,
+              },
+            },
+            409,
+          );
+        }
+        return json(
+          {
+            error: {
+              code: "PREDICTION_SAVE_FAILED",
+              message: insertRes.errorText || "Unable to save prediction.",
+            },
+          },
+          400,
+        );
+      }
+    }
+
+    // Quizzes & Quiz Attempts (persisted atomically via RPC)
+    if (path === "/api/v1/quizzes" && request.method === "GET") {
+      const sb = getSupabaseEnv();
+      if (!sb.url || !sb.anonKey) return json([]);
+      const res = await sbRestFetch<Array<Record<string, unknown>>>(
+        sb,
+        "/quizzes?select=*",
+        getBearerToken(request),
+      );
+      return json(res.ok && Array.isArray(res.data) ? res.data : []);
+    }
+    const quizAttemptMatch = path.match(/^\/api\/v1\/quizzes\/([^/]+)\/attempt$/);
+    if (quizAttemptMatch && request.method === "POST") {
+      const sb = getSupabaseEnv();
+      const token = getBearerToken(request);
+      if (!sb.url || !sb.anonKey)
+        return json(
+          { error: { code: "SUPABASE_NOT_CONFIGURED", message: "Supabase not configured." } },
+          503,
+        );
+      if (!token)
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Sign in to save quiz history." } },
+          401,
+        );
+      const hasCookieSession = Boolean(parseCookies(request)[SESSION_COOKIE_NAME]);
+      if (hasCookieSession && !hasValidCsrfForCookieMutation(request)) {
+        return json({ error: { code: "FORBIDDEN", message: "Missing CSRF header." } }, 403);
+      }
+      const quizRef = decodeURIComponent(quizAttemptMatch[1]!);
+      const body = await readJsonBody<{
+        score?: number;
+        correct_count?: number;
+        total_questions?: number;
+      }>(request);
+      const rpc = await sbRestFetch<Record<string, unknown>>(
+        sb,
+        "/rpc/submit_user_quiz_attempt",
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            p_quiz_ref: quizRef,
+            p_score: Number(body.score ?? 0),
+            p_correct_count: Number(body.correct_count ?? 0),
+            p_total_questions: Math.max(1, Number(body.total_questions ?? 1)),
+          }),
         },
-        predictions: [],
-        quiz_attempts: [],
-        transactions: [],
-        notifications: [],
+      );
+      if (rpc.ok && rpc.data) return json(rpc.data, 201);
+      if ((rpc.errorText || "").includes("ALREADY_COMPLETED")) {
+        return json(
+          {
+            error: { code: "ALREADY_COMPLETED", message: "You have already completed this quiz." },
+          },
+          409,
+        );
+      }
+      if (rpc.status === 404) {
+        return json(
+          {
+            error: {
+              code: "MIGRATION_REQUIRED",
+              message:
+                "Run 004_supabase_auth_sync_and_rls.sql in Supabase SQL Editor to enable atomic quiz XP recording.",
+            },
+          },
+          503,
+        );
+      }
+      return json(
+        {
+          error: {
+            code: "QUIZ_SAVE_FAILED",
+            message: rpc.errorText || "Unable to save quiz attempt.",
+          },
+        },
+        400,
+      );
+    }
+
+    // Polls & Votes
+    if (path === "/api/v1/polls" && request.method === "GET") {
+      const sb = getSupabaseEnv();
+      if (!sb.url || !sb.anonKey) return json([]);
+      const res = await sbRestFetch<Array<Record<string, unknown>>>(
+        sb,
+        "/polls?select=*,poll_options(*)",
+        getBearerToken(request),
+      );
+      return json(res.ok && Array.isArray(res.data) ? res.data : []);
+    }
+    const pollVoteMatch = path.match(/^\/api\/v1\/polls\/([^/]+)\/vote$/);
+    if (pollVoteMatch && request.method === "POST") {
+      const sb = getSupabaseEnv();
+      const token = getBearerToken(request);
+      if (!sb.url || !sb.anonKey)
+        return json(
+          { error: { code: "SUPABASE_NOT_CONFIGURED", message: "Supabase not configured." } },
+          503,
+        );
+      if (!token)
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Sign in to record poll votes." } },
+          401,
+        );
+      const hasCookieSession = Boolean(parseCookies(request)[SESSION_COOKIE_NAME]);
+      if (hasCookieSession && !hasValidCsrfForCookieMutation(request)) {
+        return json({ error: { code: "FORBIDDEN", message: "Missing CSRF header." } }, 403);
+      }
+      const resolved = await resolveAuthenticatedUser(sb, token);
+      if (!resolved.ok || !resolved.user)
+        return json({ error: { code: "INVALID_SESSION", message: "Session expired." } }, 401);
+      const pollId = decodeURIComponent(pollVoteMatch[1]!);
+      const body = await readJsonBody<{ option_id?: string }>(request);
+      if (
+        !body.option_id ||
+        !/^[0-9a-f-]{36}$/i.test(pollId) ||
+        !/^[0-9a-f-]{36}$/i.test(body.option_id)
+      ) {
+        return json(
+          {
+            error: { code: "DEMO_POLL", message: "Poll vote recorded locally for demo poll." },
+            local_only: true,
+          },
+          200,
+        );
+      }
+      const ins = await sbRestFetch<Array<Record<string, unknown>>>(sb, "/poll_votes", token, {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          poll_id: pollId,
+          option_id: body.option_id,
+          user_id: resolved.user.id,
+        }),
       });
+      if (ins.ok) return json(ins.data?.[0] ?? { ok: true }, 201);
+      if (ins.code === "23505" || ins.status === 409) {
+        return json(
+          { error: { code: "ALREADY_VOTED", message: "You have already voted in this poll." } },
+          409,
+        );
+      }
+      return json(
+        { error: { code: "POLL_VOTE_FAILED", message: ins.errorText || "Unable to save vote." } },
+        400,
+      );
+    }
+
+    // Rewards Catalog, Transactions & Atomic Redemption
+    if (path === "/api/v1/rewards" && request.method === "GET") {
+      const sb = getSupabaseEnv();
+      if (!sb.url || !sb.anonKey) return json([]);
+      const res = await sbRestFetch<Array<Record<string, unknown>>>(
+        sb,
+        "/reward_catalog?select=*&is_active=eq.true",
+        getBearerToken(request),
+      );
+      return json(res.ok && Array.isArray(res.data) ? res.data : []);
+    }
+    if (path === "/api/v1/rewards/transactions/me" && request.method === "GET") {
+      const sb = getSupabaseEnv();
+      const token = getBearerToken(request);
+      if (!token || !sb.url || !sb.anonKey)
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Authentication required." } },
+          401,
+        );
+      const resolved = await resolveAuthenticatedUser(sb, token);
+      if (!resolved.ok || !resolved.user)
+        return json({ error: { code: "INVALID_SESSION", message: "Session expired." } }, 401);
+      const res = await sbRestFetch<Array<Record<string, unknown>>>(
+        sb,
+        `/points_transactions?select=*&user_id=eq.${encodeURIComponent(resolved.user.id)}&order=created_at.desc`,
+        token,
+      );
+      return json(res.ok && Array.isArray(res.data) ? res.data : []);
+    }
+    if (path === "/api/v1/rewards/redeem" && request.method === "POST") {
+      const sb = getSupabaseEnv();
+      const token = getBearerToken(request);
+      if (!sb.url || !sb.anonKey)
+        return json(
+          { error: { code: "SUPABASE_NOT_CONFIGURED", message: "Supabase not configured." } },
+          503,
+        );
+      if (!token)
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Sign in to claim rewards." } },
+          401,
+        );
+      const hasCookieSession = Boolean(parseCookies(request)[SESSION_COOKIE_NAME]);
+      if (hasCookieSession && !hasValidCsrfForCookieMutation(request)) {
+        return json({ error: { code: "FORBIDDEN", message: "Missing CSRF header." } }, 403);
+      }
+      const body = await readJsonBody<{ reward_id?: string; idempotency_key?: string }>(request);
+      const idemKey =
+        request.headers.get("x-idempotency-key") ||
+        (typeof body.idempotency_key === "string" ? body.idempotency_key : null);
+      const rpc = await sbRestFetch<Record<string, unknown>>(sb, "/rpc/redeem_user_reward", token, {
+        method: "POST",
+        body: JSON.stringify({
+          p_reward_ref: String(body.reward_id ?? ""),
+          p_idempotency_key: idemKey,
+        }),
+      });
+      if (rpc.ok && rpc.data) return json(rpc.data, 200);
+      const msg = rpc.errorText || "Unable to redeem reward.";
+      if (msg.includes("INSUFFICIENT_POINTS"))
+        return json(
+          {
+            error: {
+              code: "INSUFFICIENT_POINTS",
+              message: "Insufficient points balance for this reward.",
+            },
+          },
+          400,
+        );
+      if (msg.includes("ALREADY_REDEEMED"))
+        return json(
+          {
+            error: { code: "ALREADY_REDEEMED", message: "You have already redeemed this reward." },
+          },
+          409,
+        );
+      if (msg.includes("OUT_OF_STOCK"))
+        return json(
+          { error: { code: "OUT_OF_STOCK", message: "This reward is out of stock." } },
+          409,
+        );
+      if (rpc.status === 404) {
+        return json(
+          {
+            error: {
+              code: "MIGRATION_REQUIRED",
+              message:
+                "Run 004_supabase_auth_sync_and_rls.sql in Supabase SQL Editor to enable atomic reward redemptions.",
+            },
+          },
+          503,
+        );
+      }
+      return json({ error: { code: "REDEEM_FAILED", message: msg } }, 400);
+    }
+
+    // Notifications (RLS scoped)
+    if (path === "/api/v1/notifications" && request.method === "GET") {
+      const sb = getSupabaseEnv();
+      const token = getBearerToken(request);
+      if (!token || !sb.url || !sb.anonKey)
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Authentication required." } },
+          401,
+        );
+      const resolved = await resolveAuthenticatedUser(sb, token);
+      if (!resolved.ok || !resolved.user)
+        return json({ error: { code: "INVALID_SESSION", message: "Session expired." } }, 401);
+      const res = await sbRestFetch<Array<Record<string, unknown>>>(
+        sb,
+        `/notifications?select=*&or=(user_id.eq.${encodeURIComponent(resolved.user.id)},user_id.is.null)&order=created_at.desc&limit=50`,
+        token,
+      );
+      return json(res.ok && Array.isArray(res.data) ? res.data : []);
+    }
+    const notifReadMatch = path.match(/^\/api\/v1\/notifications\/([^/]+)\/read$/);
+    if (notifReadMatch && request.method === "POST") {
+      const sb = getSupabaseEnv();
+      const token = getBearerToken(request);
+      if (!token || !sb.url || !sb.anonKey)
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Authentication required." } },
+          401,
+        );
+      const notifId = decodeURIComponent(notifReadMatch[1]!);
+      if (!/^[0-9a-f-]{36}$/i.test(notifId)) return json({ ok: true, message: "Marked read." });
+      await sbRestFetch(sb, `/notifications?id=eq.${encodeURIComponent(notifId)}`, token, {
+        method: "PATCH",
+        body: JSON.stringify({ is_read: true }),
+      });
+      return json({ ok: true, message: "Marked read." });
+    }
+    const notifDelMatch = path.match(/^\/api\/v1\/notifications\/([^/]+)$/);
+    if (notifDelMatch && request.method === "DELETE") {
+      const sb = getSupabaseEnv();
+      const token = getBearerToken(request);
+      if (!token || !sb.url || !sb.anonKey)
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Authentication required." } },
+          401,
+        );
+      const notifId = decodeURIComponent(notifDelMatch[1]!);
+      if (/^[0-9a-f-]{36}$/i.test(notifId)) {
+        await sbRestFetch(sb, `/notifications?id=eq.${encodeURIComponent(notifId)}`, token, {
+          method: "DELETE",
+        });
+      }
+      return json({ ok: true });
+    }
+
+    // Public Leaderboard (non-PII rankings from Supabase PostgreSQL RPC)
+    if (path === "/api/v1/leaderboard" && request.method === "GET") {
+      const sb = getSupabaseEnv();
+      if (!sb.url || !sb.anonKey) return json([]);
+      const url = new URL(request.url);
+      const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? 50) || 50));
+      const rpc = await sbRestFetch<Array<Record<string, unknown>>>(
+        sb,
+        "/rpc/get_leaderboard",
+        null,
+        {
+          method: "POST",
+          body: JSON.stringify({ p_limit: limit }),
+        },
+      );
+      return json(rpc.ok && Array.isArray(rpc.data) ? rpc.data : []);
     }
 
     return json(

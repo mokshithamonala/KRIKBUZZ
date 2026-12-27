@@ -1,0 +1,1654 @@
+# KRIKBUZZ LIVE 2.0 — Final Full-Stack Integration, Real-Time Synchronization, Production Readiness and Hackathon Compliance
+
+## PRIMARY OBJECTIVE
+
+Perform a complete end-to-end audit, repair, implementation and verification of our existing KRIKBUZZ LIVE application.
+
+This is NOT a request to create another frontend prototype or rebuild the application from scratch.
+
+We already have a frontend, backend, Supabase database, authentication configuration, CricketData credentials, Gemini configuration, Redis configuration, video configuration and multiple fan experiences.
+
+The objective is to transform the existing application into a genuinely functional, interconnected, persistent, real-time cricket platform.
+
+Every frontend component must communicate with its appropriate backend service. Every important action must be persisted. Every authorized user must see consistent and synchronized data.
+
+Do not leave partially integrated pages, disconnected buttons, hardcoded statistics, fake success responses, fabricated leaderboards or unfinished backend integrations.
+
+Preserve our existing professional white and emerald-green design, existing navigation, cricket experience and working features.
+
+Prioritize functionality, correctness, security, persistence and synchronization over unnecessary visual redesign.
+
+---
+
+# 1. COMPLETE REPOSITORY AND DEPLOYMENT AUDIT
+
+Before making changes, inspect the entire existing repository.
+
+Audit:
+
+- Frontend routes and components.
+- Backend routes and controllers.
+- Database models and migrations.
+- Supabase authentication.
+- Row Level Security policies.
+- Environment variable loading.
+- CricketData integration.
+- Gemini integration.
+- Redis integration.
+- WebSocket implementation.
+- Match simulator.
+- Historical replay engine.
+- Admin portal.
+- User profiles.
+- Predictions.
+- Leaderboards.
+- Chat.
+- Quiz system.
+- Polls.
+- Rewards and goodies.
+- Notifications.
+- Video player.
+- Offline functionality.
+- Deployment configuration.
+- Existing tests.
+
+Identify every feature currently using mock data, static fixtures, browser-only state, temporary in-memory storage or disconnected frontend logic.
+
+Replace production-facing mock implementations with actual backend-connected functionality.
+
+Retain explicitly labeled simulated match data only where necessary for the mandatory demo match.
+
+Do not delete existing database records or unnecessarily replace working implementations.
+
+---
+
+# 2. FIX EXTERNAL CRICKET DATA FEED — HIGHEST PRIORITY
+
+The current application displays:
+
+"External Cricket Data Feed — NOT_CONFIGURED"
+
+"Set CRICKET_API_URL and CRICKET_API_KEY on the server for live external matches."
+
+I have already supplied the required credentials.
+
+Investigate why the application is still showing NOT_CONFIGURED.
+
+Inspect the actual runtime configuration rather than assuming the credentials are missing.
+
+Check:
+
+- CRICKET_API_URL
+- CRICKET_API_BASE_URL
+- CRICKET_API_KEY
+- CRICKET_DATA_PROVIDER
+- VITE_API_URL
+- VITE_API_BASE_URL
+- VITE_WS_URL
+- VITE_WS_BASE_URL
+
+Determine the exact environment variable names consumed by the deployed backend.
+
+Resolve naming inconsistencies and support backward-compatible aliases where appropriate.
+
+For the existing CricketData integration, verify whether the expected provider base URL is:
+
+https://api.cricapi.com/v1
+
+Avoid duplicate API path segments.
+
+Check whether credentials are available in the actual server environment, not merely the frontend build environment.
+
+Never expose CRICKET_API_KEY in frontend JavaScript, public network responses or logs.
+
+Verify:
+
+1. Backend environment loading.
+2. Backend deployment availability.
+3. Provider authentication.
+4. Actual external API response.
+5. Response normalization.
+6. API quota availability.
+7. Frontend-to-backend connectivity.
+8. Frontend rendering of returned matches.
+
+Display actual external cricket matches, schedules, scores and match information wherever supported by the provider.
+
+Do not fabricate external matches, players or scores.
+
+If the provider does not supply ball-by-ball data, do not invent deliveries or pretend that periodic score snapshots are live ball events.
+
+Keep external provider data separate from the mandatory demo simulator.
+
+Implement centralized caching, request deduplication, quota-aware polling and exponential backoff.
+
+Do not send one CricketData API request per connected fan.
+
+Respect the actual free-tier API quota.
+
+Use clear service states:
+
+- Connected
+- Not configured
+- Invalid credentials
+- Rate limited
+- Temporarily unavailable
+- Cached data
+- No live matches
+
+Only show Connected after a successful runtime provider request.
+
+---
+
+# 3. FRONTEND AND BACKEND DEPLOYMENT INTEGRATION
+
+Verify the actual deployment architecture.
+
+The frontend must communicate with a functioning backend using the correct production API URL.
+
+Do not assume that deploying the frontend to Vercel automatically starts a persistent FastAPI server.
+
+The backend must support:
+
+- HTTP API requests.
+- Persistent match simulation.
+- Long-lived WebSocket connections.
+- Database access.
+- Redis access where configured.
+- External API requests.
+- AI requests.
+
+Check production HTTPS and WSS configuration.
+
+Fix:
+
+- Incorrect localhost URLs in production.
+- Incorrect relative API paths.
+- Duplicate /api prefixes.
+- Missing reverse proxies.
+- CORS configuration.
+- WebSocket upgrade failures.
+- Mixed-content errors.
+- Missing environment variables.
+- Authentication token forwarding.
+- Backend startup failures.
+
+Use a centralized typed frontend API client.
+
+Do not scatter hardcoded backend URLs across individual components.
+
+Provide clear loading, retry and unavailable states when the backend cannot be reached.
+
+If the current deployment environment cannot run the persistent backend, identify the exact deployment blocker and provide the necessary deployment configuration.
+
+Do not claim deployment success when only the frontend is working.
+
+---
+
+# 4. REAL AUTHENTICATION AND SESSION MANAGEMENT
+
+Complete actual Supabase authentication integration.
+
+Support:
+
+- Signup.
+- Signin.
+- Logout.
+- Password recovery.
+- Password reset.
+- Session restoration.
+- Token refresh.
+- Protected routes.
+
+When a user registers, create an actual Supabase Auth account and corresponding database profile.
+
+Use the authenticated Supabase user ID as the authoritative identifier.
+
+Honor the current Supabase email confirmation configuration.
+
+If email confirmation is disabled for private hackathon testing, support immediate authenticated access without incorrectly forcing the user to verify their email.
+
+If confirmation is enabled, handle the confirmation and redirect flow correctly.
+
+When the application refreshes, restore the authenticated session before rendering account-dependent pages.
+
+Automatically fetch the user's actual profile and progress.
+
+Do not replace an authenticated user with the Demo Fan account after refreshing.
+
+Do not trust user-supplied IDs or roles without server-side authorization.
+
+---
+
+# 5. REMOVE TECHNICAL STACK LABELS FROM THE USER INTERFACE
+
+The current authentication pages display technical labels such as "Supabase Auth Live."
+
+Remove unnecessary implementation details from all public-facing user pages.
+
+Users should not need to know which database, authentication provider, AI provider or backend framework powers the application.
+
+Remove public-facing labels such as:
+
+- Supabase Auth Live.
+- FastAPI backend.
+- Redis connected.
+- Gemini API configured.
+- Environment variable names.
+- Database implementation details.
+- Developer configuration instructions.
+
+Replace these with professional user-friendly messages:
+
+- Create your Fan Account.
+- Welcome Back.
+- Secure Sign In.
+- Your account is ready.
+- Unable to connect. Please try again.
+- Live scores are temporarily unavailable.
+
+Technical service diagnostics may remain inside the authorized administrator's system-health section.
+
+Never expose secret values.
+
+---
+
+# 6. ROLE-BASED HEADER AND NAVIGATION
+
+Maintain the existing navigation order:
+
+Home → Live & Schedule → Match Centre → Experiences → Leaderboard → Admin Console
+
+However, navigation visibility must depend on the authenticated role.
+
+## Normal registered fan
+
+Display:
+
+- Home
+- Live & Schedule
+- Match Centre
+- Experiences
+- Leaderboard
+- Search
+- Voice assistant
+- Notifications
+- Profile
+
+Do not display Admin Console.
+
+## Unauthenticated visitor
+
+Provide the existing public experience and clear Sign Up / Sign In actions.
+
+## Demo account
+
+Allow visitors to explore the complete demo experience, including an explicitly labeled Admin Demo Console.
+
+The Admin Demo Console must be isolated from production administration.
+
+Demo users must not be able to view private registered-user information, modify production matches, change production feature flags, alter real leaderboards or execute privileged production actions.
+
+## Actual administrator
+
+Display the complete authorized Admin Console.
+
+Enforce administrator permissions on the backend, not just by hiding frontend navigation.
+
+Directly accessing an admin URL as a normal fan must be rejected.
+
+Normal signup must always create a fan account.
+
+Never allow users to assign themselves the admin role.
+
+---
+
+# 7. AUTOMATIC USER REGISTRATION IN THE ADMIN PORTAL
+
+Whenever a new user successfully registers, automatically create their corresponding database profile and make their authorized administrative record available in the Admin Portal.
+
+Do not require manual insertion.
+
+Ensure reliable profile creation through a secure database trigger or transactional backend workflow.
+
+Profile creation must be idempotent.
+
+The admin user-management section should display actual registered users with:
+
+- Full name.
+- Username.
+- User ID.
+- Registered email where authorized.
+- Account creation date.
+- Account status.
+- Role.
+- Last recorded activity.
+- Total predictions.
+- Correct predictions.
+- Prediction points.
+- Quiz attempts.
+- Quiz XP.
+- Total earned XP.
+- Rewards unlocked.
+- Achievements.
+- Leaderboard rank.
+
+Never display passwords, access tokens, private authentication credentials or unnecessary personal information.
+
+Add:
+
+- Search.
+- Filtering.
+- Sorting.
+- Pagination.
+- User detail view.
+- Registration date filters.
+- Account status filters.
+
+New registrations should appear automatically through an authorized real-time update or immediate query invalidation.
+
+The admin portal must not rely on a hardcoded user list.
+
+---
+
+# 8. REAL USER GROWTH AND ADMIN ANALYTICS
+
+Build a genuinely functional administrative analytics dashboard.
+
+Use actual database records to calculate:
+
+- Total registered users.
+- New users today.
+- New users this week.
+- Daily registrations.
+- Weekly registrations.
+- Monthly registrations.
+- Active users.
+- Connected WebSocket clients.
+- Total predictions submitted.
+- Total predictions resolved.
+- Prediction accuracy.
+- Quiz participation.
+- Rewards earned.
+- Chat activity.
+- Match engagement.
+
+Provide appropriate charts for user growth, activity and engagement.
+
+Clearly define how active users and connected clients are calculated.
+
+Do not fabricate analytics or display invented growth percentages.
+
+If there are zero registered users or zero activities, show zero and an appropriate empty state.
+
+All charts must be based on actual aggregated records.
+
+---
+
+# 9. COMPLETE PERSONAL PROFILE INTEGRATION
+
+Each registered user must have an independent, persistent profile.
+
+A newly registered user should start with:
+
+- Total predictions: 0
+- Correct predictions: 0
+- Prediction points: 0
+- Prediction accuracy: Not available
+- Quiz attempts: 0
+- Quiz XP: 0
+- Total XP: 0
+- Goodies collected: 0
+- Rewards unlocked: 0
+- Achievements: 0
+- Leaderboard rank: Unranked
+- Recent activity: No activity yet
+
+Never inherit Demo Fan statistics.
+
+When a user participates in any experience, update the appropriate personal records.
+
+Automatically synchronize:
+
+- Profile.
+- Header avatar.
+- Predictions.
+- Leaderboard.
+- Quiz history.
+- Rewards.
+- Goodies.
+- Achievements.
+- Notifications.
+- Activity history.
+
+Persist progress across:
+
+- Page refresh.
+- Route navigation.
+- Logout and login.
+- Browser restart.
+- Different devices.
+- Backend restart.
+
+The database must be the source of truth.
+
+Do not use localStorage as the authoritative source of points, XP or rewards.
+
+---
+
+# 10. CENTRALIZED APPLICATION STATE AND SYNCHRONIZATION
+
+Implement a unified application data architecture.
+
+Use:
+
+- Persistent database as the authoritative source.
+- Backend services for business rules.
+- WebSocket events for real-time updates.
+- Frontend query cache for server data.
+- IndexedDB for offline snapshots where appropriate.
+
+Avoid independent copies of the same match or user data across different pages.
+
+All components displaying a particular match must derive their information from the same canonical match state.
+
+All components displaying a user's progress must derive information from the same authoritative user records.
+
+When an authorized action changes data, automatically update or invalidate the relevant frontend queries.
+
+Prevent stale values, conflicting statistics, duplicated records and inconsistent page states.
+
+Do not require users to manually refresh pages to see ordinary real-time updates.
+
+---
+
+# 11. ADMIN-TO-USER REAL-TIME SYNCHRONIZATION
+
+Whenever an actual authorized administrator publishes a supported configuration or content change, synchronize the appropriate changes across connected user portals.
+
+Support database-backed administration of:
+
+- Match announcements.
+- Featured matches.
+- Quiz questions.
+- Published quizzes.
+- Polls.
+- Rewards.
+- Virtual goodies.
+- Notifications.
+- Homepage featured content.
+- Match visibility.
+- Supported feature flags.
+- Match simulation controls.
+
+Use versioned configuration records, publication status and update timestamps.
+
+Implement relevant events such as:
+
+- feature_config.updated
+- announcement.published
+- quiz.published
+- poll.updated
+- reward.updated
+- match.updated
+- leaderboard.updated
+- notification.created
+
+These are additional internal event types and must not replace the official ball event contract.
+
+When an administrator publishes a quiz, connected eligible users should see the quiz without manually refreshing.
+
+When an administrator disables an existing supported feature, the appropriate user interface should update consistently.
+
+When an administrator publishes an announcement, eligible users should receive it.
+
+When an administrator updates a reward, synchronize its availability.
+
+New application functionality requiring new source code still requires a normal deployment. Do not pretend that an admin content update can deploy arbitrary new software features.
+
+Use audit logs for privileged administrative actions.
+
+---
+
+# 12. STRICT HACKATHON API CONTRACT
+
+The official problem statement specifies exact endpoints that automated tests may call.
+
+Implement and verify these exact public endpoints, even if the existing application internally uses versioned routes.
+
+Maintain backward compatibility with existing frontend routes.
+
+## Health
+
+GET /api/health
+
+Required response:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+Keep detailed dependency diagnostics on a separate endpoint.
+
+## Signup
+
+POST /api/auth/signup
+
+Request:
+
+```json
+{
+  "email": "test@example.com",
+  "password": "user-entered-password",
+  "name": "Test Fan"
+}
+```
+
+## Login
+
+POST /api/auth/login
+
+Request:
+
+```json
+{
+  "email": "test@example.com",
+  "password": "user-entered-password"
+}
+```
+
+Required successful authentication response:
+
+```json
+{
+  "token": "actual-authentication-token",
+  "user": {}
+}
+```
+
+Use actual authenticated user information.
+
+Support Bearer token authorization.
+
+Handle email confirmation requirements accurately.
+
+## Matches
+
+GET /api/matches
+
+Return actual stored matches, including the mandatory demo match.
+
+## Ball history
+
+GET /api/matches/:id/balls?since=120
+
+Required response structure:
+
+```json
+{
+  "balls": []
+}
+```
+
+Return every stored ball after the specified sequence, in ascending order.
+
+## WebSocket
+
+/ws?matchId=demo&since=120
+
+Every ball event must contain:
+
+```json
+{
+  "type": "ball",
+  "seq": 121
+}
+```
+
+Include the necessary delivery and match-state fields.
+
+## Predictions
+
+POST /api/matches/:id/predictions
+
+Request:
+
+```json
+{
+  "innings": 1,
+  "over": 5,
+  "bucket": "6-10"
+}
+```
+
+Allowed buckets:
+
+- 0-5
+- 6-10
+- 11+
+
+## Leaderboard
+
+GET /api/matches/:id/leaderboard
+
+## Chat
+
+POST /api/matches/:id/chat
+
+Request:
+
+```json
+{
+  "text": "Great delivery!"
+}
+```
+
+## Ask the Match
+
+POST /api/matches/:id/ask
+
+Request:
+
+```json
+{
+  "question": "Who is the top scorer?"
+}
+```
+
+Required response:
+
+```json
+{
+  "answer": "Answer grounded in stored match data."
+}
+```
+
+## Admin simulation
+
+POST /api/matches/:id/simulate
+
+Strictly admin-only.
+
+A normal fan must receive an authorization error.
+
+Do not break these exact contracts by using only /api/v1 routes or changing request field names.
+
+---
+
+# 13. MANDATORY ALWAYS-LIVE DEMO MATCH
+
+Maintain exactly one primary mandatory demo match with ID:
+
+demo
+
+Preserve our existing demo teams and professional presentation.
+
+The demo match must:
+
+- Start automatically when the backend service starts.
+- Begin a new match cycle at 0/0.
+- Generate at least one delivery every 3 seconds.
+- Continue independently of whether a user is viewing the match.
+- Continue when a user closes the browser.
+- Continue when a user loses mobile connectivity.
+- Complete innings correctly.
+- Complete the match correctly.
+- Loop indefinitely.
+
+Use a backend-owned simulator.
+
+Do not create separate browser-side simulators for individual users.
+
+All connected users must watch the same demo match state.
+
+Persist every delivery before broadcasting it.
+
+Use a single simulator owner or distributed lock to prevent duplicate deliveries when multiple backend workers are running.
+
+Persist the current match cycle, innings, sequence and simulator state.
+
+On backend restart, recover the last committed state safely.
+
+When a match cycle finishes, begin a new cycle without corrupting the previous cycle's predictions or results.
+
+Keep the sequence increasing across the continuous demo stream.
+
+Explicitly identify simulated cricket as simulated. Never represent fictional demo deliveries as actual external cricket results.
+
+---
+
+# 14. CORRECT CRICKET SCORE ENGINE
+
+Implement correct cricket scoring based on stored deliveries.
+
+Track:
+
+- Total runs.
+- Wickets.
+- Legal deliveries.
+- Overs.
+- Extras.
+- Current run rate.
+- Required run rate.
+- Target.
+- Remaining balls.
+- Remaining wickets.
+- Striker.
+- Non-striker.
+- Current bowler.
+- Partnerships.
+- Fall of wickets.
+- Innings status.
+- Match result.
+
+Correctly handle:
+
+- Dot balls.
+- Singles.
+- Doubles.
+- Triples.
+- Boundaries.
+- Sixes.
+- Wides.
+- No-balls.
+- Byes.
+- Leg-byes.
+- Valid dismissal types.
+- Strike rotation.
+- Over completion.
+- Innings completion.
+
+Wides and no-balls must not incorrectly increment the legal delivery count.
+
+Overs must use cricket notation.
+
+For example, 4.5 overs followed by a legal delivery becomes 5.0 overs, not 4.6.
+
+Calculate batting and bowling statistics from actual stored delivery events.
+
+Do not generate independent random statistics for different pages.
+
+---
+
+# 15. REAL-TIME WEBSOCKET FAN-OUT
+
+Implement a production-capable WebSocket hub.
+
+Use match-specific subscriptions.
+
+When a delivery is committed:
+
+1. Persist the ball.
+2. Assign its increasing sequence number.
+3. Update authoritative match state.
+4. Publish the event.
+5. Broadcast to connected subscribers.
+6. Update the relevant frontend components.
+
+Deliver each ball to every connected fan of that match within one second under the required test conditions.
+
+Test at least 50 simultaneous WebSocket clients.
+
+Measure actual fan-out latency.
+
+Do not claim sub-second performance without measurements.
+
+Use heartbeat messages and connection monitoring.
+
+Prevent memory leaks, duplicate subscriptions and orphaned connections.
+
+Support Redis pub/sub across multiple backend instances when Redis is configured.
+
+Ensure that multiple instances do not independently generate duplicate demo deliveries.
+
+---
+
+# 16. MOBILE NETWORK DISCONNECTION AND RECONNECTION
+
+This is a mandatory priority from the official problem statement.
+
+Implement robust handling of:
+
+- Mobile data disconnection.
+- Wi-Fi disconnection.
+- Switching networks.
+- Temporary server disconnection.
+- WebSocket interruption.
+- Browser backgrounding.
+- Application refresh.
+- Device sleep and wake.
+
+Persist the last successfully applied ball sequence for each match.
+
+When the connection drops:
+
+- Preserve the last known score.
+- Preserve the last known scorecard.
+- Preserve previously received commentary.
+- Display an Offline or Reconnecting indicator.
+- Display the last successful synchronization time.
+- Do not clear the scoreboard.
+- Do not reset the match to 0/0.
+- Do not generate fake live deliveries locally.
+- Do not falsely claim that the cached score is current.
+
+The server must continue generating and storing demo deliveries while the user is disconnected.
+
+When the network returns:
+
+1. Detect connectivity restoration.
+2. Reconnect using exponential backoff with jitter.
+3. Send the last successfully applied sequence.
+4. Retrieve every missed ball after that sequence.
+5. Apply missed balls in ascending sequence order.
+6. Detect and ignore duplicate events.
+7. Detect any sequence gaps.
+8. Recover missing events.
+9. Resume normal live updates.
+10. Restore the Connected status only after synchronization completes.
+
+Use the official endpoint:
+
+GET /api/matches/:id/balls?since=lastSeq
+
+And the official WebSocket:
+
+/ws?matchId=demo&since=lastSeq
+
+Implement a race-free catch-up process.
+
+Live events arriving during historical recovery must be buffered and applied after the missing historical events in the correct order.
+
+Do not lose deliveries between fetching history and subscribing to the live stream.
+
+All scorecards, commentary, charts and statistics must reflect the recovered events.
+
+---
+
+# 17. OFFLINE PWA AND CACHED SCORECARD
+
+Implement the optional PWA requirement wherever feasible.
+
+Include:
+
+- Web application manifest.
+- Service worker.
+- Installable application.
+- Offline application shell.
+- Cached public match scorecard.
+- Cached recent commentary.
+- IndexedDB match snapshots.
+- Last applied sequence persistence.
+- Offline fallback screen.
+
+When the internet is unavailable, allow users to open previously viewed match information.
+
+Clearly identify cached information.
+
+Do not cache private authenticated API responses indiscriminately.
+
+Clear or isolate account-specific cached data on logout and account switching.
+
+Predictions must not be falsely accepted offline.
+
+If a prediction cannot reach the server before the over begins, it must not be accepted retrospectively.
+
+Do not queue expired predictions.
+
+Chat drafts may be preserved locally, but do not mark messages as delivered until the server acknowledges them.
+
+---
+
+# 18. COMPLETE PREDICTION SYSTEM
+
+Implement the mandatory prediction functionality using actual backend and database records.
+
+Before an over begins, allow authenticated fans to predict the total runs bucket.
+
+Buckets:
+
+- 0-5 runs
+- 6-10 runs
+- 11+ runs
+
+Rules:
+
+- One prediction per fan per innings per over per match cycle.
+- Prediction locks when the over starts.
+- Server time and match state determine eligibility.
+- Correct bucket earns 10 points.
+- Adjacent bucket earns 3 points.
+- Non-adjacent incorrect bucket earns 0 points.
+
+Determine actual over runs from stored deliveries, including applicable extras.
+
+Handle incomplete overs and innings endings with explicit consistent rules.
+
+Score predictions exactly once.
+
+Use transactional database updates and unique constraints.
+
+Prevent duplicate point awards caused by retries or reconnects.
+
+Synchronize prediction state across:
+
+- Match Centre.
+- Personal profile.
+- My Predictions.
+- Leaderboard.
+- Admin analytics.
+- Notifications.
+
+Predictions are free fan engagement activities using virtual points only. No betting, monetary stakes or cash wagering.
+
+---
+
+# 19. REAL LEADERBOARD — NO FAKE USERS
+
+Replace all production leaderboard fixtures with actual database-backed rankings.
+
+The leaderboard must contain real eligible registered participants and their genuinely earned points.
+
+Display:
+
+- Rank.
+- Username.
+- Avatar.
+- Prediction points.
+- Correct predictions.
+- Resolved predictions.
+- Prediction accuracy.
+- Other relevant earned statistics.
+
+Calculate rankings consistently.
+
+Define deterministic tie-breaking rules.
+
+Do not display fabricated users, invented points or random rank changes.
+
+If no users have participated, display an appropriate empty state.
+
+Separate explicitly labeled demo leaderboard data from real registered-user rankings.
+
+Update rankings immediately after prediction resolution.
+
+Ensure the user's profile and leaderboard show consistent values.
+
+Admin analytics must use the same underlying prediction records.
+
+---
+
+# 20. REAL-TIME FAN CHAT AND AI MODERATION
+
+Implement actual match-specific chat.
+
+Support:
+
+- Authenticated message submission.
+- Persistent chat records.
+- Real-time message broadcast.
+- Chat history.
+- User display names.
+- Message timestamps.
+- Loading and error states.
+
+Enforce the required rate limit:
+
+5 messages per 10 seconds per user.
+
+Return HTTP 429 when the limit is exceeded.
+
+Perform AI moderation before accepting a message.
+
+Return HTTP 422 for blocked abusive messages.
+
+Do not broadcast rejected messages.
+
+Prevent duplicate message submission and unsafe HTML rendering.
+
+If the AI moderation service is unavailable, use a clearly defined safe fallback or temporarily reject messages rather than silently bypassing moderation.
+
+Store accepted messages persistently.
+
+Restore chat history after refresh and reconnection.
+
+---
+
+# 21. AI BALL-BY-BALL COMMENTARY
+
+Use the existing configured AI provider.
+
+Generate one concise commentary line for each delivery using only the available ball data and valid current match context.
+
+Do not invent:
+
+- Runs.
+- Wickets.
+- Player names.
+- Bowling speed.
+- Shot distance.
+- Stadium events.
+- Match results.
+
+AI commentary generation must never block ball persistence or WebSocket delivery.
+
+Use asynchronous commentary processing.
+
+Broadcast the ball immediately.
+
+Attach or publish commentary when it becomes available.
+
+Associate commentary with the correct match ID and ball sequence.
+
+Use deterministic factual commentary as a fallback if the AI provider fails or reaches its quota.
+
+Prevent duplicated commentary during retries.
+
+Store generated commentary persistently.
+
+Clearly distinguish AI-generated commentary where appropriate.
+
+---
+
+# 22. ASK THE MATCH — GROUNDED AI
+
+Connect Ask the Match to actual stored cricket data.
+
+Support questions such as:
+
+- Who is the top scorer?
+- What is the current run rate?
+- Who has taken the most wickets?
+- How many boundaries have been hit?
+- What happened in the previous over?
+- How many runs are required?
+- What is the current partnership?
+
+Calculate numerical answers from authoritative stored data.
+
+Use the AI model to explain verified results, not to invent statistics.
+
+Never provide future replay information that has not yet been revealed.
+
+If the required data is unavailable, clearly say that it cannot be determined from the available match information.
+
+Do not hallucinate answers.
+
+Keep Gemini credentials server-side.
+
+Verify the actual configured model and provider endpoint.
+
+Support quota-aware operation and graceful failure.
+
+---
+
+# 23. VOICE ASK THE MATCH
+
+Preserve the existing voice assistant in the header.
+
+Support:
+
+- Microphone permission handling.
+- Speech-to-text where supported.
+- Text fallback.
+- Submission to the actual Ask the Match backend.
+- Grounded answer display.
+- Optional text-to-speech.
+- Stop speaking control.
+- Mobile compatibility.
+
+Do not automatically activate the microphone.
+
+Do not require additional paid voice APIs if browser-supported functionality is sufficient.
+
+When speech recognition is unavailable, display the text input fallback.
+
+---
+
+# 24. COMPLETE MATCH CENTRE SYNCHRONIZATION
+
+Maintain the existing professional Match Centre and its sections:
+
+- Match Overview.
+- Live Centre.
+- Full Scorecard.
+- Playing XI and Squads.
+- Over Tracker.
+- Match Analytics.
+- Key Moments.
+- Ball-by-Ball Commentary.
+- Match Updates.
+
+All tabs must use the same canonical match state.
+
+When a delivery occurs:
+
+- Update the scoreboard.
+- Update the current batters.
+- Update the bowler.
+- Update over history.
+- Update commentary.
+- Update run-rate graphs.
+- Update partnerships.
+- Update wicket history.
+- Update key moments.
+- Update prediction availability.
+
+Do not show future deliveries in historical replay.
+
+Do not reset animated counters when switching tabs.
+
+Animate from previous confirmed values to new confirmed values.
+
+Display unavailable information honestly.
+
+Use actual player photographs only where legitimately available. Use appropriate placeholders otherwise.
+
+---
+
+# 25. VIDEO AND HISTORICAL REPLAY INTEGRATION
+
+Preserve the single existing authorized video configuration.
+
+Do not attach the same YouTube video to every match.
+
+Associate the configured video only with its designated historical replay or explicitly labeled demonstration viewing experience.
+
+Do not claim that the video is synchronized with a simulated match unless actual delivery-to-video timestamp mapping exists.
+
+For matches without authorized footage, display the animated cricket pitch or score-based match visualization.
+
+Keep video, external cricket data and simulated cricket clearly distinguished.
+
+Do not fabricate camera feeds.
+
+Use HLS only when a valid authorized HLS stream exists.
+
+Handle embedding restrictions and video playback errors gracefully.
+
+---
+
+# 26. QUIZ ARENA, POLLS AND FAN EXPERIENCES
+
+Connect every existing fan experience to actual backend functionality.
+
+## Quiz Arena
+
+Store:
+
+- Published quizzes.
+- Questions.
+- Answer options.
+- Correct answers.
+- User attempts.
+- Submitted answers.
+- Earned XP.
+- Completion status.
+
+Validate answers on the backend.
+
+Prevent repeated attempts from awarding duplicate XP contrary to quiz rules.
+
+## Polls
+
+Store actual polls and user votes.
+
+Enforce voting eligibility.
+
+Synchronize vote totals.
+
+## Rewards and Goodies
+
+Store:
+
+- Reward definitions.
+- Unlock requirements.
+- User reward ownership.
+- Achievement progress.
+- Earned virtual collectibles.
+
+All rewards must be based on actual user activity.
+
+## Experiences
+
+Every visible action must either work or clearly indicate why it is unavailable.
+
+Do not display fake participation counts, fake reward ownership or fabricated achievements.
+
+---
+
+# 27. NOTIFICATIONS AND INNINGS SUMMARY
+
+Implement persistent user notifications for relevant events:
+
+- Prediction resolved.
+- Points earned.
+- Quiz completed.
+- Reward unlocked.
+- Achievement earned.
+- Match announcement.
+- Wicket alerts where subscribed.
+
+Synchronize unread notification counts.
+
+Support mark-as-read and mark-all-as-read.
+
+Implement optional push notifications only after explicit user permission.
+
+If feasible, implement the optional AI innings summary.
+
+At innings completion, generate three factual highlights from stored match data.
+
+Do not invent innings statistics.
+
+Store the generated summary.
+
+---
+
+# 28. DATABASE PERSISTENCE AND DATA INTEGRITY
+
+Audit the existing Supabase PostgreSQL schema.
+
+Reuse existing tables where appropriate.
+
+Ensure persistent support for:
+
+- User profiles.
+- User roles.
+- Matches.
+- Match cycles.
+- Innings.
+- Deliveries.
+- Commentary.
+- Match state.
+- Predictions.
+- Prediction results.
+- Leaderboard records or derived rankings.
+- Chat messages.
+- Quizzes.
+- Quiz attempts.
+- Polls.
+- Votes.
+- Rewards.
+- User rewards.
+- Achievements.
+- Notifications.
+- Feature configuration.
+- Announcements.
+- Admin audit logs.
+
+Use:
+
+- Primary keys.
+- Foreign keys.
+- Unique constraints.
+- Appropriate indexes.
+- Transactions.
+- Validated data types.
+- Server-generated timestamps.
+- Idempotent operations.
+
+Prevent duplicate ball sequences.
+
+Prevent duplicate predictions.
+
+Prevent duplicate points and rewards.
+
+Use migrations that preserve existing data.
+
+Do not reset the database during deployment.
+
+Do not create duplicate profiles whenever a user logs in.
+
+---
+
+# 29. SECURITY AND ROLE ENFORCEMENT
+
+Implement actual server-side fan and admin authorization.
+
+Use secure token validation.
+
+Validate Supabase JWTs according to the project's actual signing configuration.
+
+Verify issuer, audience, expiry and signature.
+
+Do not trust a role stored in browser localStorage.
+
+Protect all privileged endpoints.
+
+Use Row Level Security where applicable.
+
+Normal users may access only their own private records.
+
+Public leaderboard information must be intentionally limited.
+
+Only authorized administrators may access appropriate user-management records.
+
+Keep demo administration isolated.
+
+Never expose:
+
+- Supabase service-role key.
+- Database password.
+- Redis password.
+- Gemini API key.
+- CricketData API key.
+- SMTP credentials.
+- Authentication tokens.
+
+Remove real secrets from example environment files and committed source code.
+
+If credentials were previously committed, identify the affected credential names and require rotation.
+
+Do not print secret values.
+
+---
+
+# 30. PROFESSIONAL FRONTEND AND MOBILE EXPERIENCE
+
+Preserve our existing white and emerald-green KRIKBUZZ design.
+
+Maintain consistent:
+
+- Typography.
+- Alignment.
+- Card spacing.
+- Navigation.
+- Button sizes.
+- Responsive grids.
+- Icon styles.
+- Scorecard presentation.
+- Match status indicators.
+
+Avoid unnecessary technical descriptions on public-facing pages.
+
+Ensure that the website works at mobile, tablet and desktop widths.
+
+Test at:
+
+- 360px
+- 390px
+- 768px
+- 1024px
+- 1440px
+- 1920px
+
+Implement:
+
+- Loading skeletons.
+- Empty states.
+- Error states.
+- Retry actions.
+- Offline states.
+- Keyboard navigation.
+- Visible focus indicators.
+- Accessible form labels.
+- Screen-reader support.
+- Reduced-motion support.
+
+Use smooth, meaningful animations without making score updates slow.
+
+The application should feel like a complete commercial-quality cricket platform, not a developer dashboard.
+
+---
+
+# 31. ENVIRONMENT VARIABLE VERIFICATION
+
+Audit all existing environment variables.
+
+Do not request credentials again if valid credentials are already configured.
+
+Verify presence and correct usage without exposing values.
+
+Inspect relevant configuration including:
+
+Frontend:
+
+- VITE_API_URL
+- VITE_API_BASE_URL
+- VITE_WS_URL
+- VITE_WS_BASE_URL
+- VITE_SUPABASE_URL
+- VITE_SUPABASE_PUBLISHABLE_KEY
+- VITE_VIDEO_PROVIDER
+- VITE_AUTHORIZED_STREAM_URL
+
+Backend:
+
+- DATABASE_URL
+- SUPABASE_URL
+- SUPABASE_SERVICE_ROLE_KEY
+- SUPABASE_JWT_SECRET or configured JWKS verification
+- REDIS_URL
+- LLM_PROVIDER
+- LLM_API_KEY
+- LLM_MODEL
+- LLM_BASE_URL
+- CRICKET_API_URL
+- CRICKET_API_BASE_URL
+- CRICKET_API_KEY
+- VIDEO_PROVIDER
+- AUTHORIZED_STREAM_URL
+- DEMO_VIDEO_URL
+- CORS_ORIGINS
+- FRONTEND_URL
+
+These are candidate existing names. Determine the actual supported names from the repository.
+
+If a required credential is genuinely missing, report only:
+
+- Variable name.
+- Which service requires it.
+- Where it must be configured.
+- Why it is required.
+
+Do not ask me to paste secret credentials into chat.
+
+Do not purchase paid services.
+
+Use existing free-tier integrations wherever possible.
+
+---
+
+# 32. MANDATORY END-TO-END TESTING
+
+Perform actual runtime testing, not only TypeScript compilation or static code inspection.
+
+## Authentication tests
+
+- Register a new user.
+- Sign in.
+- Verify profile creation.
+- Verify initial zero progress.
+- Refresh and restore session.
+- Logout and sign in again.
+- Register a second independent user.
+- Verify data isolation.
+- Verify normal fans cannot access admin APIs.
+- Verify new registration appears in the authorized Admin Portal.
+
+## Match tests
+
+- Start the backend.
+- Verify demo match exists.
+- Observe automatic delivery generation.
+- Verify delivery interval.
+- Verify legal-ball scoring.
+- Verify innings transitions.
+- Verify match looping.
+- Verify persistence after backend restart.
+
+## Realtime tests
+
+- Connect at least 50 WebSocket clients.
+- Broadcast multiple deliveries.
+- Measure delivery latency.
+- Verify every client receives the same sequence.
+- Verify no missing or duplicated deliveries.
+
+## Offline recovery tests
+
+- Connect a mobile-sized browser client.
+- Record the current sequence.
+- Disable network connectivity.
+- Allow the server to generate at least 10 deliveries.
+- Verify cached score remains visible.
+- Restore connectivity.
+- Verify all missed balls arrive in order.
+- Verify no duplicates.
+- Verify scoreboard equals authoritative backend state.
+- Repeat with page refresh and browser backgrounding.
+
+## Prediction tests
+
+- Submit valid prediction.
+- Reject duplicate prediction.
+- Reject late prediction.
+- Resolve correct bucket for 10 points.
+- Resolve adjacent bucket for 3 points.
+- Resolve incorrect bucket for 0 points.
+- Verify points awarded exactly once.
+- Verify leaderboard and profile synchronization.
+
+## Chat tests
+
+- Send valid message.
+- Verify persistence.
+- Verify realtime delivery.
+- Verify abusive message returns HTTP 422.
+- Verify sixth message within 10 seconds is rate limited.
+
+## AI tests
+
+- Generate commentary.
+- Verify commentary does not delay ball delivery.
+- Ask a factual match question.
+- Verify answer against stored data.
+- Ask for unavailable information.
+- Verify honest refusal or unavailable-data response.
+
+## Admin synchronization tests
+
+- Register a user and verify appearance in Admin Portal.
+- Publish a quiz and verify appearance in fan portal.
+- Publish an announcement and verify notification.
+- Change an existing supported feature flag and verify UI synchronization.
+- Verify user analytics update after actual activity.
+- Verify demo admin cannot modify production data.
+
+## External CricketData tests
+
+- Verify actual server environment.
+- Make a controlled provider request.
+- Verify authentication and response.
+- Render actual returned matches.
+- Verify cached responses.
+- Verify quota handling.
+- Verify provider failure state.
+
+## Deployment tests
+
+- Test actual deployed frontend.
+- Test actual deployed backend.
+- Test HTTPS API calls.
+- Test WSS connections.
+- Test mobile signup and login.
+- Test persistence across devices.
+- Test all important navigation routes.
+
+---
+
+# 33. OFFICIAL HACKATHON REQUIREMENT VERIFICATION
+
+Produce a final compliance matrix for every official requirement.
+
+M1 — Authentication and roles:
+Actual signup, login, fan/admin authorization.
+
+M2 — Live feed:
+Persistent sequenced deliveries and correct cricket scoreboard.
+
+M3 — Realtime:
+Sub-second WebSocket fan-out and ordered missed-ball recovery.
+
+M4 — Predictions:
+Correct locking, uniqueness, scoring and real leaderboard.
+
+M5 — Fan chat:
+Realtime chat, 5 messages per 10 seconds and HTTP 422 AI moderation.
+
+M6 — AI:
+Nonblocking factual commentary and grounded Ask the Match.
+
+M7 — Product quality:
+Responsive UI, accessibility, loading, empty and error states.
+
+G1 — Redis scaling:
+Cross-instance WebSocket event synchronization where configured.
+
+G2 — AI innings summary:
+Three factual innings highlights.
+
+Bonus:
+Push notifications, offline PWA scorecard and voice Ask the Match.
+
+For every requirement, provide:
+
+- Implementation status.
+- Relevant files.
+- Relevant API endpoints.
+- Test performed.
+- Actual test result.
+- Remaining blocker, if any.
+
+Use only the following status classifications:
+
+- Verified working.
+- Implemented but not runtime verified.
+- Partially implemented.
+- Blocked.
+- Not implemented.
+
+Never mark an untested feature as verified working.
+
+---
+
+# 34. FINAL DELIVERY REQUIREMENTS
+
+At the end, provide a detailed final report containing:
+
+1. Root cause of the External Cricket Data Feed NOT_CONFIGURED issue.
+2. Actual fixes applied.
+3. Frontend/backend deployment connectivity status.
+4. Supabase authentication verification.
+5. Database persistence verification.
+6. Registered-user and admin data synchronization.
+7. Role-based navigation verification.
+8. Actual external cricket data status.
+9. Demo match simulator status.
+10. WebSocket fan-out measurements.
+11. Offline and reconnect test results.
+12. Prediction and leaderboard test results.
+13. Chat moderation and rate-limit results.
+14. Gemini integration results.
+15. Quiz, rewards and profile integration results.
+16. PWA and voice assistant status.
+17. Official hackathon compliance matrix.
+18. Files changed.
+19. Database migrations applied or required.
+20. Remaining deployment steps.
+21. Missing configuration names, if any.
+
+Do not stop after generating a plan.
+
+Implement the changes in the existing repository.
+
+Do not claim that every feature works unless actual runtime evidence supports that claim.
+
+If the current environment cannot perform a particular test, explain the limitation and provide exact commands for performing that test in the deployed or local environment.
+
+The final result must be a completely integrated KRIKBUZZ LIVE application with genuine user accounts, persistent progress, real leaderboards, authorized administration, synchronized fan experiences, correct cricket scoring, reliable WebSocket delivery and robust mobile network recovery.
+
+Begin the repository audit and implementation now.

@@ -26,7 +26,7 @@ import {
   type ScheduleEntry,
 } from "@/data/cricket-schedule";
 import { getMatchResultText } from "@/data/demo-match-sequence";
-import { hackathonApi, isBackendConfigured, type LiveCricketResponse } from "@/lib/api";
+import { hackathonApi, type LiveCricketResponse } from "@/lib/api";
 import { formatOvers } from "@/lib/cricket-engine";
 import { cn } from "@/lib/utils";
 
@@ -86,7 +86,6 @@ function LiveMatchesPage() {
   const [liveFeed, setLiveFeed] = useState<LiveCricketResponse | null>(null);
 
   useEffect(() => {
-    if (!isBackendConfigured()) return;
     let cancelled = false;
     hackathonApi
       .liveCricket()
@@ -231,7 +230,7 @@ function LiveMatchesPage() {
               <div className="flex items-center gap-2.5">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#087F5B]/12 px-2.5 py-0.5 font-bold text-[#087F5B]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#C83C49] animate-pulse" />
-                  {matchState.status === "COMPLETED" ? "Completed" : "Demo Live"}
+                  {matchState.status === "COMPLETED" ? "Completed · Restarting" : "Simulated Live"}
                 </span>
                 <span className="font-medium text-[#68756F]">
                   Demo Premier League · Match 24 · T20
@@ -337,13 +336,16 @@ function LiveMatchesPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="flex items-center gap-2 text-base font-bold text-[#18231F]">
-                  <Server className="size-4 text-[#087F5B]" /> Real-World Live Scores (External
-                  Feed)
+                  <Server className="size-4 text-[#087F5B]" /> Real-World Live Scores
                 </h2>
                 <p className="mt-1 text-xs text-[#68756F]">
                   {liveFeed?.available && liveFeed.matches.length > 0
-                    ? `Connected to CricketData — showing ${liveFeed.matches.length} live/recent matches.`
-                    : "No external cricket API feed is connected in this environment. Real international scores are never fabricated."}
+                    ? `${liveFeed.freshness_label ?? "Connected"} — showing ${liveFeed.matches.length} normalized live and recent matches.`
+                    : liveFeed?.status === "rate_limited"
+                      ? "Live scores quota reached temporarily. Please check back soon."
+                      : liveFeed?.status === "no_live_matches"
+                        ? "No live international matches are currently in progress."
+                        : "Live scores are temporarily unavailable. Real international scores are never fabricated."}
                 </p>
               </div>
               <Button variant="outline" size="sm" onClick={() => setActiveTab("schedule")}>
@@ -352,13 +354,51 @@ function LiveMatchesPage() {
             </div>
             {liveFeed?.available && liveFeed.matches.length > 0 && (
               <div className="mt-4 grid gap-4 md:grid-cols-2">
-                {liveFeed.matches.map((lm) => (
+                {liveFeed.matches.slice(0, 12).map((lm) => (
                   <div key={lm.id} className="rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] p-4">
-                    <div className="text-[11px] font-bold uppercase text-[#087F5B]">
-                      {lm.match_type}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded bg-[#087F5B]/10 px-2 py-0.5 text-[11px] font-bold text-[#087F5B]">
+                        {lm.format_label ?? (lm.match_type || "MATCH")}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                          lm.normalized_status === "Live"
+                            ? "bg-[#C83C49]/12 text-[#C83C49]"
+                            : lm.normalized_status === "Completed"
+                              ? "bg-[#087F5B]/12 text-[#087F5B]"
+                              : "bg-white text-[#68756F] border border-[#E1E7E3]",
+                        )}
+                      >
+                        {lm.normalized_status ??
+                          (lm.match_ended ? "Completed" : lm.match_started ? "Live" : "Upcoming")}
+                      </span>
                     </div>
-                    <div className="mt-0.5 text-sm font-bold text-[#18231F]">{lm.name}</div>
-                    <div className="text-xs text-[#68756F]">{lm.venue}</div>
+                    <div className="mt-1.5 text-sm font-bold text-[#18231F]">
+                      {lm.short_title ?? lm.name}
+                    </div>
+                    <div className="text-[11px] text-[#68756F]">{lm.series ?? lm.venue}</div>
+                    {Array.isArray(lm.scores) && lm.scores.length > 0 ? (
+                      <div className="mt-2 space-y-0.5 text-xs font-semibold tabular-nums text-[#18231F]">
+                        {lm.scores.slice(0, 2).map((sc, idx) => (
+                          <div key={idx} className="flex items-center justify-between gap-2">
+                            <span className="truncate text-[#68756F]">{sc.inningLabel}</span>
+                            <span className="shrink-0 font-bold text-[#18231F]">
+                              {sc.runs}/{sc.wickets} ({sc.overs} ov)
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : Array.isArray(lm.score) && lm.score.length > 0 ? (
+                      <div className="mt-2 space-y-0.5 text-xs font-semibold tabular-nums text-[#18231F]">
+                        {lm.score.slice(0, 2).map((sc, idx) => (
+                          <div key={idx}>
+                            {sc.inning ? `${sc.inning}: ` : ""}
+                            {sc.r ?? 0}/{sc.w ?? 0} ({sc.o ?? 0} ov)
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                     <div className="mt-1.5 text-xs font-semibold text-[#173D32]">{lm.status}</div>
                   </div>
                 ))}
@@ -563,14 +603,49 @@ function LiveMatchesPage() {
                 </Link>
               </Button>
             </div>
-          ) : (
+          ) : null}
+
+          {(liveFeed?.matches ?? []).some((m) => m.normalized_status === "Completed") ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              {(liveFeed?.matches ?? [])
+                .filter((m) => m.normalized_status === "Completed")
+                .map((m) => (
+                  <div
+                    key={m.id}
+                    className="rounded-2xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)]"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="rounded bg-[#087F5B]/10 px-2 py-0.5 font-bold text-[#087F5B]">
+                        {m.format_label ?? m.match_type}
+                      </span>
+                      <span className="font-bold text-[#087F5B]">Completed</span>
+                    </div>
+                    <h3 className="mt-2 text-base font-bold text-[#18231F]">
+                      {m.short_title ?? m.name}
+                    </h3>
+                    <p className="text-xs text-[#68756F]">{m.series ?? m.venue}</p>
+                    {Array.isArray(m.scores) && m.scores.length > 0 ? (
+                      <div className="mt-3 space-y-1 rounded-lg bg-[#F4F7F5] p-3 text-xs font-semibold tabular-nums">
+                        {m.scores.map((sc, idx) => (
+                          <div key={idx} className="flex justify-between gap-2">
+                            <span className="text-[#68756F]">{sc.inningLabel}</span>
+                            <span className="font-bold text-[#18231F]">
+                              {sc.runs}/{sc.wickets} ({sc.overs} ov)
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    <p className="mt-2.5 text-xs font-bold text-[#173D32]">{m.status}</p>
+                  </div>
+                ))}
+            </div>
+          ) : !finalResult ? (
             <div className="rounded-2xl border border-[#E1E7E3] bg-white p-10 text-center shadow-[var(--shadow-card)]">
               <Trophy className="mx-auto size-8 text-[#D4A72C]" />
               <h3 className="mt-3 text-base font-bold text-[#18231F]">No completed results yet</h3>
               <p className="mt-1 max-w-md mx-auto text-xs text-[#68756F]">
-                The Demo Premier League Match 24 is currently in progress. Upcoming international
-                fixtures in the Dec 2026 – Jan 2027 schedule will never show fabricated completed
-                scores.
+                Completed fixtures appear here as soon as verified match results arrive.
               </p>
               <Button
                 variant="outline"
@@ -578,10 +653,10 @@ function LiveMatchesPage() {
                 className="mt-4"
                 onClick={() => setActiveTab("live")}
               >
-                Watch Demo Live
+                Watch Simulated Live
               </Button>
             </div>
-          )}
+          ) : null}
         </div>
       )}
 

@@ -23,7 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
 import { achievementBadges, FAN_LEVELS, playersCatalog } from "@/data/platform-data";
-import { ApiError, isBackendConfigured, usersApi } from "@/lib/api";
+import { ApiError, usersApi } from "@/lib/api";
 import { teams, type TeamCode } from "@/lib/demo-data";
 import { cn } from "@/lib/utils";
 
@@ -73,6 +73,10 @@ function ProfilePage() {
     predictions,
     quizzes,
     quizScores,
+    quizAttempts,
+    userAchievements,
+    dashboardStats,
+    schemaNotice,
     rewardTransactions,
     notifications,
     recentActivity,
@@ -81,6 +85,7 @@ function ProfilePage() {
     demoSessionId,
     leaderboardRank,
     accountCreatedAt,
+    refreshUserDashboard,
   } = useKrikbuzz();
 
   const activeTab: ProfileTab = search.tab ?? "overview";
@@ -131,10 +136,63 @@ function ProfilePage() {
     ),
   );
 
-  const unlockedBadges = achievementBadges.filter((b) => b.unlocked);
-  const backendReady = isBackendConfigured();
-  const quizzesCompletedCount =
-    Object.keys(quizScores).length + (isDemoAccount ? user.quizzesCompleted : 0);
+  const displayedAchievements = isDemoAccount
+    ? achievementBadges
+    : userAchievements.length > 0
+      ? userAchievements.map((a) => ({
+          id: a.id,
+          name: a.name,
+          description: a.description,
+          progress: a.progress,
+          target: a.target,
+          unlocked: a.unlocked,
+        }))
+      : achievementBadges.map((b) => ({ ...b, progress: 0, unlocked: false }));
+
+  const unlockedBadges = displayedAchievements.filter((b) => b.unlocked);
+  const totalPredictionsCount = isDemoAccount
+    ? predictions.length
+    : (dashboardStats?.predictions_count ?? predictions.length);
+  const correctPredictionsCount = isDemoAccount
+    ? predictions.filter((p) => p.status === "CORRECT").length
+    : (dashboardStats?.correct_predictions ??
+      predictions.filter((p) => p.status === "CORRECT").length);
+  const settledPredictionsCount = isDemoAccount
+    ? predictions.filter((p) => p.actualRuns !== undefined).length
+    : (dashboardStats?.settled_predictions_count ??
+      predictions.filter((p) => p.actualRuns !== undefined).length);
+  const predictionAccuracyLabel =
+    settledPredictionsCount > 0
+      ? `${
+          isDemoAccount
+            ? Math.round((correctPredictionsCount / settledPredictionsCount) * 100)
+            : (dashboardStats?.prediction_accuracy ??
+              Math.round((correctPredictionsCount / settledPredictionsCount) * 100))
+        }%`
+      : "Not available";
+  const predictionPointsCount = isDemoAccount
+    ? predictions.reduce((s, p) => s + (p.pointsAwarded ?? 0), 0)
+    : (dashboardStats?.prediction_points ??
+      predictions.reduce((s, p) => s + (p.pointsAwarded ?? 0), 0));
+  const quizzesCompletedCount = isDemoAccount
+    ? Object.keys(quizScores).length + user.quizzesCompleted
+    : (dashboardStats?.quiz_attempts_count ?? quizAttempts.length);
+  const quizXpTotal = isDemoAccount
+    ? Object.values(quizScores).reduce((s, n) => s + n, 0)
+    : (dashboardStats?.quiz_xp ?? 0);
+  const goodiesCount = isDemoAccount
+    ? rewardTransactions.filter((t) => t.type === "redeem" && t.verificationStatus !== "rejected")
+        .length
+    : (dashboardStats?.goodies_collected ?? 0);
+  const rewardsUnlockedCount = isDemoAccount
+    ? rewardTransactions.filter((t) => t.type === "redeem" && t.verificationStatus !== "rejected")
+        .length
+    : (dashboardStats?.rewards_unlocked ?? 0);
+  const accountTypeLabel = isDemoAccount
+    ? "Demo Account"
+    : user.role === "ADMIN"
+      ? "Administrator"
+      : "Registered Fan";
 
   const handleSave = async () => {
     if (!displayName.trim() || !username.trim()) {
@@ -146,24 +204,30 @@ function ProfilePage() {
       username: username.trim(),
       bio: bio.trim(),
     };
-    updateProfile(patch);
-    if (backendReady && isAuthenticated) {
+    if (isAuthenticated) {
       try {
         await usersApi.updateMe({
           display_name: patch.displayName,
           username: patch.username,
           bio: patch.bio,
+          favourite_teams: user.favouriteTeams,
+          favourite_players: user.favouritePlayers,
         });
-        toast.success("Profile saved to backend database.");
+        updateProfile(patch);
+        await refreshUserDashboard();
+        toast.success("Profile saved to Supabase database.");
         return;
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           toast.error("Sign in again to save profile changes.");
           return;
         }
+        toast.error(err instanceof Error ? err.message : "Unable to save profile.");
+        return;
       }
     }
-    toast.success("Profile updated in your isolated session.");
+    updateProfile(patch);
+    toast.success("Profile updated in your isolated demo session.");
   };
 
   return (
@@ -208,7 +272,7 @@ function ProfilePage() {
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F3EE] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#173D32]">
-                    <CheckCircle2 className="size-3" /> {user.role}
+                    <CheckCircle2 className="size-3" /> {accountTypeLabel}
                   </span>
                 )}
               </div>
@@ -230,7 +294,7 @@ function ProfilePage() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] px-4 py-3">
               <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#68756F]">
-                <Gift className="size-3 text-[#B58918]" /> XP Points
+                <Gift className="size-3 text-[#B58918]" /> Total XP
               </p>
               <AnimatedNumber
                 value={rewardBalance}
@@ -242,7 +306,7 @@ function ProfilePage() {
                 <Trophy className="size-3 text-[#087F5B]" /> Rank
               </p>
               <p className="mt-1 font-display text-3xl font-bold tabular-nums text-[#087F5B]">
-                #{leaderboardRank || "—"}
+                {leaderboardRank > 0 ? `#${leaderboardRank}` : "Unranked"}
               </p>
             </div>
             <div className="rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] px-4 py-3">
@@ -250,13 +314,13 @@ function ProfilePage() {
                 <Target className="size-3 text-[#087F5B]" /> Predictions
               </p>
               <AnimatedNumber
-                value={predictions.length}
+                value={totalPredictionsCount}
                 className="mt-1 block font-display text-3xl font-bold text-[#18231F]"
               />
             </div>
             <div className="rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] px-4 py-3">
               <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#68756F]">
-                <Star className="size-3 text-[#173D32]" /> Quizzes
+                <Star className="size-3 text-[#173D32]" /> Quiz Attempts
               </p>
               <AnimatedNumber
                 value={quizzesCompletedCount}
@@ -265,6 +329,60 @@ function ProfilePage() {
             </div>
           </div>
         </div>
+
+        {/* Detailed Personal Progress Breakdown */}
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="rounded-xl border border-[#E1E7E3] bg-white px-3.5 py-2.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#68756F]">
+              Correct Predictions
+            </p>
+            <p className="mt-0.5 font-display text-2xl font-bold text-[#18231F]">
+              {correctPredictionsCount}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#E1E7E3] bg-white px-3.5 py-2.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#68756F]">
+              Prediction Accuracy
+            </p>
+            <p className="mt-0.5 font-display text-lg font-bold text-[#18231F]">
+              {predictionAccuracyLabel}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#E1E7E3] bg-white px-3.5 py-2.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#68756F]">
+              Prediction Points
+            </p>
+            <p className="mt-0.5 font-display text-2xl font-bold text-[#087F5B]">
+              {predictionPointsCount}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#E1E7E3] bg-white px-3.5 py-2.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#68756F]">Quiz XP</p>
+            <p className="mt-0.5 font-display text-2xl font-bold text-[#087F5B]">{quizXpTotal}</p>
+          </div>
+          <div className="rounded-xl border border-[#E1E7E3] bg-white px-3.5 py-2.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#68756F]">
+              Goodies / Rewards
+            </p>
+            <p className="mt-0.5 font-display text-2xl font-bold text-[#B58918]">
+              {goodiesCount} / {rewardsUnlockedCount}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#E1E7E3] bg-white px-3.5 py-2.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#68756F]">
+              Achievements
+            </p>
+            <p className="mt-0.5 font-display text-2xl font-bold text-[#173D32]">
+              {unlockedBadges.length}
+            </p>
+          </div>
+        </div>
+
+        {isAuthenticated && schemaNotice ? (
+          <div className="mt-4 rounded-xl border border-[#D4A72C]/40 bg-[#D4A72C]/10 px-4 py-2.5 text-xs text-[#7A5B0B]">
+            <strong>Database sync note:</strong> {schemaNotice}
+          </div>
+        ) : null}
 
         <div className="mt-5 rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] p-3.5">
           <div className="mb-1.5 flex justify-between text-xs font-semibold">
@@ -326,17 +444,24 @@ function ProfilePage() {
                 View all
               </button>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {unlockedBadges.map((b) => (
-                <span
-                  key={b.id}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#087F5B]/25 bg-[#E8F3EE] px-3 py-1.5 text-xs font-semibold text-[#173D32]"
-                >
-                  <Award className="size-3.5 text-[#087F5B]" />
-                  {b.name}
-                </span>
-              ))}
-            </div>
+            {unlockedBadges.length === 0 ? (
+              <p className="text-xs text-[#68756F]">
+                No achievements unlocked yet. Lock a prediction or complete a live quiz to unlock
+                your first badge!
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {unlockedBadges.map((b) => (
+                  <span
+                    key={b.id}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#087F5B]/25 bg-[#E8F3EE] px-3 py-1.5 text-xs font-semibold text-[#173D32]"
+                  >
+                    <Award className="size-3.5 text-[#087F5B]" />
+                    {b.name}
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2 pt-2">
               <Button asChild size="sm" className="bg-[#087F5B] text-white hover:bg-[#06684A]">
                 <Link to="/rewards">Open Rewards Wallet</Link>
@@ -364,10 +489,7 @@ function ProfilePage() {
               </button>
             </div>
             {recentActivity.length === 0 ? (
-              <p className="text-xs text-[#68756F]">
-                No recorded activity yet in this account. Lock a prediction or play a quiz to get
-                started!
-              </p>
+              <p className="text-xs text-[#68756F]">No activity yet.</p>
             ) : (
               <div className="divide-y divide-[#E1E7E3]">
                 {recentActivity.slice(0, 5).map((act) => (
@@ -426,7 +548,30 @@ function ProfilePage() {
               <Link to="/quiz-arena">Enter Quiz Arena</Link>
             </Button>
           </div>
-          {Object.keys(quizScores).length === 0 ? (
+          {!isDemoAccount && quizAttempts.length > 0 ? (
+            <div className="divide-y divide-[#E1E7E3]">
+              {quizAttempts.map((attempt) => (
+                <div
+                  key={String(attempt["id"])}
+                  className="flex items-center justify-between py-3 text-sm"
+                >
+                  <div>
+                    <p className="font-bold text-[#18231F]">
+                      {String(attempt["title"] ?? attempt["quiz_id"])}
+                    </p>
+                    <p className="text-xs text-[#68756F]">
+                      {String(attempt["correct_count"] ?? 0)} /{" "}
+                      {String(attempt["total_questions"] ?? 0)} correct ·{" "}
+                      {String(attempt["completed_at"] ?? "").slice(0, 10)}
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[#087F5B]">
+                    <HelpCircle className="size-3.5" /> +{String(attempt["score"] ?? 0)} XP
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : Object.keys(quizScores).length === 0 ? (
             <p className="text-sm text-[#68756F]">
               Complete a quiz in the Quiz Arena to see your individual question scores here.
             </p>
@@ -451,7 +596,7 @@ function ProfilePage() {
         </div>
       ) : activeTab === "achievements" ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {achievementBadges.map((b) => (
+          {displayedAchievements.map((b) => (
             <div
               key={b.id}
               className={cn(
@@ -516,7 +661,7 @@ function ProfilePage() {
             Recent Activity Log
           </h3>
           {recentActivity.length === 0 ? (
-            <p className="text-sm text-[#68756F]">No recent activity recorded.</p>
+            <p className="text-sm text-[#68756F]">No activity yet.</p>
           ) : (
             <div className="divide-y divide-[#E1E7E3]">
               {recentActivity.map((act) => (

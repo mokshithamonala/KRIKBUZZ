@@ -82,7 +82,10 @@ async def generate_grounded_answer(
 
     try:
         async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
-            base_clean = settings.llm_base_url.rstrip("/")
+            raw_base = (settings.llm_base_url or "").strip().rstrip("/")
+            if raw_base and not (raw_base.startswith("https://") or raw_base.startswith("http://")):
+                raw_base = f"https://{raw_base.lstrip('/')}"
+            base_clean = raw_base
             use_openai_compat = provider in ("openai", "compatible") or (
                 provider == "gemini" and base_clean.endswith("/openai")
             )
@@ -106,7 +109,11 @@ async def generate_grounded_answer(
                 tokens = int(data.get("usage", {}).get("total_tokens", 0))
             elif provider == "gemini":
                 gem_model = settings.llm_model or "gemini-2.5-flash"
-                gem_base = base_clean if base_clean else "https://generativelanguage.googleapis.com/v1beta"
+                gem_base = (
+                    base_clean
+                    if base_clean
+                    else "https://generativelanguage.googleapis.com/v1beta"
+                )
                 resp = await client.post(
                     f"{gem_base}/models/{gem_model}:generateContent",
                     headers={"x-goog-api-key": api_key},

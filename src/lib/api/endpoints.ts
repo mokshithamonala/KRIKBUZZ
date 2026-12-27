@@ -95,6 +95,13 @@ export const authApi = {
       timeoutMs: 15_000,
     }),
 
+  resendVerification: (email: string) =>
+    gatewayRequest<{ ok: boolean; message: string }>("/api/v1/auth/resend-verification", {
+      method: "POST",
+      body: { email },
+      timeoutMs: 15_000,
+    }),
+
   updatePassword: (newPassword: string) =>
     gatewayRequest<{ ok: boolean; message: string }>("/api/v1/auth/update-password", {
       method: "POST",
@@ -114,6 +121,12 @@ export const authApi = {
     setAccessToken(session.access_token);
     return session;
   },
+
+  checkUsername: (username: string) =>
+    gatewayRequest<{ available: boolean; checked: boolean; username: string }>(
+      `/api/v1/auth/check-username?username=${encodeURIComponent(username)}`,
+      { skipAuthRefresh: true, timeoutMs: 8_000 },
+    ),
 };
 
 registerTokenRefresher(async () => {
@@ -139,9 +152,16 @@ export const usersApi = {
       body,
       includeCredentials: true,
     }),
-  getPreferences: () => apiRequest<Record<string, unknown>>("/api/v1/users/me/preferences"),
+  getPreferences: () =>
+    gatewayRequest<Record<string, unknown>>("/api/v1/users/me/preferences", {
+      includeCredentials: true,
+    }),
   updatePreferences: (body: Record<string, unknown>) =>
-    apiRequest<Record<string, unknown>>("/api/v1/users/me/preferences", { method: "PATCH", body }),
+    gatewayRequest<Record<string, unknown>>("/api/v1/users/me/preferences", {
+      method: "PATCH",
+      body,
+      includeCredentials: true,
+    }),
 };
 
 export const matchesApi = {
@@ -184,32 +204,56 @@ export const scoringApi = {
 
 export const predictionsApi = {
   mine: (matchId?: string) =>
-    apiRequest<Record<string, unknown>[]>(
+    gatewayRequest<Record<string, unknown>[]>(
       `/api/v1/predictions/me${matchId ? `?match_id=${encodeURIComponent(matchId)}` : ""}`,
+      { includeCredentials: true },
     ),
   submit: (payload: { match_id: string; over_number: number; bucket: "0-5" | "6-10" | "11+" }) =>
-    apiRequest<Record<string, unknown>>("/api/v1/predictions", { method: "POST", body: payload }),
+    gatewayRequest<Record<string, unknown>>("/api/v1/predictions", {
+      method: "POST",
+      body: payload,
+      includeCredentials: true,
+    }),
+  settle: (payload: {
+    match_id: string;
+    over_number: number;
+    bucket: "0-5" | "6-10" | "11+";
+    actual_runs: number;
+  }) =>
+    gatewayRequest<Record<string, unknown>>("/api/v1/predictions/settle", {
+      method: "POST",
+      body: payload,
+      includeCredentials: true,
+    }),
 };
 
 export const pollsApi = {
   list: (matchId?: string) =>
-    apiRequest<Record<string, unknown>[]>(
+    gatewayRequest<Record<string, unknown>[]>(
       `/api/v1/polls${matchId ? `?match_id=${encodeURIComponent(matchId)}` : ""}`,
+      { includeCredentials: true },
     ),
   vote: (pollId: string, optionId: string) =>
-    apiRequest<Record<string, unknown>>(`/api/v1/polls/${pollId}/vote`, {
+    gatewayRequest<Record<string, unknown>>(`/api/v1/polls/${pollId}/vote`, {
       method: "POST",
       body: { option_id: optionId },
+      includeCredentials: true,
     }),
 };
 
 export const quizzesApi = {
-  list: () => apiRequest<Record<string, unknown>[]>("/api/v1/quizzes"),
-  get: (quizId: string) => apiRequest<Record<string, unknown>>(`/api/v1/quizzes/${quizId}`),
-  submitAttempt: (quizId: string, answers: number[]) =>
-    apiRequest<Record<string, unknown>>(`/api/v1/quizzes/${quizId}/attempt`, {
+  list: () => gatewayRequest<Record<string, unknown>[]>("/api/v1/quizzes"),
+  get: (quizId: string) => gatewayRequest<Record<string, unknown>>(`/api/v1/quizzes/${quizId}`),
+  submitAttempt: (
+    quizId: string,
+    payload:
+      | number[]
+      | { score: number; correct_count: number; total_questions: number; answers?: number[] },
+  ) =>
+    gatewayRequest<Record<string, unknown>>(`/api/v1/quizzes/${quizId}/attempt`, {
       method: "POST",
-      body: { answers },
+      body: Array.isArray(payload) ? { answers: payload } : payload,
+      includeCredentials: true,
     }),
 };
 
@@ -233,24 +277,39 @@ export const communityApi = {
 };
 
 export const rewardsApi = {
-  catalog: () => apiRequest<Record<string, unknown>[]>("/api/v1/rewards"),
+  catalog: () => gatewayRequest<Record<string, unknown>[]>("/api/v1/rewards"),
   redeem: (rewardId: string, idempotencyKey?: string) =>
-    apiRequest<Record<string, unknown>>("/api/v1/rewards/redeem", {
+    gatewayRequest<Record<string, unknown>>("/api/v1/rewards/redeem", {
       method: "POST",
       body: { reward_id: rewardId, ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}) },
+      includeCredentials: true,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
     }),
-  transactions: () => apiRequest<Record<string, unknown>[]>("/api/v1/rewards/transactions/me"),
+  transactions: () =>
+    gatewayRequest<Record<string, unknown>[]>("/api/v1/rewards/transactions/me", {
+      includeCredentials: true,
+    }),
 };
 
 export const leaderboardApi = {
-  list: (limit = 50) => apiRequest<Record<string, unknown>[]>(`/api/v1/leaderboard?limit=${limit}`),
+  list: (limit = 50) =>
+    gatewayRequest<Record<string, unknown>[]>(`/api/v1/leaderboard?limit=${limit}`),
 };
 
 export const notificationsApi = {
-  list: () => apiRequest<Record<string, unknown>[]>("/api/v1/notifications"),
+  list: () =>
+    gatewayRequest<Record<string, unknown>[]>("/api/v1/notifications", {
+      includeCredentials: true,
+    }),
   markRead: (notifId: string) =>
-    apiRequest<{ ok: boolean; message: string }>(`/api/v1/notifications/${notifId}/read`, {
+    gatewayRequest<{ ok: boolean; message: string }>(`/api/v1/notifications/${notifId}/read`, {
       method: "POST",
+      includeCredentials: true,
+    }),
+  remove: (notifId: string) =>
+    gatewayRequest<{ ok: boolean }>(`/api/v1/notifications/${notifId}`, {
+      method: "DELETE",
+      includeCredentials: true,
     }),
 };
 
@@ -267,11 +326,36 @@ export const multicamApi = {
 };
 
 export const adminApi = {
-  overview: () => apiRequest<Record<string, unknown>>("/api/v1/admin/overview"),
-  users: () => apiRequest<Record<string, unknown>[]>("/api/v1/admin/users"),
-  reports: () => apiRequest<Record<string, unknown>[]>("/api/v1/admin/moderation/reports"),
-  anomalies: () => apiRequest<Record<string, unknown>[]>("/api/v1/admin/anomalies"),
-  aiLogs: () => apiRequest<Record<string, unknown>[]>("/api/v1/admin/ai-logs"),
-  auditLogs: () => apiRequest<Record<string, unknown>[]>("/api/v1/admin/audit-logs"),
-  settings: () => apiRequest<Record<string, unknown>>("/api/v1/admin/settings"),
+  overview: () =>
+    gatewayRequest<Record<string, unknown>>("/api/v1/admin/overview", {
+      includeCredentials: true,
+    }),
+  analytics: () =>
+    gatewayRequest<Record<string, unknown>>("/api/v1/admin/analytics", {
+      includeCredentials: true,
+    }),
+  users: () =>
+    gatewayRequest<Record<string, unknown>[]>("/api/v1/admin/users", {
+      includeCredentials: true,
+    }),
+  reports: () =>
+    gatewayRequest<Record<string, unknown>[]>("/api/v1/admin/moderation/reports", {
+      includeCredentials: true,
+    }),
+  anomalies: () =>
+    gatewayRequest<Record<string, unknown>[]>("/api/v1/admin/anomalies", {
+      includeCredentials: true,
+    }),
+  aiLogs: () =>
+    gatewayRequest<Record<string, unknown>[]>("/api/v1/admin/ai-logs", {
+      includeCredentials: true,
+    }),
+  auditLogs: () =>
+    gatewayRequest<Record<string, unknown>[]>("/api/v1/admin/audit-logs", {
+      includeCredentials: true,
+    }),
+  settings: () =>
+    gatewayRequest<Record<string, unknown>>("/api/v1/admin/settings", {
+      includeCredentials: true,
+    }),
 };

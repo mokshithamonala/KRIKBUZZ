@@ -4,6 +4,7 @@ import {
   ExternalLink,
   History,
   Info,
+  Loader2,
   MapPin,
   Pause,
   Play,
@@ -14,8 +15,10 @@ import {
   Sparkles,
   Tv,
   Wifi,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 
 import { BroadcastVideoPlayer } from "@/components/video/BroadcastVideoPlayer";
 import { Button } from "@/components/ui/button";
@@ -26,13 +29,7 @@ import {
   commentaryLanguageLabels,
   commentaryStyleLabels,
 } from "@/data/platform-data";
-import {
-  hackathonApi,
-  isBackendConfigured,
-  replayApi,
-  type HistoricalReplayState,
-  type LiveCricketResponse,
-} from "@/lib/api";
+import { hackathonApi, type LiveCricketResponse } from "@/lib/api";
 import { formatOvers } from "@/lib/cricket-engine";
 import { teams } from "@/lib/demo-data";
 import { cn } from "@/lib/utils";
@@ -137,6 +134,7 @@ export function MatchCentreView({
     setCatchUpOpen,
     missedDeliveries,
     resetDemoMatch,
+    isRestartingDemo,
   } = useKrikbuzz();
 
   const [localMode, setLocalMode] = useState<MatchExperienceMode>(controlledMode ?? "demo");
@@ -148,12 +146,20 @@ export function MatchCentreView({
   const [commentaryFilter, setCommentaryFilter] = useState<"all" | "wickets" | "boundaries">("all");
   const [commentaryInnings, setCommentaryInnings] = useState<"all" | 1 | 2>("all");
 
-  // Optional backend server-authoritative Historical Replay state
-  const [serverReplay, setServerReplay] = useState<HistoricalReplayState | null>(null);
-  const [serverReplayBusy, setServerReplayBusy] = useState(false);
+  // All Overs modal/drawer opened from compact OVERS strip
+  const [allOversOpen, setAllOversOpen] = useState(false);
 
   useEffect(() => {
-    if (mode !== "live" || !isBackendConfigured()) return;
+    if (!allOversOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setAllOversOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [allOversOpen]);
+
+  useEffect(() => {
+    if (mode !== "live") return;
     let cancelled = false;
     setLiveLoading(true);
     hackathonApi
@@ -180,62 +186,31 @@ export function MatchCentreView({
     };
   }, [mode]);
 
-  useEffect(() => {
-    if (mode !== "demo" || !isBackendConfigured()) {
-      setServerReplay(null);
+  async function handleDemoControl(action: "pause" | "resume" | "restart") {
+    if (action === "pause") {
+      setDemoPaused(true);
       return;
     }
-    let cancelled = false;
-    let timer: ReturnType<typeof setInterval> | null = null;
-    let activeReplayId: string | null = null;
-
-    replayApi
-      .list()
-      .then((list) => {
-        if (cancelled || list.length === 0) return;
-        activeReplayId = list[0]!.replayId;
-        return replayApi.state(activeReplayId);
-      })
-      .then((st) => {
-        if (cancelled || !st) return;
-        setServerReplay(st);
-        timer = setInterval(() => {
-          if (!activeReplayId) return;
-          replayApi
-            .state(activeReplayId)
-            .then((next) => {
-              if (!cancelled) setServerReplay(next);
-            })
-            .catch(() => {
-              // keep last known state silently
-            });
-        }, 3000);
-      })
-      .catch(() => {
-        if (!cancelled) setServerReplay(null);
-      });
-
-    return () => {
-      cancelled = true;
-      if (timer) clearInterval(timer);
-    };
-  }, [mode]);
-
-  async function handleReplayControl(action: "pause" | "resume" | "restart") {
-    if (serverReplay) {
-      setServerReplayBusy(true);
-      try {
-        const next = await replayApi.control(serverReplay.replayId, action);
-        setServerReplay(next);
-      } finally {
-        setServerReplayBusy(false);
+    if (action === "resume") {
+      if (matchState.status === "COMPLETED") {
+        await handleDemoControl("restart");
+        return;
       }
+      setDemoPaused(false);
       return;
     }
-    if (action === "pause") setDemoPaused(true);
-    else if (action === "resume") setDemoPaused(false);
-    else {
-      resetDemoMatch();
+    const result = await resetDemoMatch();
+    if (result.ok) {
+      toast.success(
+        result.message ??
+          (result.mode === "global"
+            ? "Global demo match restarted to 0/0 (0.0 overs)."
+            : result.mode === "personal_practice"
+              ? "Personal practice match restarted to 0/0."
+              : "Demo sandbox restarted to 0/0."),
+      );
+    } else {
+      toast.error(result.error ?? "Unable to restart match simulation.");
     }
   }
 
@@ -297,9 +272,11 @@ export function MatchCentreView({
     for (const ev of chronological) {
       const ovIdx = Number(ev.overLabel.split(".")[0] ?? 0);
       const ovNum = ovIdx + 1;
-      const group = map.get(ovNum) ?? { over: ovNum, runs: 0, balls: [] };
+      const group = map.get(ovNum) ?? { over: ovNum, runs: 0, wickets: 0, extras: 0, balls: [] };
       const ballRuns = ev.runsOffBat + ev.extras;
       group.runs += ballRuns;
+      if (ev.isWicket) group.wickets = (group.wickets ?? 0) + 1;
+      if (ev.extras > 0) group.extras = (group.extras ?? 0) + ev.extras;
       group.balls.push({
         outcome: ev.outcome,
         runs: ballRuns,
@@ -308,7 +285,7 @@ export function MatchCentreView({
       });
       map.set(ovNum, group);
     }
-    return [...map.values()].sort((a, b) => a.over - b.over).slice(-3);
+    return [...map.values()].sort((a, b) => a.over - b.over).slice(-4);
   }, [visibleEvents]);
 
   const finalResult = getMatchResultText(
@@ -327,7 +304,6 @@ export function MatchCentreView({
       : null;
 
   const isEmergency = preferences.connectivityMode === "EMERGENCY";
-  const backendReady = isBackendConfigured();
 
   if (isEmergency) {
     return (
@@ -545,23 +521,15 @@ export function MatchCentreView({
                 <Server className="size-4" /> Live Cricket Data Integration
               </p>
               <h2 className="text-2xl font-extrabold text-[#18231F]">
-                {backendReady
-                  ? liveFeed?.status === "unreachable"
-                    ? "Backend Unreachable"
-                    : "Connect a Live Cricket Provider Key"
-                  : "Backend Live Feed Not Connected"}
+                {liveFeed?.status === "rate_limited"
+                  ? "Live Feed Temporarily Busy"
+                  : liveFeed?.status === "no_live_matches"
+                    ? "No Live Matches Right Now"
+                    : "Live Scores Temporarily Unavailable"}
               </h2>
               <p className="text-sm leading-relaxed text-[#68756F]">
-                KRIKBUZZ LIVE never fabricates real-world live matches or fake scores. To stream
-                live international and league scorecards here, run the FastAPI backend with{" "}
-                <code className="rounded bg-[#F4F7F5] px-1.5 py-0.5 text-xs text-[#173D32]">
-                  CRICKET_API_KEY
-                </code>{" "}
-                and{" "}
-                <code className="rounded bg-[#F4F7F5] px-1.5 py-0.5 text-xs text-[#173D32]">
-                  VITE_API_BASE_URL
-                </code>{" "}
-                configured.
+                KRIKBUZZ LIVE never displays fabricated real-world scores. Explore the live demo
+                match or historical replay while live match updates reconnect.
               </p>
             </div>
             <div className="flex flex-wrap gap-2.5">
@@ -591,7 +559,7 @@ export function MatchCentreView({
             matchState={matchState}
             isMasked={isMasked}
             onReveal={() => revealMatch(effectiveMatchId)}
-            modeLabel="Demo Live"
+            modeLabel="Simulated Live"
             statusOverride={
               matchState.status === "COMPLETED" ? "COMPLETED" : demoPaused ? "PAUSED" : "LIVE"
             }
@@ -607,14 +575,15 @@ export function MatchCentreView({
             recentOvers={demoRecentOvers}
             finalResult={finalResult}
             innings1Summary={innings1Summary}
+            onAllOversClick={() => setAllOversOpen(true)}
             controls={
               <div className="flex items-center gap-1.5">
                 <Button
                   size="sm"
                   variant="outline"
                   className="h-7 border-[#E1E7E3] bg-white px-2.5 text-xs text-[#18231F] hover:bg-[#F4F7F5]"
-                  disabled={serverReplayBusy || matchState.status === "COMPLETED"}
-                  onClick={() => void handleReplayControl(demoPaused ? "resume" : "pause")}
+                  disabled={isRestartingDemo || matchState.status === "COMPLETED"}
+                  onClick={() => void handleDemoControl(demoPaused ? "resume" : "pause")}
                 >
                   {demoPaused ? (
                     <>
@@ -630,13 +599,27 @@ export function MatchCentreView({
                 </Button>
                 <Button
                   size="sm"
-                  variant="outline"
-                  className="h-7 border-[#E1E7E3] bg-white px-2.5 text-xs text-[#18231F] hover:bg-[#F4F7F5]"
-                  disabled={serverReplayBusy}
-                  onClick={() => void handleReplayControl("restart")}
+                  variant={matchState.status === "COMPLETED" ? "default" : "outline"}
+                  className={cn(
+                    "h-7 px-2.5 text-xs",
+                    matchState.status === "COMPLETED"
+                      ? "bg-[#087F5B] text-white hover:bg-[#173D32]"
+                      : "border-[#E1E7E3] bg-white text-[#18231F] hover:bg-[#F4F7F5]",
+                  )}
+                  disabled={isRestartingDemo}
+                  onClick={() => void handleDemoControl("restart")}
                 >
-                  <RotateCcw className="size-3.5" />
-                  Restart 0/0
+                  {isRestartingDemo ? (
+                    <>
+                      <Loader2 className="size-3.5 animate-spin" />
+                      Restarting Match...
+                    </>
+                  ) : (
+                    <>
+                      <RotateCcw className="size-3.5" />
+                      Restart 0/0
+                    </>
+                  )}
                 </Button>
               </div>
             }
@@ -715,7 +698,11 @@ export function MatchCentreView({
                         latestEvent={visibleEvents[0]}
                         isMasked={isMasked}
                       />
-                      <WinProbabilityCard state={matchState} history={winProbHistory} />
+                      <WinProbabilityCard
+                        state={matchState}
+                        history={winProbHistory}
+                        finalResult={finalResult}
+                      />
                     </div>
                   ) : normalizedTab === "scorecard" ? (
                     <ProScorecard
@@ -913,6 +900,64 @@ export function MatchCentreView({
               <PlayAlongPanel matchId={effectiveMatchId} />
             </div>
           </div>
+
+          {/* All Overs Modal / Drawer */}
+          <AnimatePresence>
+            {allOversOpen ? (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                className="fixed inset-0 z-50 flex items-end justify-center bg-[#18231F]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-label="All Overs Tracker"
+                onClick={() => setAllOversOpen(false)}
+              >
+                <motion.div
+                  initial={{ y: 24, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: 16, opacity: 0 }}
+                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl border border-[#E1E7E3] bg-[#F8FAF9] shadow-2xl sm:rounded-2xl"
+                >
+                  <div className="flex items-center justify-between gap-3 border-b border-[#E1E7E3] bg-white px-5 py-3.5">
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#087F5B]">
+                        Full Over History
+                      </p>
+                      <h2 className="text-base font-extrabold text-[#18231F]">
+                        All Overs · Ball-by-Ball Breakdown
+                      </h2>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        className="h-8 bg-[#087F5B] text-xs font-semibold text-white hover:bg-[#173D32]"
+                        onClick={() => setAllOversOpen(false)}
+                      >
+                        <Radio className="size-3.5" />
+                        Return to Live
+                      </Button>
+                      <button
+                        type="button"
+                        aria-label="Close All Overs"
+                        onClick={() => setAllOversOpen(false)}
+                        className="inline-flex size-8 items-center justify-center rounded-lg border border-[#E1E7E3] bg-white text-[#68756F] transition-colors hover:bg-[#F4F7F5] hover:text-[#18231F]"
+                      >
+                        <X className="size-4" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex-1 overflow-y-auto p-4 sm:p-5">
+                    <OverTrackerTab matchState={matchState} innings1State={innings1State} />
+                  </div>
+                </motion.div>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
         </>
       ) : null}
     </div>

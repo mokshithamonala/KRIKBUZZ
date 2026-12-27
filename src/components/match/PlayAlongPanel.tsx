@@ -1,23 +1,36 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
+  Activity,
   AlertCircle,
   BarChart2,
   CheckCircle2,
-  Clock,
+  Flame,
+  Gauge,
   HelpCircle,
   MessageSquare,
   Send,
+  Sparkles,
   Target,
+  TrendingUp,
   Trophy,
+  Vote,
   XCircle,
+  Zap,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
+import {
+  hackathonApi,
+  type MatchPollItem,
+  type MatchPulseResponse,
+  type ReactionKey,
+} from "@/lib/api/hackathon";
+import { buildDynamicQuizQuestions, type DynamicQuizQuestion } from "@/lib/dynamic-quiz";
 import { cn } from "@/lib/utils";
-import type { PredictionBucket } from "@/types/cricket";
+import type { EngineMatchState, PredictionBucket } from "@/types/cricket";
 
 type RailTab = "predict" | "quiz" | "pulse" | "chat";
 
@@ -34,74 +47,242 @@ const BUCKETS: { value: PredictionBucket; label: string; hint: string }[] = [
   { value: "11+", label: "11+", hint: "Big over" },
 ];
 
+const PULSE_REACTIONS: ReadonlyArray<{
+  key: ReactionKey;
+  label: string;
+  icon: typeof Zap;
+  activeClass: string;
+  idleClass: string;
+}> = [
+  {
+    key: "six",
+    label: "SIX!",
+    icon: Zap,
+    activeClass: "border-[#173D32] bg-[#173D32] text-[#F5D67B]",
+    idleClass: "border-[#E1E7E3] bg-[#F4F7F5] text-[#173D32] hover:border-[#173D32]/50",
+  },
+  {
+    key: "four",
+    label: "FOUR!",
+    icon: Sparkles,
+    activeClass: "border-[#087F5B] bg-[#087F5B] text-white",
+    idleClass: "border-[#E1E7E3] bg-[#F4F7F5] text-[#087F5B] hover:border-[#087F5B]/50",
+  },
+  {
+    key: "wicket",
+    label: "WICKET!",
+    icon: Flame,
+    activeClass: "border-[#C83C49] bg-[#C83C49] text-white",
+    idleClass: "border-[#E1E7E3] bg-[#F4F7F5] text-[#C83C49] hover:border-[#C83C49]/50",
+  },
+  {
+    key: "amazing",
+    label: "AMAZING!",
+    icon: Trophy,
+    activeClass: "border-[#A57E12] bg-[#D4A72C]/20 text-[#7A5B0B]",
+    idleClass: "border-[#E1E7E3] bg-[#F4F7F5] text-[#7A5B0B] hover:border-[#D4A72C]/60",
+  },
+  {
+    key: "pressure",
+    label: "PRESSURE!",
+    icon: Gauge,
+    activeClass: "border-[#173D32] bg-[#173D32]/12 text-[#173D32]",
+    idleClass: "border-[#E1E7E3] bg-[#F4F7F5] text-[#18231F] hover:border-[#173D32]/40",
+  },
+  {
+    key: "comeback",
+    label: "COMEBACK!",
+    icon: TrendingUp,
+    activeClass: "border-[#087F5B] bg-[#087F5B]/15 text-[#087F5B]",
+    idleClass: "border-[#E1E7E3] bg-[#F4F7F5] text-[#087F5B] hover:border-[#087F5B]/40",
+  },
+];
+
+function computeCricketMomentum(state: EngineMatchState): {
+  score: number;
+  label: string;
+  detail: string;
+} {
+  if (!state.events || state.events.length === 0) {
+    return {
+      score: 50,
+      label: "Balanced",
+      detail: "Updates deterministically from released match deliveries.",
+    };
+  }
+  const recent = state.events.slice(0, 12);
+  let runs = 0;
+  let boundaries = 0;
+  let wickets = 0;
+  let dots = 0;
+  for (const e of recent) {
+    runs += e.runsOffBat + e.extras;
+    if (e.runsOffBat === 4 || e.runsOffBat === 6) boundaries += 1;
+    if (e.isWicket) wickets += 1;
+    if (e.outcome === "dot") dots += 1;
+  }
+  const score = Math.max(
+    5,
+    Math.min(98, Math.round(50 + (runs - 12) * 2.1 + boundaries * 5 - wickets * 16 - dots * 1.5)),
+  );
+  const label = score >= 70 ? "Batting surge" : score <= 35 ? "Bowling pressure" : "Balanced";
+  return {
+    score,
+    label,
+    detail: `Last ${recent.length} balls: ${runs}r, ${boundaries} bnd, ${wickets}w.`,
+  };
+}
+
 export function PlayAlongPanel({ matchId }: { matchId: string }) {
+  const reduce = useReducedMotion();
   const {
     matchState,
+    innings1State,
     predictions,
     submitPrediction,
-    quizzes,
-    quizScores,
-    recordQuizScore,
-    polls,
-    pollVotes,
-    votePoll,
     chatMessages,
     postChatMessage,
     connectionStatus,
+    isAuthenticated,
+    recordQuizScore,
+    demoCycleId,
   } = useKrikbuzz();
 
   const [tab, setTab] = useState<RailTab>("predict");
   const [selectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
   const [predFeedback, setPredFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
-  // Quick Quiz state
-  const liveQuiz = quizzes.find((q) => q.status === "live") ?? quizzes[0];
-  const [qIdx, setQIdx] = useState(0);
-  const [pickedOpt, setPickedOpt] = useState<number | null>(null);
-  const [qScore, setQScore] = useState(0);
-  const [qTimer, setQTimer] = useState(15);
-  const [qDone, setQDone] = useState(false);
+  // Dynamic match-event quiz state (stable question lock while answering)
+  const [lockedQuestion, setLockedQuestion] = useState<DynamicQuizQuestion | null>(null);
+  const [answeredIds, setAnsweredIds] = useState<Record<string, number>>({});
+  const [quizXpEarned, setQuizXpEarned] = useState(0);
+
+  // Pulse: server-backed polls & reactions
+  const [polls, setPolls] = useState<MatchPollItem[]>([]);
+  const [pollFeedback, setPollFeedback] = useState<string | null>(null);
+  const [votingPollId, setVotingPollId] = useState<string | null>(null);
+  const [pulse, setPulse] = useState<MatchPulseResponse | null>(null);
+  const [sendingReaction, setSendingReaction] = useState<ReactionKey | null>(null);
+  const [reactionBurst, setReactionBurst] = useState<string | null>(null);
+  const [reactionError, setReactionError] = useState<string | null>(null);
 
   // Chat state
   const [chatText, setChatText] = useState("");
   const [chatFeedback, setChatFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
+  const cycleKey = `${matchId}-${demoCycleId}-i${matchState.innings}`;
+  const isCompleted = matchState.status === "COMPLETED";
   const nextOver = Math.floor(matchState.legalBalls / 6) + 2;
-  const currentPrediction = predictions.find((p) => p.matchId === matchId && p.over === nextOver);
-  const matchPolls = polls.filter((p) => p.matchId === matchId || p.status === "open").slice(0, 2);
+  const currentPrediction = predictions.find(
+    (p) => (p.matchId === matchId || p.matchId === "m1") && p.over === nextOver,
+  );
+  const userMatchPredictions = useMemo(
+    () => predictions.filter((p) => p.matchId === matchId || p.matchId === "m1").slice(0, 6),
+    [predictions, matchId],
+  );
+
+  // Reset per-cycle transient UI state whenever a new match cycle starts (preserving earned XP/history)
+  useEffect(() => {
+    setLockedQuestion(null);
+    setAnsweredIds({});
+    setSelectedBucket(null);
+    setPredFeedback(null);
+    setPollFeedback(null);
+    setReactionError(null);
+    setReactionBurst(null);
+  }, [demoCycleId]);
+
+  // Dynamic live quiz generation from strictly released events
+  const generatedQuestions = useMemo(
+    () => buildDynamicQuizQuestions(matchState, innings1State, cycleKey),
+    [matchState, innings1State, cycleKey],
+  );
 
   useEffect(() => {
-    if (tab !== "quiz" || qDone || pickedOpt !== null || !liveQuiz) return;
-    const id = window.setInterval(() => setQTimer((t) => (t > 0 ? t - 1 : 0)), 1000);
-    return () => window.clearInterval(id);
-  }, [tab, qDone, pickedOpt, liveQuiz]);
+    // Keep currently displayed question stable until user answers it
+    if (lockedQuestion && answeredIds[lockedQuestion.id] === undefined) return;
+    const nextUnanswered = generatedQuestions.find((q) => answeredIds[q.id] === undefined);
+    if (nextUnanswered && (!lockedQuestion || lockedQuestion.id !== nextUnanswered.id)) {
+      setLockedQuestion(nextUnanswered);
+    }
+  }, [generatedQuestions, lockedQuestion, answeredIds]);
+
+  const loadPulseAndPolls = useCallback(async () => {
+    const [pulseRes, pollsRes] = await Promise.allSettled([
+      hackathonApi.pulse(matchId, demoCycleId),
+      hackathonApi.polls(matchId, demoCycleId),
+    ]);
+    if (pulseRes.status === "fulfilled") setPulse(pulseRes.value);
+    if (pollsRes.status === "fulfilled" && Array.isArray(pollsRes.value)) setPolls(pollsRes.value);
+  }, [matchId, demoCycleId]);
+
+  useEffect(() => {
+    void loadPulseAndPolls();
+    const timer = window.setInterval(() => {
+      void loadPulseAndPolls();
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [loadPulseAndPolls]);
 
   function handlePredict() {
-    if (!selectedBucket) return;
+    if (!selectedBucket || isCompleted) return;
     const res = submitPrediction(nextOver, selectedBucket);
     setPredFeedback({ ok: res.ok, msg: res.message });
     if (res.ok) setSelectedBucket(null);
   }
 
-  function handleAnswer(idx: number) {
-    if (!liveQuiz || pickedOpt !== null) return;
-    setPickedOpt(idx);
-    const q = liveQuiz.questions[qIdx];
-    if (q && idx === q.correctIndex) {
-      setQScore((s) => s + q.points);
+  function handleAnswerQuiz(optionIdx: number) {
+    if (!lockedQuestion || answeredIds[lockedQuestion.id] !== undefined) return;
+    setAnsweredIds((prev) => ({ ...prev, [lockedQuestion.id]: optionIdx }));
+    if (optionIdx === lockedQuestion.correctIndex) {
+      setQuizXpEarned((x) => x + lockedQuestion.points);
+      recordQuizScore(lockedQuestion.id, lockedQuestion.points);
     }
   }
 
-  function handleNextQuestion() {
-    if (!liveQuiz) return;
-    if (qIdx + 1 >= liveQuiz.questions.length) {
-      setQDone(true);
-      recordQuizScore(liveQuiz.id, qScore);
-    } else {
-      const next = qIdx + 1;
-      setQIdx(next);
-      setPickedOpt(null);
-      setQTimer(liveQuiz.questions[next]?.timeLimitSec ?? 15);
+  function handleNextQuiz() {
+    const next = generatedQuestions.find((q) => answeredIds[q.id] === undefined);
+    setLockedQuestion(next ?? null);
+  }
+
+  async function handleVote(pollId: string, optionId: string) {
+    setVotingPollId(pollId);
+    setPollFeedback(null);
+    try {
+      const updated = await hackathonApi.votePoll(
+        matchId,
+        pollId,
+        optionId,
+        demoCycleId,
+        matchState.status,
+      );
+      setPolls((list) => list.map((p) => (p.id === updated.id ? updated : p)));
+      void loadPulseAndPolls();
+    } catch (err) {
+      setPollFeedback(
+        err instanceof Error ? err.message : "Sign in to cast your vote in live polls.",
+      );
+    } finally {
+      setVotingPollId(null);
+    }
+  }
+
+  async function handleReaction(key: ReactionKey, label: string) {
+    if (isCompleted) return;
+    setSendingReaction(key);
+    setReactionError(null);
+    try {
+      const updated = await hackathonApi.sendReaction(matchId, key, {
+        cycleId: demoCycleId,
+        matchStatus: matchState.status,
+      });
+      setPulse(updated);
+      setReactionBurst(label);
+      window.setTimeout(() => setReactionBurst((cur) => (cur === label ? null : cur)), 1400);
+    } catch (err) {
+      setReactionError(err instanceof Error ? err.message : "Could not record reaction right now.");
+    } finally {
+      setSendingReaction(null);
     }
   }
 
@@ -117,63 +298,123 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
     }
   }
 
-  const currentQ = liveQuiz?.questions[qIdx];
-  const quizAlreadyClaimed = liveQuiz ? quizScores[liveQuiz.id] !== undefined : false;
+  const reactionCounts = useMemo<Record<ReactionKey, number>>(
+    () =>
+      pulse?.counts ?? {
+        six: 0,
+        four: 0,
+        wicket: 0,
+        amazing: 0,
+        pressure: 0,
+        comeback: 0,
+      },
+    [pulse?.counts],
+  );
+  const totalReactions = pulse?.totalReactions ?? 0;
+  const momentum = useMemo(() => computeCricketMomentum(matchState), [matchState]);
+  const sentiment = useMemo(() => {
+    const pos =
+      (reactionCounts.six ?? 0) + (reactionCounts.four ?? 0) + (reactionCounts.amazing ?? 0);
+    const tense =
+      (reactionCounts.wicket ?? 0) +
+      (reactionCounts.pressure ?? 0) +
+      (reactionCounts.comeback ?? 0);
+    const sum = pos + tense;
+    if (sum === 0) return { posPct: 50, tensePct: 50, hasData: false };
+    const posPct = Math.round((pos / sum) * 100);
+    return { posPct, tensePct: 100 - posPct, hasData: true };
+  }, [reactionCounts]);
+
+  const pickedOpt = lockedQuestion ? answeredIds[lockedQuestion.id] : undefined;
+  const unansweredCount = generatedQuestions.filter((q) => answeredIds[q.id] === undefined).length;
+  const openPollsCount = polls.filter((p) => p.status === "open").length;
 
   return (
     <aside
       aria-label="Play Along interactive panel"
-      className="ott-panel flex h-full flex-col overflow-hidden rounded-2xl"
+      className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#E1E7E3] bg-white shadow-[var(--shadow-card)]"
     >
-      {/* Tab Bar */}
-      <div className="grid grid-cols-4 border-b border-border/70 bg-background/40 p-1">
+      {/* Tab Bar: Predict | Quiz | Pulse | Chat */}
+      <div
+        role="tablist"
+        aria-label="Interactive match panel"
+        className="grid grid-cols-4 border-b border-[#E1E7E3] bg-[#F4F7F5] p-1"
+      >
         {TABS.map((t) => {
           const active = tab === t.id;
+          const badge =
+            t.id === "quiz" && unansweredCount > 0
+              ? unansweredCount
+              : t.id === "pulse" && openPollsCount > 0
+                ? openPollsCount
+                : 0;
           return (
             <button
               key={t.id}
+              role="tab"
               type="button"
+              aria-selected={active}
               onClick={() => setTab(t.id)}
               className={cn(
-                "relative flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-colors",
-                active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                "relative flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold transition-colors",
+                active ? "text-[#087F5B]" : "text-[#68756F] hover:text-[#18231F]",
               )}
             >
               {active ? (
                 <motion.span
                   layoutId="play-along-tab"
-                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute inset-0 rounded-lg bg-surface-elevated border border-border/80"
+                  transition={{ duration: reduce ? 0 : 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  className="absolute inset-0 rounded-lg border border-[#E1E7E3] bg-white shadow-sm"
                 />
               ) : null}
-              <t.icon className={cn("relative z-10 size-3.5", active && "text-primary")} />
+              <t.icon className={cn("relative z-10 size-3.5", active && "text-[#087F5B]")} />
               <span className="relative z-10">{t.label}</span>
+              {badge > 0 && !active ? (
+                <span
+                  aria-label={`${badge} active`}
+                  className="relative z-10 inline-flex size-4 items-center justify-center rounded-full bg-[#087F5B] text-[9px] font-bold text-white"
+                >
+                  {badge}
+                </span>
+              ) : null}
             </button>
           );
         })}
       </div>
 
       {/* Tab Content */}
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="max-h-[42rem] flex-1 overflow-y-auto p-4">
         <AnimatePresence mode="wait">
+          {/* 1. PREDICT TAB */}
           {tab === "predict" ? (
             <motion.div
               key="predict"
-              initial={{ opacity: 0, y: 6 }}
+              initial={reduce ? { opacity: 1 } : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: reduce ? 0 : 0.16 }}
               className="space-y-4"
             >
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold text-foreground">Over {nextOver} runs</p>
-                  <p className="text-[0.72rem] text-muted-foreground">
-                    Exact 10 pts · Adjacent 3 pts
+                  <p className="text-xs font-bold text-[#18231F]">
+                    Inn {matchState.innings} · Over {nextOver} runs
+                  </p>
+                  <p className="text-[11px] text-[#68756F]">
+                    Exact +10 pts · Adjacent +3 pts (virtual)
                   </p>
                 </div>
-                <span className="text-[0.7rem] font-medium tabular-nums text-gold">
-                  {currentPrediction ? "Locked" : "Open"}
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                    isCompleted
+                      ? "bg-[#E1E7E3] text-[#68756F]"
+                      : currentPrediction
+                        ? "bg-[#D4A72C]/15 text-[#7A5B0B]"
+                        : "bg-[#087F5B]/12 text-[#087F5B]",
+                  )}
+                >
+                  {isCompleted ? "Closed" : currentPrediction ? "Locked" : "Open"}
                 </span>
               </div>
 
@@ -185,279 +426,469 @@ export function PlayAlongPanel({ matchId }: { matchId: string }) {
                     <button
                       key={b.value}
                       type="button"
-                      disabled={Boolean(currentPrediction)}
+                      disabled={isCompleted || Boolean(currentPrediction)}
                       onClick={() => setSelectedBucket(b.value)}
                       className={cn(
                         "rounded-xl border px-2 py-3 text-center transition-all",
                         chosen
-                          ? "border-primary bg-primary/15 text-foreground"
-                          : "border-border bg-background/45 text-muted-foreground hover:border-primary/50 hover:text-foreground",
-                        currentPrediction && !chosen && "opacity-50",
+                          ? "border-[#087F5B] bg-[#087F5B]/10 text-[#173D32]"
+                          : "border-[#E1E7E3] bg-[#F4F7F5] text-[#68756F] hover:border-[#087F5B]/50 hover:text-[#18231F]",
+                        (isCompleted || (currentPrediction && !chosen)) && "opacity-50",
                       )}
                     >
-                      <span className="block font-display text-2xl font-bold leading-none tabular-nums">
+                      <span className="block font-display text-2xl font-extrabold leading-none tabular-nums">
                         {b.label}
                       </span>
-                      <span className="mt-1 block text-[0.65rem]">{b.hint}</span>
+                      <span className="mt-1 block text-[10px] font-medium">{b.hint}</span>
                     </button>
                   );
                 })}
               </div>
 
               <Button
-                className="w-full"
+                className="w-full bg-[#087F5B] text-white hover:bg-[#173D32]"
                 size="sm"
-                disabled={!selectedBucket || Boolean(currentPrediction)}
+                disabled={isCompleted || !selectedBucket || Boolean(currentPrediction)}
                 onClick={handlePredict}
               >
-                {currentPrediction ? `Locked: ${currentPrediction.bucket} runs` : "Lock Prediction"}
+                {isCompleted
+                  ? "Match Completed"
+                  : currentPrediction
+                    ? `Locked: ${currentPrediction.bucket} runs`
+                    : "Lock Prediction"}
               </Button>
 
               {predFeedback ? (
                 <p
                   role="status"
                   className={cn(
-                    "flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs",
+                    "flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium",
                     predFeedback.ok
-                      ? "border-pitch/40 bg-pitch/10 text-pitch"
-                      : "border-live/40 bg-live/10 text-live",
+                      ? "border-[#087F5B]/30 bg-[#087F5B]/10 text-[#173D32]"
+                      : "border-[#C83C49]/30 bg-[#C83C49]/10 text-[#C83C49]",
                   )}
                 >
                   {predFeedback.ok ? (
-                    <CheckCircle2 className="size-3.5 shrink-0" />
+                    <CheckCircle2 className="size-3.5 shrink-0 text-[#087F5B]" />
                   ) : (
-                    <AlertCircle className="size-3.5 shrink-0" />
+                    <AlertCircle className="size-3.5 shrink-0 text-[#C83C49]" />
                   )}
                   {predFeedback.msg}
                 </p>
               ) : null}
 
-              <div className="border-t border-border/70 pt-3">
-                <p className="mb-2 text-[0.7rem] font-medium text-muted-foreground">Recent Picks</p>
-                <div className="space-y-1.5">
-                  {predictions.slice(0, 4).map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex items-center justify-between rounded-lg bg-background/45 px-2.5 py-1.5 text-xs tabular-nums"
-                    >
-                      <span>
-                        Ov {p.over} · <strong>{p.bucket}</strong>
-                      </span>
-                      <span
-                        className={cn(
-                          "font-semibold",
-                          p.status === "CORRECT"
-                            ? "text-pitch"
-                            : p.status === "ADJACENT"
-                              ? "text-gold"
-                              : p.status === "INCORRECT"
-                                ? "text-live"
-                                : "text-muted-foreground",
-                        )}
+              <div className="border-t border-[#E1E7E3] pt-3">
+                <p className="mb-2 text-[11px] font-bold text-[#18231F]">Recent Picks</p>
+                {userMatchPredictions.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-[#E1E7E3] bg-[#F4F7F5] px-3 py-4 text-center text-xs text-[#68756F]">
+                    No predictions yet. Lock your first over prediction above.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {userMatchPredictions.map((p) => (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between rounded-lg border border-[#E1E7E3] bg-[#F4F7F5] px-2.5 py-1.5 text-xs tabular-nums"
                       >
-                        {p.status === "OPEN" || p.status === "LOCKED"
-                          ? p.status === "LOCKED"
-                            ? "Locked"
-                            : "Open"
-                          : `${p.pointsAwarded ?? 0} pts`}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                        <span className="text-[#18231F]">
+                          Ov {p.over} · <strong>{p.bucket}</strong>
+                        </span>
+                        <span
+                          className={cn(
+                            "font-bold",
+                            p.status === "CORRECT"
+                              ? "text-[#087F5B]"
+                              : p.status === "ADJACENT"
+                                ? "text-[#7A5B0B]"
+                                : p.status === "INCORRECT"
+                                  ? "text-[#C83C49]"
+                                  : "text-[#68756F]",
+                          )}
+                        >
+                          {p.status === "CORRECT"
+                            ? `Correct +${p.pointsAwarded ?? 10}`
+                            : p.status === "ADJACENT"
+                              ? `Close +${p.pointsAwarded ?? 3}`
+                              : p.status === "INCORRECT"
+                                ? "0 pts"
+                                : "Locked"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </motion.div>
           ) : tab === "quiz" ? (
+            /* 2. QUIZ TAB — Event-grounded dynamic match questions */
             <motion.div
               key="quiz"
-              initial={{ opacity: 0, y: 6 }}
+              initial={reduce ? { opacity: 1 } : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: reduce ? 0 : 0.16 }}
               className="space-y-3"
             >
-              {!liveQuiz ? (
-                <p className="py-6 text-center text-xs text-muted-foreground">
-                  No quiz available for this match.
-                </p>
-              ) : quizAlreadyClaimed || qDone ? (
-                <div className="flex flex-col items-center py-6 text-center">
-                  <Trophy className="size-9 text-gold" />
-                  <p className="mt-2 font-display text-2xl font-bold">
-                    +{quizScores[liveQuiz.id] ?? qScore} XP Earned
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-[#18231F]">Live Match Quiz</span>
+                <span className="rounded-full bg-[#D4A72C]/15 px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#7A5B0B]">
+                  +{quizXpEarned} session XP
+                </span>
+              </div>
+
+              {!lockedQuestion ? (
+                <div className="rounded-xl border border-dashed border-[#E1E7E3] bg-[#F4F7F5] px-4 py-8 text-center">
+                  <HelpCircle className="mx-auto size-6 text-[#087F5B]" />
+                  <p className="mt-2 text-xs font-bold text-[#18231F]">
+                    Waiting for next match milestone
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">{liveQuiz.title} complete</p>
+                  <p className="mt-1 text-[11px] text-[#68756F]">
+                    Questions publish automatically from actual overs, wickets, and leaders — zero
+                    fabricated stats.
+                  </p>
                 </div>
-              ) : currentQ ? (
+              ) : (
                 <>
-                  <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
-                    <span>
-                      Q{qIdx + 1}/{liveQuiz.questions.length} · {qScore} pts
-                    </span>
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 font-semibold",
-                        qTimer <= 5 ? "text-live" : "text-gold",
-                      )}
-                    >
-                      <Clock className="size-3" />
-                      {qTimer}s
+                  <div className="flex items-center justify-between text-[11px] text-[#68756F]">
+                    <span className="font-semibold text-[#087F5B]">{lockedQuestion.trigger}</span>
+                    <span className="font-bold tabular-nums text-[#7A5B0B]">
+                      {lockedQuestion.points} XP
                     </span>
                   </div>
-                  <p className="text-sm font-semibold leading-snug text-foreground">
-                    {currentQ.prompt}
+                  <p className="text-sm font-bold leading-snug text-[#18231F]">
+                    {lockedQuestion.prompt}
                   </p>
                   <div className="space-y-2">
-                    {currentQ.options.map((opt, idx) => {
-                      const correct = idx === currentQ.correctIndex;
-                      const picked = pickedOpt === idx;
+                    {lockedQuestion.options.map((opt, idx) => {
+                      const isCorrect = idx === lockedQuestion.correctIndex;
+                      const isPicked = pickedOpt === idx;
+                      const resolved = pickedOpt !== undefined;
                       return (
                         <button
                           key={opt}
                           type="button"
-                          disabled={pickedOpt !== null}
-                          onClick={() => handleAnswer(idx)}
+                          disabled={resolved}
+                          onClick={() => handleAnswerQuiz(idx)}
                           className={cn(
                             "flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors",
-                            pickedOpt === null &&
-                              "border-border bg-background/50 hover:border-primary/60",
-                            pickedOpt !== null &&
-                              correct &&
-                              "border-pitch/70 bg-pitch/15 text-pitch",
-                            pickedOpt !== null &&
-                              picked &&
-                              !correct &&
-                              "border-live/70 bg-live/15 text-live",
+                            !resolved &&
+                              "border-[#E1E7E3] bg-[#F4F7F5] text-[#18231F] hover:border-[#087F5B]",
+                            resolved &&
+                              isCorrect &&
+                              "border-[#087F5B] bg-[#087F5B]/12 text-[#173D32] font-bold",
+                            resolved &&
+                              isPicked &&
+                              !isCorrect &&
+                              "border-[#C83C49] bg-[#C83C49]/10 text-[#C83C49]",
+                            resolved && !isCorrect && !isPicked && "border-[#E1E7E3] opacity-55",
                           )}
                         >
                           <span>{opt}</span>
-                          {pickedOpt !== null && correct ? (
-                            <CheckCircle2 className="size-3.5 shrink-0" />
+                          {resolved && isCorrect ? (
+                            <CheckCircle2 className="size-3.5 shrink-0 text-[#087F5B]" />
                           ) : null}
-                          {pickedOpt !== null && picked && !correct ? (
-                            <XCircle className="size-3.5 shrink-0" />
+                          {resolved && isPicked && !isCorrect ? (
+                            <XCircle className="size-3.5 shrink-0 text-[#C83C49]" />
                           ) : null}
                         </button>
                       );
                     })}
                   </div>
-                  {pickedOpt !== null ? (
-                    <Button size="sm" className="w-full" onClick={handleNextQuestion}>
-                      {qIdx + 1 >= liveQuiz.questions.length ? "Finish Quiz" : "Next Question"}
-                    </Button>
+                  {pickedOpt !== undefined ? (
+                    <div className="space-y-2">
+                      <p className="rounded-lg border border-[#E1E7E3] bg-[#F4F7F5] px-3 py-2 text-[11px] text-[#18231F]">
+                        {lockedQuestion.explanation}
+                      </p>
+                      <Button
+                        size="sm"
+                        className="w-full bg-[#087F5B] text-white hover:bg-[#173D32]"
+                        onClick={handleNextQuiz}
+                      >
+                        Next Live Question
+                      </Button>
+                    </div>
                   ) : null}
                 </>
-              ) : null}
-            </motion.div>
-          ) : tab === "pulse" ? (
-            <motion.div
-              key="pulse"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16 }}
-              className="space-y-4"
-            >
-              {matchPolls.length === 0 ? (
-                <p className="py-6 text-center text-xs text-muted-foreground">No active polls.</p>
-              ) : (
-                matchPolls.map((poll) => {
-                  const total = Math.max(
-                    1,
-                    poll.options.reduce((s, o) => s + o.votes, 0),
-                  );
-                  const userVoteId = pollVotes[poll.id];
-                  return (
-                    <div
-                      key={poll.id}
-                      className="space-y-2.5 border-b border-border/60 pb-4 last:border-b-0 last:pb-0"
-                    >
-                      <p className="text-xs font-semibold leading-snug text-foreground">
-                        {poll.question}
-                      </p>
-                      <div className="space-y-2">
-                        {poll.options.map((opt) => {
-                          const pct = Math.round((opt.votes / total) * 100);
-                          const voted = userVoteId === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              disabled={Boolean(userVoteId)}
-                              onClick={() => votePoll(poll.id, opt.id)}
-                              className={cn(
-                                "relative w-full overflow-hidden rounded-lg border px-3 py-2 text-left text-xs transition-colors",
-                                voted
-                                  ? "border-primary/70"
-                                  : "border-border hover:border-primary/40",
-                              )}
-                            >
-                              <motion.span
-                                initial={{ width: 0 }}
-                                animate={{ width: `${userVoteId ? pct : 0}%` }}
-                                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                                className={cn(
-                                  "absolute inset-y-0 left-0",
-                                  voted ? "bg-primary/25" : "bg-secondary/70",
-                                )}
-                              />
-                              <span className="relative z-10 flex items-center justify-between gap-2">
-                                <span className="font-medium">{opt.label}</span>
-                                {userVoteId ? (
-                                  <span className="tabular-nums text-muted-foreground">{pct}%</span>
-                                ) : null}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <p className="text-[0.68rem] text-muted-foreground tabular-nums">
-                        {poll.options.reduce((s, o) => s + o.votes, 0).toLocaleString("en-US")}{" "}
-                        votes
-                        {userVoteId ? " · Recorded" : ""}
-                      </p>
-                    </div>
-                  );
-                })
               )}
             </motion.div>
+          ) : tab === "pulse" ? (
+            /* 3. PULSE TAB — BOTH Live Fan Voting AND Match Pulse + Tap Your Reaction */
+            <motion.div
+              key="pulse"
+              initial={reduce ? { opacity: 1 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: reduce ? 0 : 0.16 }}
+              className="space-y-4"
+            >
+              {/* A. Live Fan Voting */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#173D32]">
+                    <Vote className="size-3.5 text-[#087F5B]" /> Live Fan Voting
+                  </h4>
+                  <span className="text-[10px] font-semibold text-[#68756F]">
+                    {openPollsCount} open
+                  </span>
+                </div>
+
+                {polls.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-[#E1E7E3] bg-[#F4F7F5] px-3 py-3 text-center text-[11px] text-[#68756F]">
+                    No active polls for this match yet.
+                  </p>
+                ) : (
+                  polls.map((poll) => {
+                    const hasVoted = Boolean(poll.userVoteOptionId);
+                    const disabled = poll.status !== "open" || hasVoted || votingPollId === poll.id;
+                    return (
+                      <div
+                        key={poll.id}
+                        className="rounded-xl border border-[#E1E7E3] bg-[#F4F7F5]/60 p-3 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs font-bold leading-snug text-[#18231F]">
+                            {poll.question}
+                          </p>
+                          <span
+                            className={cn(
+                              "shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase",
+                              poll.status === "open"
+                                ? "bg-[#087F5B]/12 text-[#087F5B]"
+                                : "bg-[#E1E7E3] text-[#68756F]",
+                            )}
+                          >
+                            {poll.status}
+                          </span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {poll.options.map((opt) => {
+                            const chosen = poll.userVoteOptionId === opt.id;
+                            const showPct = poll.totalVotes > 0;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                disabled={disabled}
+                                onClick={() => void handleVote(poll.id, opt.id)}
+                                className={cn(
+                                  "relative w-full overflow-hidden rounded-lg border bg-white px-2.5 py-1.5 text-left text-xs transition-colors disabled:cursor-default",
+                                  chosen
+                                    ? "border-[#087F5B]"
+                                    : "border-[#E1E7E3] hover:border-[#087F5B]/50",
+                                )}
+                              >
+                                <motion.span
+                                  initial={false}
+                                  animate={{ width: `${showPct ? opt.percentage : 0}%` }}
+                                  transition={{ duration: reduce ? 0 : 0.35 }}
+                                  className={cn(
+                                    "absolute inset-y-0 left-0",
+                                    chosen ? "bg-[#087F5B]/18" : "bg-[#087F5B]/8",
+                                  )}
+                                />
+                                <span className="relative z-10 flex items-center justify-between gap-2">
+                                  <span className="font-medium text-[#18231F]">{opt.label}</span>
+                                  <span className="tabular-nums text-[11px] font-bold text-[#173D32]">
+                                    {poll.totalVotes === 0 ? "0" : `${opt.percentage}%`}
+                                  </span>
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <p className="text-[10px] text-[#68756F] tabular-nums">
+                          {poll.totalVotes} vote{poll.totalVotes === 1 ? "" : "s"}
+                          {hasVoted
+                            ? " · Your vote recorded"
+                            : !isAuthenticated
+                              ? " · Sign in to vote"
+                              : ""}
+                        </p>
+                      </div>
+                    );
+                  })
+                )}
+
+                {pollFeedback ? (
+                  <p className="text-[11px] font-medium text-[#C83C49]">{pollFeedback}</p>
+                ) : null}
+              </div>
+
+              {/* B. Tap Your Reaction (6 categories, 3×2 grid) */}
+              <div className="space-y-2.5 border-t border-[#E1E7E3] pt-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#173D32]">
+                    <Activity className="size-3.5 text-[#087F5B]" /> Tap Your Reaction
+                  </h4>
+                  <span className="rounded-full border border-[#E1E7E3] bg-[#F4F7F5] px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#173D32]">
+                    {totalReactions} recorded
+                  </span>
+                </div>
+
+                {reactionBurst ? (
+                  <p className="text-[11px] font-bold text-[#087F5B]">
+                    +1 {reactionBurst} recorded!
+                  </p>
+                ) : null}
+
+                {isCompleted ? (
+                  <p className="rounded-lg border border-[#D4A72C]/40 bg-[#D4A72C]/10 px-2.5 py-1.5 text-[11px] font-medium text-[#7A5B0B]">
+                    Match ended — showing final recorded reaction summary.
+                  </p>
+                ) : null}
+
+                <div className="grid grid-cols-3 gap-2">
+                  {PULSE_REACTIONS.map((r) => {
+                    const Icon = r.icon;
+                    const count = reactionCounts[r.key] ?? 0;
+                    const active = sendingReaction === r.key;
+                    return (
+                      <motion.button
+                        key={r.key}
+                        type="button"
+                        whileTap={reduce || isCompleted ? undefined : { scale: 0.94 }}
+                        disabled={isCompleted || active}
+                        onClick={() => void handleReaction(r.key, r.label)}
+                        className={cn(
+                          "flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center transition-colors disabled:opacity-60",
+                          active ? r.activeClass : r.idleClass,
+                        )}
+                      >
+                        <Icon className="size-3.5" />
+                        <span className="text-[9px] font-extrabold tracking-wide">{r.label}</span>
+                        <span className="font-display text-base font-extrabold leading-none tabular-nums">
+                          {count}
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+
+                {reactionError ? (
+                  <p className="text-[11px] font-medium text-[#C83C49]">{reactionError}</p>
+                ) : null}
+              </div>
+
+              {/* C. Cricket Momentum & Fan Sentiment (kept strictly separate) */}
+              <div className="space-y-3 border-t border-[#E1E7E3] pt-3">
+                <div>
+                  <div className="flex justify-between text-[11px] font-semibold">
+                    <span className="text-[#18231F]">Cricket Momentum</span>
+                    <span className="tabular-nums text-[#087F5B]">
+                      {momentum.label} · {momentum.score}/100
+                    </span>
+                  </div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#F4F7F5]">
+                    <motion.div
+                      className="h-full rounded-full bg-[#087F5B]"
+                      animate={{ width: `${momentum.score}%` }}
+                      transition={{ duration: reduce ? 0 : 0.35 }}
+                    />
+                  </div>
+                  <p className="mt-0.5 text-[10px] text-[#68756F]">{momentum.detail}</p>
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-[11px] font-semibold">
+                    <span className="text-[#18231F]">Fan Sentiment</span>
+                    <span className="tabular-nums text-[#173D32]">
+                      {sentiment.hasData
+                        ? `${sentiment.posPct}% hype · ${sentiment.tensePct}% tense`
+                        : "0 reactions yet"}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-[#F4F7F5]">
+                    {!sentiment.hasData ? (
+                      <div className="h-full w-full bg-[#E1E7E3]" />
+                    ) : (
+                      <>
+                        <motion.div
+                          className="h-full bg-[#087F5B]"
+                          animate={{ width: `${sentiment.posPct}%` }}
+                          transition={{ duration: reduce ? 0 : 0.35 }}
+                        />
+                        <motion.div
+                          className="h-full bg-[#C83C49]"
+                          animate={{ width: `${sentiment.tensePct}%` }}
+                          transition={{ duration: reduce ? 0 : 0.35 }}
+                        />
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* D. Recent Fan Activity */}
+              <div className="border-t border-[#E1E7E3] pt-3">
+                <p className="mb-1.5 text-[11px] font-bold text-[#18231F]">Recent Fan Activity</p>
+                {(pulse?.recentActivity ?? []).length === 0 ? (
+                  <p className="text-[11px] text-[#68756F]">
+                    No fan reactions or votes recorded yet.
+                  </p>
+                ) : (
+                  <ul className="space-y-1 text-[11px] text-[#68756F]">
+                    {(pulse?.recentActivity ?? []).slice(0, 5).map((act) => (
+                      <li key={act.id} className="truncate">
+                        • {act.label}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </motion.div>
           ) : (
+            /* 4. CHAT TAB */
             <motion.div
               key="chat"
-              initial={{ opacity: 0, y: 6 }}
+              initial={reduce ? { opacity: 1 } : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: reduce ? 0 : 0.16 }}
               className="flex h-full flex-col gap-3"
             >
-              <div className="flex items-center justify-between text-[0.68rem] text-muted-foreground">
-                <span>Fan Room</span>
+              <div className="flex items-center justify-between text-[11px] text-[#68756F]">
+                <span className="font-bold text-[#18231F]">Fan Room</span>
                 <span>{connectionStatus} · 5 msgs / 10s</span>
               </div>
-              <div className="max-h-64 flex-1 space-y-2 overflow-y-auto pr-1">
-                {chatMessages.slice(-20).map((m) => (
-                  <div key={m.id} className="rounded-lg bg-background/50 px-2.5 py-2 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-primary-glow">{m.authorName}</span>
-                      <span className="text-[0.65rem] text-muted-foreground">{m.timestamp}</span>
+              <div className="max-h-72 flex-1 space-y-2 overflow-y-auto pr-1">
+                {chatMessages.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-[#E1E7E3] bg-[#F4F7F5] py-6 text-center text-xs text-[#68756F]">
+                    No messages yet. Start the conversation respectfully.
+                  </p>
+                ) : (
+                  chatMessages.slice(-20).map((m) => (
+                    <div
+                      key={m.id}
+                      className="rounded-lg border border-[#E1E7E3] bg-[#F4F7F5] px-2.5 py-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[#087F5B]">{m.authorName}</span>
+                        <span className="text-[10px] text-[#68756F]">{m.timestamp}</span>
+                      </div>
+                      <p className="mt-0.5 leading-snug text-[#18231F]">{m.text}</p>
                     </div>
-                    <p className="mt-0.5 leading-snug text-foreground/90">{m.text}</p>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
               <form onSubmit={handleSendChat} className="flex gap-2">
                 <Input
                   value={chatText}
                   onChange={(e) => setChatText(e.target.value)}
                   placeholder="Say something respectful..."
-                  className="h-9 text-xs"
+                  className="h-9 border-[#E1E7E3] bg-white text-xs"
                   aria-label="Send chat message"
                 />
-                <Button type="submit" size="icon" className="size-9 shrink-0" aria-label="Send">
+                <Button
+                  type="submit"
+                  size="icon"
+                  className="size-9 shrink-0 bg-[#087F5B] text-white hover:bg-[#173D32]"
+                  aria-label="Send"
+                >
                   <Send className="size-3.5" />
                 </Button>
               </form>
               {chatFeedback ? (
-                <p role="alert" className="text-[0.7rem] text-live">
+                <p role="alert" className="text-[11px] font-medium text-[#C83C49]">
                   {chatFeedback.msg}
                 </p>
               ) : null}

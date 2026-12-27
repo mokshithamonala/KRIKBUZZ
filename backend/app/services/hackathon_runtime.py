@@ -215,6 +215,8 @@ class HackathonRuntime:
         self.demo_sessions: dict[str, DemoSessionState] = {}
         self.match_cycle_id: str = str(uuid.uuid4())
         self.cycle_number: int = 1
+        self.cycle_start_seq: int = 0
+        self.archived_cycles: list[dict[str, Any]] = []
         self.global_seq: int = 0
         self.script_index: int = 0
         self.state: InningsState = self._new_innings_state(innings=1, target=None)
@@ -415,6 +417,50 @@ class HackathonRuntime:
     async def simulate_delivery(self, override: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         async with self._lock:
             return self._emit_next_delivery_sync(override)
+
+    async def restart_demo_match(self, *, requested_by: str = "admin") -> dict[str, Any]:
+        """Archive the previous cycle and restart `demo` at 0/0 (0.0 ov, Innings 1, LIVE).
+
+        Preserves accumulated user prediction points/totals, registered users, and monotonic `global_seq`.
+        """
+        async with self._lock:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            self.archived_cycles.append(
+                {
+                    "matchCycleId": self.match_cycle_id,
+                    "cycleNumber": self.cycle_number,
+                    "innings": self.state.innings,
+                    "score": self.state.total_runs,
+                    "wickets": self.state.wickets,
+                    "overs": format_overs(self.state.legal_balls),
+                    "status": self.state.status,
+                    "endedAt": now_iso,
+                    "restartedBy": requested_by,
+                }
+            )
+            if len(self.archived_cycles) > 50:
+                self.archived_cycles = self.archived_cycles[-50:]
+            self.cycle_number += 1
+            self.match_cycle_id = str(uuid.uuid4())
+            self.cycle_start_seq = self.global_seq
+            self.script_index = 0
+            self.state = self._new_innings_state(innings=1, target=None)
+            summary = self.list_matches()[0]
+            return {
+                "ok": True,
+                "mode": "global",
+                "matchId": "demo",
+                "matchCycleId": self.match_cycle_id,
+                "cycleNumber": self.cycle_number,
+                "status": "LIVE",
+                "innings": 1,
+                "score": 0,
+                "wickets": 0,
+                "overs": "0.0",
+                "lastSeq": self.global_seq,
+                "restartedAt": now_iso,
+                "match": summary,
+            }
 
     def get_balls_since(self, since_seq: int) -> list[dict[str, Any]]:
         return [b for b in self.all_balls if int(b["seq"]) > since_seq]

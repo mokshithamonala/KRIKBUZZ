@@ -4,8 +4,9 @@ import { Crown, Flame, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Input } from "@/components/ui/input";
+import { useKrikbuzz } from "@/context/KrikbuzzContext";
 import { leaderboardData } from "@/data/platform-data";
-import { hackathonApi, isBackendConfigured } from "@/lib/api";
+import { leaderboardApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { LeaderboardEntry } from "@/types/cricket";
 
@@ -22,41 +23,45 @@ export const Route = createFileRoute("/leaderboard")({
 const SCOPES: LeaderboardEntry["scope"][] = ["global", "match", "weekly", "monthly", "all-time"];
 
 function LeaderboardPage() {
+  const { user, isAuthenticated } = useKrikbuzz();
   const [scope, setScope] = useState<LeaderboardEntry["scope"]>("global");
   const [query, setQuery] = useState("");
   const [liveRows, setLiveRows] = useState<LeaderboardEntry[] | null>(null);
   const [sourceLabel, setSourceLabel] = useState<"backend" | "demo">("demo");
 
   useEffect(() => {
-    if (!isBackendConfigured()) return;
     let cancelled = false;
-    hackathonApi
-      .leaderboard("demo")
+    leaderboardApi
+      .list(50)
       .then((rows) => {
-        if (cancelled) return;
+        if (cancelled || !Array.isArray(rows) || rows.length === 0) return;
         setLiveRows(
-          rows.map((r, i) => ({
-            rank: r.rank || i + 1,
-            userId: r.userId,
-            username: r.name,
-            initials: r.name.slice(0, 2).toUpperCase(),
-            badge: "Contender",
-            accuracy: 0,
-            streak: 0,
-            points: r.points,
-            scope: "match" as const,
-            isCurrentUser: false,
-          })),
+          rows.map((r, i) => {
+            const name = String(r["display_name"] ?? r["username"] ?? "Fan");
+            const uid = String(r["user_id"] ?? `lb-${i}`);
+            return {
+              rank: Number(r["rank"] ?? i + 1),
+              userId: uid,
+              username: name,
+              initials: String(r["avatar_initials"] ?? name.slice(0, 2)).toUpperCase(),
+              badge: String(r["level"] ?? "Rookie"),
+              accuracy: Number(r["accuracy"] ?? 0),
+              streak: Number(r["streak"] ?? 0),
+              points: Number(r["points"] ?? 0),
+              scope: "global" as const,
+              isCurrentUser: isAuthenticated && uid === user.id,
+            };
+          }),
         );
         setSourceLabel("backend");
       })
       .catch(() => {
-        // Stay on clearly-labeled demo standings when backend is unreachable
+        // Stay on demo standings if RPC migration is not yet applied
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAuthenticated, user.id]);
 
   const filtered = useMemo(() => {
     const base =

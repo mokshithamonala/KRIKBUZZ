@@ -7,7 +7,7 @@ import { DemoBadge } from "@/components/site/primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
-import { adminApi, isBackendConfigured } from "@/lib/api";
+import { adminApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { User } from "@/types/cricket";
 
@@ -21,7 +21,7 @@ function AdminUsersPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | User["status"]>("all");
   const [backendUsers, setBackendUsers] = useState<User[] | null>(null);
 
-  const isProductionAdmin = isBackendConfigured() && isAuthenticated && user.role === "ADMIN";
+  const isProductionAdmin = isAuthenticated && user.role === "ADMIN";
 
   useEffect(() => {
     if (!isProductionAdmin) {

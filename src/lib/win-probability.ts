@@ -20,9 +20,17 @@ export interface WinProbabilityInput {
 export interface WinProbabilityResult {
   battingWinPct: number;
   bowlingWinPct: number;
+  available: boolean;
   label: string;
   explanation: string;
-  phase: "Pre-Match" | "Powerplay" | "Middle Overs" | "Death Overs" | "Completed" | "Tied";
+  phase:
+    | "Pre-Match"
+    | "Powerplay"
+    | "Middle Overs"
+    | "Death Overs"
+    | "Completed"
+    | "Tied"
+    | "Unavailable";
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -34,28 +42,37 @@ function sigmoid(x: number): number {
 }
 
 export function estimateWinProbability(input: WinProbabilityInput): WinProbabilityResult {
-  const maxBalls = Math.max(6, input.maxOvers * 6);
-  const remainingBalls = Math.max(0, maxBalls - input.legalBalls);
-  const wicketsInHand = Math.max(0, 10 - input.wickets);
-
-  // Neutral starting estimate before first ball
-  if (input.innings === 1 && input.legalBalls === 0 && input.runs === 0 && input.wickets === 0) {
+  if (
+    !Number.isFinite(input.maxOvers) ||
+    input.maxOvers <= 0 ||
+    !Number.isFinite(input.runs) ||
+    input.runs < 0 ||
+    !Number.isFinite(input.legalBalls) ||
+    input.legalBalls < 0
+  ) {
     return {
       battingWinPct: 50,
       bowlingWinPct: 50,
-      label: "Evenly poised",
-      explanation: "Neutral 50/50 starting estimate prior to the first delivery.",
-      phase: "Pre-Match",
+      available: false,
+      label: "Probability unavailable",
+      explanation: "Insufficient match state data to compute an analytical estimate.",
+      phase: "Unavailable",
     };
   }
 
-  // Completed / Tied / Abandoned handling
-  if (input.status === "ABANDONED") {
+  const maxBalls = Math.max(6, input.maxOvers * 6);
+  const remainingBalls = Math.max(0, maxBalls - input.legalBalls);
+  const wicketsInHand = Math.max(0, 10 - input.wickets);
+  const normStatus = input.status.toUpperCase();
+
+  // Completed / Abandoned / Cancelled MUST always short-circuit before any live phase calculation
+  if (normStatus === "ABANDONED" || normStatus === "CANCELLED" || normStatus === "NO_RESULT") {
     return {
       battingWinPct: 50,
       bowlingWinPct: 50,
+      available: false,
       label: "No Result",
-      explanation: "Match abandoned — analytical estimate disabled.",
+      explanation: "Match ended without a result — analytical estimate disabled.",
       phase: "Completed",
     };
   }
@@ -66,29 +83,55 @@ export function estimateWinProbability(input: WinProbabilityInput): WinProbabili
       return {
         battingWinPct: 100,
         bowlingWinPct: 0,
-        label: "Chase complete",
-        explanation: "Target achieved — batting team won the match.",
+        available: true,
+        label: "Final Result · Target Achieved",
+        explanation: "Target achieved — batting side won the match.",
         phase: "Completed",
       };
     }
-    if (remainingBalls === 0 || wicketsInHand === 0) {
+    if (remainingBalls === 0 || wicketsInHand === 0 || normStatus === "COMPLETED") {
       if (input.runs === input.target - 1) {
         return {
           battingWinPct: 50,
           bowlingWinPct: 50,
-          label: "Scores level (Tie)",
-          explanation: "Innings finished level with the first-innings total.",
+          available: true,
+          label: "Final Result · Match Tied",
+          explanation: "Scores finished level at the end of the match.",
           phase: "Tied",
         };
       }
       return {
         battingWinPct: 0,
         bowlingWinPct: 100,
-        label: "Target defended",
-        explanation: `Bowling side won by ${input.target - 1 - input.runs} runs.`,
+        available: true,
+        label: "Final Result · Target Defended",
+        explanation: `Bowling side won by ${Math.max(1, input.target - 1 - input.runs)} runs.`,
         phase: "Completed",
       };
     }
+  }
+
+  if (normStatus === "COMPLETED") {
+    return {
+      battingWinPct: 50,
+      bowlingWinPct: 50,
+      available: false,
+      label: "Match Completed",
+      explanation: "Match is complete — live win probability is no longer active.",
+      phase: "Completed",
+    };
+  }
+
+  // Neutral starting estimate before first ball
+  if (input.innings === 1 && input.legalBalls === 0 && input.runs === 0 && input.wickets === 0) {
+    return {
+      battingWinPct: 50,
+      bowlingWinPct: 50,
+      available: true,
+      label: "Evenly poised",
+      explanation: "Neutral 50/50 starting estimate prior to the first delivery.",
+      phase: "Pre-Match",
+    };
   }
 
   const phase: WinProbabilityResult["phase"] =
@@ -110,6 +153,7 @@ export function estimateWinProbability(input: WinProbabilityInput): WinProbabili
     return {
       battingWinPct: batPct,
       bowlingWinPct: 100 - batPct,
+      available: true,
       label:
         batPct >= 62
           ? "Batting side ahead of par"
@@ -136,6 +180,7 @@ export function estimateWinProbability(input: WinProbabilityInput): WinProbabili
   return {
     battingWinPct: batPct,
     bowlingWinPct: 100 - batPct,
+    available: true,
     label:
       batPct >= 70
         ? "Strong chase position"

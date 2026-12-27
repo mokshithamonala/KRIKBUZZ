@@ -620,6 +620,41 @@ async def api_simulate(
     return event
 
 
+@hackathon_router.post("/api/matches/{match_id}/restart", tags=["Hackathon Contract"])
+async def api_restart_match(
+    match_id: str,
+    authorization: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    """Admin-only restart for the shared global `demo` match cycle."""
+    user = _auth_user(authorization)
+    if user.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Admin role required to restart the shared global demo match.",
+        )
+    if match_id != "demo":
+        raise HTTPException(status_code=404, detail=f"Match '{match_id}' does not support simulator restart.")
+    payload = await hackathon_runtime.restart_demo_match(requested_by=user.email)
+    await connection_manager.broadcast_match(
+        match_id,
+        {
+            "type": "match_cycle_started",
+            "seq": payload["lastSeq"],
+            "matchId": match_id,
+            "matchCycleId": payload["matchCycleId"],
+            "cycleNumber": payload["cycleNumber"],
+            "status": "LIVE",
+            "score": 0,
+            "wickets": 0,
+            "overs": "0.0",
+            "innings": 1,
+            "match": payload["match"],
+            "timestamp": payload["restartedAt"],
+        },
+    )
+    return payload
+
+
 @hackathon_router.get("/api/replays", tags=["Historical Replay"])
 def api_list_replays() -> list[dict[str, Any]]:
     """List available server-authoritative historical replay matches (sample or HF/Cricsheet JSON)."""

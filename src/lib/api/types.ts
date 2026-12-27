@@ -156,22 +156,68 @@ export interface DemoSessionResponse {
   recentActivity: DemoActivityEntry[];
 }
 
+export interface DashboardAchievement {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  icon_key: string;
+  progress: number;
+  target: number;
+  unlocked: boolean;
+  unlocked_at?: string | null;
+}
+
+export interface DashboardActivity {
+  id: string;
+  type: "prediction" | "quiz" | "reward" | "poll" | "account" | "notification";
+  title: string;
+  detail: string;
+  xp_delta?: number;
+  timestamp: string;
+}
+
+export interface DashboardStats {
+  total_xp: number;
+  leaderboard_rank: number | null;
+  predictions_count: number;
+  settled_predictions_count: number;
+  correct_predictions: number;
+  prediction_accuracy: number | null;
+  prediction_points: number;
+  quiz_attempts_count: number;
+  quiz_xp: number;
+  goodies_collected: number;
+  rewards_unlocked: number;
+  achievements_unlocked: number;
+  total_earned: number;
+  total_redeemed: number;
+  unread_notifications: number;
+}
+
 export interface UserDashboardResponse {
   user?: AuthUser;
   profile?: AuthUser;
   xp_points?: number;
   leaderboard_rank?: number | null;
-  stats?: {
-    total_xp?: number;
-    leaderboard_rank?: number | null;
-    predictions_count?: number;
-    correct_predictions?: number;
-    quiz_attempts_count?: number;
-    rewards_redeemed_count?: number;
-    unread_notifications?: number;
-  };
+  stats?: Partial<DashboardStats>;
   predictions: Record<string, unknown>[];
   quiz_attempts: Record<string, unknown>[];
   transactions: Record<string, unknown>[];
   notifications: Record<string, unknown>[];
+  achievements?: DashboardAchievement[];
+  activities?: DashboardActivity[];
+  schema_notice?: string;
+}
+
+export interface LeaderboardRowResponse {
+  rank: number;
+  user_id: string;
+  username: string;
+  display_name: string;
+  avatar_initials: string;
+  points: number;
+  accuracy: number;
+  streak: number;
+  level: string;
 }

@@ -104,6 +104,17 @@ export function SiteHeader() {
   const hasLiveMatch = matches.some((m) => m.status === "LIVE");
   const unreadCount = notifications.filter((n) => !n.read).length;
   const shieldOn = preferences.spoiler.enabled;
+  const isActualAdmin = isAuthenticated && user.role === "ADMIN";
+  const showAdminEntry = isActualAdmin || isDemoAccount;
+  const visibleNavLinks = useMemo(
+    () =>
+      mainNavLinks
+        .filter((item) => item.to !== "/admin" || showAdminEntry)
+        .map((item) =>
+          item.to === "/admin" && !isActualAdmin ? { ...item, label: "Admin Demo Console" } : item,
+        ),
+    [isActualAdmin, showAdminEntry],
+  );
 
   const filteredMatches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -121,9 +132,10 @@ export function SiteHeader() {
 
   const filteredRoutes = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const allowed = allRoutes.filter((r) => r.to !== "/admin" || showAdminEntry);
     if (!q) return matchToolsNav.slice(0, 6);
-    return allRoutes.filter((r) => r.label.toLowerCase().includes(q)).slice(0, 8);
-  }, [query]);
+    return allowed.filter((r) => r.label.toLowerCase().includes(q)).slice(0, 8);
+  }, [query, showAdminEntry]);
 
   function goTo(to: string) {
     setSearchOpen(false);
@@ -144,7 +156,7 @@ export function SiteHeader() {
             className="hidden min-w-0 items-center justify-center gap-0.5 lg:flex xl:gap-1"
             aria-label="Main navigation"
           >
-            {mainNavLinks.map((item) => {
+            {visibleNavLinks.map((item) => {
               const active =
                 item.to === "/"
                   ? pathname === "/" || pathname === "/home"
@@ -237,13 +249,18 @@ export function SiteHeader() {
                 <button
                   type="button"
                   aria-label="Open profile menu"
-                  className="inline-flex items-center gap-1.5 rounded-full p-0.5 transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B]"
+                  className="inline-flex items-center gap-2 rounded-full p-0.5 pr-1 transition-colors hover:bg-[#F4F7F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F5B]"
                 >
                   <FanAvatar
                     isDemoAccount={isDemoAccount}
                     initials={user.avatarInitials}
                     size="sm"
                   />
+                  {isAuthenticated ? (
+                    <span className="hidden max-w-[9rem] truncate text-xs font-bold text-[#18231F] xl:inline">
+                      {user.displayName}
+                    </span>
+                  ) : null}
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -266,13 +283,14 @@ export function SiteHeader() {
                           Demo Account
                         </span>
                       ) : (
-                        <span className="shrink-0 rounded bg-[#173D32]/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#173D32]">
-                          {user.role}
+                        <span className="shrink-0 rounded bg-[#E8F3EE] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#173D32]">
+                          {user.role === "ADMIN" ? "Admin" : "Registered Fan"}
                         </span>
                       )}
                     </div>
                     <p className="mt-0.5 truncate text-xs font-normal text-[#68756F]">
-                      @{user.username} · {rewardBalance} XP · Rank #{leaderboardRank || "—"}
+                      @{user.username} · {rewardBalance} XP ·{" "}
+                      {leaderboardRank > 0 ? `Rank #${leaderboardRank}` : "Unranked"}
                     </p>
                   </div>
                 </DropdownMenuLabel>
@@ -322,9 +340,24 @@ export function SiteHeader() {
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild className="cursor-pointer">
-                  <Link to="/leaderboard" className="flex items-center gap-2">
-                    <Trophy className="size-3.5 text-[#087F5B]" />
-                    My Points &amp; Rank
+                  <Link to="/leaderboard" className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      <Trophy className="size-3.5 text-[#087F5B]" />
+                      My Points
+                    </span>
+                    <span className="font-mono text-[11px] font-bold text-[#087F5B]">
+                      {rewardBalance} XP
+                    </span>
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild className="cursor-pointer">
+                  <Link
+                    to="/profile"
+                    search={{ tab: "achievements" }}
+                    className="flex items-center gap-2"
+                  >
+                    <Award className="size-3.5 text-[#087F5B]" />
+                    My Achievements
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild className="cursor-pointer">
@@ -399,12 +432,14 @@ export function SiteHeader() {
 
                 <DropdownMenuSeparator />
 
-                <DropdownMenuItem asChild className="cursor-pointer">
-                  <Link to="/admin" className="flex items-center gap-2 font-medium">
-                    <ShieldAlert className="size-3.5 text-[#B58918]" />
-                    {isDemoAccount ? "Admin Demo Console" : "Admin Console"}
-                  </Link>
-                </DropdownMenuItem>
+                {showAdminEntry ? (
+                  <DropdownMenuItem asChild className="cursor-pointer">
+                    <Link to="/admin" className="flex items-center gap-2 font-medium">
+                      <ShieldAlert className="size-3.5 text-[#B58918]" />
+                      {isActualAdmin ? "Admin Console" : "Admin Demo Console"}
+                    </Link>
+                  </DropdownMenuItem>
+                ) : null}
 
                 {isAuthenticated ? (
                   <DropdownMenuItem
@@ -467,7 +502,7 @@ export function SiteHeader() {
                       Navigation
                     </p>
                     <div className="flex flex-col gap-0.5">
-                      {mainNavLinks.map((item) => (
+                      {visibleNavLinks.map((item) => (
                         <Link
                           key={item.to}
                           to={item.to}

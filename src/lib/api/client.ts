@@ -15,8 +15,50 @@ const rawBaseUrl = (
   .trim()
   .replace(/\/+$/, "");
 
+function isPlaceholderUrl(raw: string): boolean {
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes("your-") ||
+    lower.includes("your_") ||
+    lower.includes("placeholder") ||
+    lower.includes("example.com") ||
+    lower.includes("your-project")
+  ) {
+    return true;
+  }
+  try {
+    const parsed = new URL(raw);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "your-backend.onrender.com" ||
+      host.startsWith("your-") ||
+      host.includes("your-api") ||
+      host.includes("your-fastapi") ||
+      host.includes("your-backend")
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 function normalizeApiBaseUrl(raw: string): string {
   if (!raw || raw === "/api" || raw.startsWith("/")) {
+    return "";
+  }
+  if (isPlaceholderUrl(raw)) {
+    return "";
+  }
+  // Ignore the legacy incompatible Node backend host so HTTP routes go through the
+  // unified same-origin /api gateway (which connects to Supabase + KRIKBUZZ 2.0 FastAPI).
+  try {
+    const parsed = new URL(raw);
+    if (parsed.hostname.toLowerCase() === "krikbuzz-backend.onrender.com") {
+      return "";
+    }
+  } catch {
     return "";
   }
   return raw.replace(/\/api$/i, "").replace(/\/+$/, "");
@@ -32,7 +74,9 @@ const rawWsUrl = (
   .trim()
   .replace(/\/+$/, "");
 export const WS_BASE_URL =
-  rawWsUrl && /^wss?:\/\//i.test(rawWsUrl)
+  rawWsUrl &&
+  /^wss?:\/\//i.test(rawWsUrl) &&
+  !/your-|your_|placeholder|example\.com/i.test(rawWsUrl)
     ? rawWsUrl
     : /^https?:\/\//i.test(API_BASE_URL)
       ? API_BASE_URL.replace(/^http/i, "ws")
@@ -40,6 +84,10 @@ export const WS_BASE_URL =
 
 export function isBackendConfigured(): boolean {
   return API_BASE_URL.length > 0;
+}
+
+export function isWsConfigured(): boolean {
+  return WS_BASE_URL.length > 0;
 }
 
 let inMemoryAccessToken: string | null = null;
@@ -217,13 +265,20 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 }
 
 /**
- * Calls external FastAPI if VITE_API_BASE_URL is configured; otherwise calls the
- * same-origin Node SSR `/api/*` gateway (which works out-of-the-box on port 3000).
+ * Calls external FastAPI if VITE_API_BASE_URL is configured and reachable;
+ * otherwise calls the same-origin Node SSR `/api/*` gateway (which works out-of-the-box on port 3000).
  */
 export async function gatewayRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   if (isBackendConfigured()) {
-    return executeRequest<T>(`${API_BASE_URL}${normalizedPath}`, options, false);
+    try {
+      return await executeRequest<T>(`${API_BASE_URL}${normalizedPath}`, options, false);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "NETWORK_ERROR") {
+        return executeRequest<T>(normalizedPath, options, true);
+      }
+      throw err;
+    }
   }
   return executeRequest<T>(normalizedPath, options, true);
 }

@@ -19,6 +19,8 @@ import type { EngineMatchState, MatchInfo } from "@/types/cricket";
 export interface ScoreboardOverGroup {
   over: number;
   runs: number;
+  wickets?: number;
+  extras?: number;
   balls: Array<{
     outcome: string;
     runs: number;
@@ -57,6 +59,7 @@ interface BroadcastScoreboardProps {
   recentOvers?: ScoreboardOverGroup[];
   finalResult?: string | null;
   innings1Summary?: { team: string; runs: number; wickets: number; overs: string } | null;
+  onAllOversClick?: () => void;
   controls?: ReactNode;
 }
 
@@ -173,6 +176,7 @@ export function BroadcastScoreboard({
   recentOvers,
   finalResult,
   innings1Summary,
+  onAllOversClick,
   controls,
 }: BroadcastScoreboardProps) {
   const isFreshPreStart =
@@ -394,7 +398,9 @@ export function BroadcastScoreboard({
           </span>
           <div className="mt-2 flex items-center gap-3 text-[11px] font-semibold tabular-nums text-[#68756F]">
             <span>CRR {crr.toFixed(2)}</span>
-            {rrr !== null && <span className="text-[#087F5B]">RRR {rrr.toFixed(2)}</span>}
+            {rrr !== null && effectiveStatus !== "COMPLETED" && !finalResult && (
+              <span className="text-[#087F5B]">RRR {rrr.toFixed(2)}</span>
+            )}
             {matchState.target !== null && (
               <span className="text-[#7A5B0B]">Target {matchState.target}</span>
             )}
@@ -436,13 +442,17 @@ export function BroadcastScoreboard({
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E1E7E3] px-5 py-2.5 text-xs text-[#68756F] sm:px-6">
         <span>
           {matchMeta.venue} · {matchMeta.format} ·{" "}
-          {isFreshPreStart ? "Opening state" : `Innings ${matchState.innings}`}
+          {effectiveStatus === "COMPLETED"
+            ? "Completed"
+            : isFreshPreStart
+              ? "Opening state"
+              : `Innings ${matchState.innings}`}
           {toss || matchMeta.toss ? ` · ${toss || matchMeta.toss}` : ""}
         </span>
-        {finalResult ? (
+        {finalResult || effectiveStatus === "COMPLETED" ? (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4A72C]/40 bg-[#D4A72C]/10 px-3 py-1 font-bold text-[#7A5B0B]">
             <Trophy className="size-3.5" />
-            {finalResult}
+            {finalResult ?? "Match Completed"}
           </span>
         ) : rem ? (
           <span className="font-bold tabular-nums text-[#087F5B]">
@@ -556,44 +566,68 @@ export function BroadcastScoreboard({
           )}
         </div>
 
-        <div className="no-scrollbar flex items-center gap-3 overflow-x-auto pb-0.5">
-          <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#68756F]">
-            Recent Overs
+        <div className="no-scrollbar flex items-center gap-2.5 overflow-x-auto pb-0.5">
+          <span className="shrink-0 text-[11px] font-extrabold uppercase tracking-wider text-[#173D32]">
+            OVERS
           </span>
           {fallbackRecentOvers.length === 0 ? (
             <span className="text-xs text-[#68756F]">Waiting for first delivery…</span>
           ) : (
-            fallbackRecentOvers.map((ov) => (
-              <div
-                key={`ov-${ov.over}`}
-                className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#E1E7E3] bg-[#F4F7F5] px-2.5 py-1"
-              >
-                <span className="mr-0.5 text-[11px] font-bold tabular-nums text-[#68756F]">
-                  O{ov.over}
-                </span>
-                <AnimatePresence initial={false}>
-                  {ov.balls.map((b, idx) => (
-                    <motion.span
-                      key={`${ov.over}-${idx}-${b.overLabel}-${b.outcome}`}
-                      initial={{ scale: 0.6, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={{ duration: 0.16 }}
-                      className={cn(
-                        "inline-flex size-6 items-center justify-center rounded-full border text-[11px] font-bold tabular-nums",
-                        ballCircleClass(b.outcome),
-                      )}
-                      title={`${b.overLabel}: ${b.outcome}`}
-                    >
-                      {b.outcome === "dot" || b.outcome === "0" ? "0" : b.outcome}
-                    </motion.span>
-                  ))}
-                </AnimatePresence>
-                <span className="ml-1 rounded bg-white px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#173D32] border border-[#E1E7E3]">
-                  ={ov.runs}
-                </span>
-              </div>
-            ))
+            fallbackRecentOvers.slice(-4).map((ov) => {
+              const wicketsInOv = ov.wickets ?? ov.balls.filter((b) => b.outcome === "W").length;
+              const extrasInOv =
+                ov.extras ??
+                ov.balls.filter(
+                  (b) =>
+                    b.outcome === "WD" ||
+                    b.outcome === "NB" ||
+                    b.outcome === "B" ||
+                    b.outcome === "LB",
+                ).length;
+              return (
+                <div
+                  key={`ov-${ov.over}`}
+                  className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#E1E7E3] bg-[#F4F7F5] px-2.5 py-1"
+                >
+                  <span className="mr-0.5 text-[11px] font-bold tabular-nums text-[#68756F]">
+                    O{ov.over}
+                  </span>
+                  <AnimatePresence initial={false}>
+                    {ov.balls.map((b, idx) => (
+                      <motion.span
+                        key={`${ov.over}-${idx}-${b.overLabel}-${b.outcome}`}
+                        initial={{ scale: 0.6, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ duration: 0.16 }}
+                        className={cn(
+                          "inline-flex size-6 items-center justify-center rounded-full border text-[11px] font-bold tabular-nums",
+                          ballCircleClass(b.outcome),
+                        )}
+                        title={`${b.overLabel}: ${b.outcome}`}
+                      >
+                        {b.outcome === "dot" || b.outcome === "0" ? "0" : b.outcome}
+                      </motion.span>
+                    ))}
+                  </AnimatePresence>
+                  <span className="ml-0.5 rounded border border-[#E1E7E3] bg-white px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#173D32]">
+                    {ov.runs}r{wicketsInOv > 0 ? ` · ${wicketsInOv}w` : ""}
+                    {extrasInOv > 0 ? ` · ${extrasInOv}ex` : ""}
+                  </span>
+                </div>
+              );
+            })
           )}
+          {onAllOversClick ? (
+            <button
+              type="button"
+              onClick={onAllOversClick}
+              aria-label="Open All Overs tracker"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#087F5B]/35 bg-[#087F5B]/8 px-2.5 py-1.5 text-[11px] font-bold text-[#087F5B] transition-colors hover:bg-[#087F5B] hover:text-white"
+            >
+              <span aria-hidden="true">•••</span>
+              <span>All Overs</span>
+            </button>
+          ) : null}
         </div>
       </div>
     </section>

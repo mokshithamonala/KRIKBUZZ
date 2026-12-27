@@ -16,6 +16,7 @@ import { AdminKpiCard } from "@/components/layout/AdminShell";
 import { Button } from "@/components/ui/button";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
 import {
+  adminApi,
   adminOverviewApi,
   hackathonApi,
   type AdminSystemOverview,
@@ -38,6 +39,8 @@ const ACTIVITY_SERIES = [
 
 function AdminOverviewPage() {
   const {
+    isAuthenticated,
+    user,
     matches,
     matchState,
     usersList,
@@ -59,6 +62,8 @@ function AdminOverviewPage() {
 
   const [servicesHealth, setServicesHealth] = useState<ServicesHealthResponse | null>(null);
   const [overview, setOverview] = useState<AdminSystemOverview | null>(null);
+  const [realAnalytics, setRealAnalytics] = useState<Record<string, unknown> | null>(null);
+  const isProductionAdmin = isAuthenticated && user.role === "ADMIN";
 
   useEffect(() => {
     let cancelled = false;
@@ -78,10 +83,22 @@ function AdminOverviewPage() {
       .catch(() => {
         if (!cancelled) setOverview(null);
       });
+    if (isProductionAdmin) {
+      adminApi
+        .analytics()
+        .then((res) => {
+          if (!cancelled) setRealAnalytics(res);
+        })
+        .catch(() => {
+          if (!cancelled) setRealAnalytics(null);
+        });
+    } else {
+      setRealAnalytics(null);
+    }
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isProductionAdmin]);
 
   const serviceHealth = servicesHealth
     ? [
@@ -107,7 +124,9 @@ function AdminOverviewPage() {
         {
           name: "CricketData Provider",
           state: servicesHealth.services.cricket_provider.configured
-            ? "Configured"
+            ? servicesHealth.services.cricket_provider.status === "connected"
+              ? `Connected${servicesHealth.services.cricket_provider.cached_count ? ` (${servicesHealth.services.cricket_provider.cached_count} matches)` : ""}`
+              : servicesHealth.services.cricket_provider.status
             : "Not configured",
           ok: servicesHealth.services.cricket_provider.configured,
         },
@@ -207,9 +226,13 @@ function AdminOverviewPage() {
           tone="primary"
         />
         <AdminKpiCard
-          label="Roster Users"
-          value={usersList.length}
-          sub="Registered & demo roster"
+          label={realAnalytics ? "Registered Users" : "Roster Users"}
+          value={realAnalytics ? Number(realAnalytics["total_users"] ?? 0) : usersList.length}
+          sub={
+            realAnalytics
+              ? `${Number(realAnalytics["new_users_today"] ?? 0)} today · ${Number(realAnalytics["new_users_week"] ?? 0)} this week`
+              : "Demo roster (isolated sandbox)"
+          }
           tone="purple"
         />
         <AdminKpiCard

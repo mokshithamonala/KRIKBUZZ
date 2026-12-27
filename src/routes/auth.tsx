@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
-import { authApi, hackathonApi, type ServicesHealthResponse } from "@/lib/api";
+import { ApiError, authApi, hackathonApi, type ServicesHealthResponse } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 function sanitizeRedirect(raw: unknown): string | undefined {
@@ -107,6 +107,15 @@ function AuthPage() {
   const [authHealth, setAuthHealth] = useState<
     ServicesHealthResponse["services"]["supabase_auth"] | null
   >(null);
+  const [usernameStatus, setUsernameStatus] = useState<{
+    checked: boolean;
+    available: boolean;
+    message?: string;
+  } | null>(null);
+  const [checkingUsername, setCheckingUsername] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [verifyType, setVerifyType] = useState<"signup" | "reset">("signup");
 
   useEffect(() => {
     let cancelled = false;
@@ -173,9 +182,67 @@ function AuthPage() {
   const strength = useMemo(() => evaluatePasswordStrength(password), [password]);
   const supabaseReady = authHealth?.configured ?? false;
 
+  useEffect(() => {
+    if (view !== "signup" || !supabaseReady) {
+      setUsernameStatus(null);
+      setCheckingUsername(false);
+      return;
+    }
+    const trimmed = username.trim();
+    if (!trimmed || trimmed.length < 2) {
+      setUsernameStatus(null);
+      setCheckingUsername(false);
+      return;
+    }
+    let cancelled = false;
+    setCheckingUsername(true);
+    const timer = window.setTimeout(() => {
+      void authApi
+        .checkUsername(trimmed)
+        .then((res) => {
+          if (cancelled) return;
+          setUsernameStatus(res);
+        })
+        .catch(() => {
+          if (!cancelled) setUsernameStatus(null);
+        })
+        .finally(() => {
+          if (!cancelled) setCheckingUsername(false);
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [username, view, supabaseReady]);
+
   const switchView = (next: AuthView) => {
     setFormError(null);
+    setNeedsVerification(false);
     setView(next);
+  };
+
+  const handleResendVerification = async () => {
+    if (!isValidEmail(email)) {
+      setFormError("Enter your email address above to resend the verification link.");
+      return;
+    }
+    setResending(true);
+    try {
+      const res = await authApi.resendVerification(email.trim());
+      setFormError(null);
+      setNeedsVerification(false);
+      setVerifyType("signup");
+      setVerifyMessage(res.message);
+      toast.success("Verification email requested. Check your inbox and spam folder.");
+      setView("verify");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Unable to resend verification email.";
+      setFormError(msg);
+      toast.error(msg);
+    } finally {
+      setResending(false);
+    }
   };
 
   const submitLogin = async () => {
@@ -200,6 +267,10 @@ function AuthPage() {
       void navigate({ to: target as "/" });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Unable to sign in.";
+      setNeedsVerification(
+        (err instanceof ApiError && err.code === "EMAIL_NOT_CONFIRMED") ||
+          msg.toLowerCase().includes("confirm your email"),
+      );
       setFormError(msg);
       toast.error(msg);
     } finally {
@@ -250,6 +321,7 @@ function AuthPage() {
       setPassword("");
       setConfirmPassword("");
       if (res.verificationRequired) {
+        setVerifyType("signup");
         setVerifyMessage(
           res.message ??
             "We sent a verification link to your email address. Confirm it to activate your KRIKBUZZ account.",
@@ -278,6 +350,7 @@ function AuthPage() {
     setBusy(true);
     try {
       const res = await authApi.passwordReset(email.trim());
+      setVerifyType("reset");
       setVerifyMessage(
         res.message ??
           "If an account exists for that email, password reset instructions have been sent.",
@@ -343,7 +416,7 @@ function AuthPage() {
           <div className="relative z-10 space-y-5">
             <div className="inline-flex items-center gap-2 rounded-full border border-[#F5D67B]/40 bg-[#F5D67B]/15 px-3 py-1 text-xs font-semibold text-[#F5D67B]">
               <Sparkles className="size-3.5" />
-              Supabase Auth + Real-Time Cricket Engine
+              Live Cricket Experience &amp; Fan Arena
             </div>
             <h1 className="font-display text-5xl font-extrabold leading-[1.02] tracking-tight text-white">
               Every Ball.
@@ -378,16 +451,16 @@ function AuthPage() {
 
           <div className="relative z-10 flex items-center justify-between border-t border-white/15 pt-4 text-xs text-white/80">
             <span>
-              Auth Provider:{" "}
+              Account Security:{" "}
               <strong className="text-white">
                 {healthLoading
-                  ? "Checking connection..."
+                  ? "Checking availability..."
                   : supabaseReady
-                    ? "Supabase Connected"
-                    : "Awaiting Server Config"}
+                    ? "Secure Sign In Ready"
+                    : "Temporarily Unavailable"}
               </strong>
             </span>
-            <span>Zero client secrets</span>
+            <span>Protected personal account</span>
           </div>
         </div>
 
@@ -469,10 +542,10 @@ function AuthPage() {
                   )}
                 >
                   {healthLoading
-                    ? "Checking Auth..."
+                    ? "Checking..."
                     : supabaseReady
-                      ? "Supabase Auth Live"
-                      : "Supabase Config Required"}
+                      ? "Secure Sign In"
+                      : "Temporarily Unavailable"}
                 </span>
               </div>
 
@@ -482,11 +555,8 @@ function AuthPage() {
                   <div>
                     <p className="font-bold">Demo Fan Mode Active</p>
                     <p className="mt-0.5">
-                      Real account registration and sign-in require{" "}
-                      <code className="font-mono font-semibold">SUPABASE_URL</code> and{" "}
-                      <code className="font-mono font-semibold">SUPABASE_ANON_KEY</code> on the
-                      server. You can continue exploring KRIKBUZZ immediately with your isolated
-                      Demo Fan account.
+                      Account registration and sign-in are temporarily unavailable. Please try again
+                      shortly or continue exploring with your Demo Fan session.
                     </p>
                   </div>
                 </div>
@@ -495,10 +565,24 @@ function AuthPage() {
               {formError ? (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-[#C83C49]/35 bg-[#C83C49]/10 px-3.5 py-2.5 text-xs font-medium text-[#C83C49]"
+                  className="space-y-2 rounded-xl border border-[#C83C49]/35 bg-[#C83C49]/10 px-3.5 py-2.5 text-xs font-medium text-[#C83C49]"
                 >
-                  <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                  <span>{formError}</span>
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                    <span>{formError}</span>
+                  </div>
+                  {needsVerification ? (
+                    <div className="pl-6">
+                      <button
+                        type="button"
+                        disabled={resending}
+                        onClick={() => void handleResendVerification()}
+                        className="font-bold text-[#087F5B] underline underline-offset-2 hover:text-[#06684A] disabled:opacity-60"
+                      >
+                        {resending ? "Sending verification email..." : "Resend verification email"}
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -598,7 +682,7 @@ function AuthPage() {
                       Create your Fan Account
                     </h2>
                     <p className="mt-0.5 text-xs text-[#68756F]">
-                      Verified via Supabase Authentication with isolated personal history.
+                      Track your predictions, quiz XP, rewards, and rankings in one personal space.
                     </p>
                   </div>
 
@@ -622,6 +706,20 @@ function AuthPage() {
                         placeholder="aarav_cricket"
                         className="border-[#D3DCD6]"
                       />
+                      {checkingUsername ? (
+                        <p className="text-[11px] text-[#68756F]">Checking availability...</p>
+                      ) : usernameStatus?.checked ? (
+                        <p
+                          className={cn(
+                            "text-[11px] font-medium",
+                            usernameStatus.available ? "text-[#087F5B]" : "text-[#C83C49]",
+                          )}
+                        >
+                          {usernameStatus.available
+                            ? "Username is available."
+                            : (usernameStatus.message ?? "That username is already taken.")}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
 
@@ -855,12 +953,25 @@ function AuthPage() {
                       Verification keeps your account secure
                     </span>
                   </div>
-                  <Button
-                    className="w-full bg-[#087F5B] text-white hover:bg-[#06684A]"
-                    onClick={() => switchView("login")}
-                  >
-                    Back to Sign In
-                  </Button>
+                  <div className="space-y-2">
+                    {verifyType === "signup" && isValidEmail(email) ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={resending}
+                        className="w-full border-[#087F5B]/35 text-[#087F5B] hover:bg-[#E8F3EE]"
+                        onClick={() => void handleResendVerification()}
+                      >
+                        {resending ? "Sending..." : "Resend Verification Email"}
+                      </Button>
+                    ) : null}
+                    <Button
+                      className="w-full bg-[#087F5B] text-white hover:bg-[#06684A]"
+                      onClick={() => switchView("login")}
+                    >
+                      Back to Sign In
+                    </Button>
+                  </div>
                 </div>
               )}
             </>

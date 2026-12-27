@@ -45,12 +45,21 @@ import { estimateWinProbability } from "@/lib/win-probability";
 import {
   authApi,
   demoSessionApi,
+  hackathonApi,
   isBackendConfigured,
   MatchWebSocketClient,
+  notificationsApi,
+  pollsApi,
+  predictionsApi,
+  quizzesApi,
+  rewardsApi,
   setAccessToken,
   usersApi,
   type AuthUser,
+  type DashboardAchievement,
+  type DashboardStats,
   type DemoActivityEntry,
+  type UserDashboardResponse,
 } from "@/lib/api";
 import { sharedLiveClient } from "@/services/live-event-client";
 import type {
@@ -124,6 +133,7 @@ export interface WinProbPoint {
 }
 
 interface PersistedDemoSnapshot {
+  cycleId?: string;
   matchState: EngineMatchState;
   innings1State: EngineMatchState | null;
   scriptIdx: number;
@@ -261,6 +271,7 @@ function loadDemoSnapshot(): PersistedDemoSnapshot | null {
     const parsed = JSON.parse(raw) as Partial<PersistedDemoSnapshot>;
     if (!parsed.matchState || parsed.matchState.matchId !== DEMO_MATCH_ID) return null;
     return {
+      ...(typeof parsed.cycleId === "string" && parsed.cycleId ? { cycleId: parsed.cycleId } : {}),
       matchState: parsed.matchState,
       innings1State: parsed.innings1State ?? null,
       scriptIdx: typeof parsed.scriptIdx === "number" ? parsed.scriptIdx : 0,
@@ -284,6 +295,11 @@ interface KrikbuzzContextValue {
   isDemoAccount: boolean;
   demoSessionId: string | null;
   leaderboardRank: number;
+  dashboardStats: DashboardStats | null;
+  quizAttempts: Array<Record<string, unknown>>;
+  userAchievements: DashboardAchievement[];
+  schemaNotice: string | null;
+  refreshUserDashboard: () => Promise<void>;
   accountCreatedAt: string | null;
   recentActivity: DemoActivityEntry[];
   recordDemoActivity: (
@@ -320,6 +336,8 @@ interface KrikbuzzContextValue {
 
   // Live Match Engine & Never Miss a Ball Continuity
   matchState: EngineMatchState;
+  demoCycleId: string;
+  isRestartingDemo: boolean;
   innings1State: EngineMatchState | null;
   winProbHistory: WinProbPoint[];
   demoPaused: boolean;
@@ -342,7 +360,14 @@ interface KrikbuzzContextValue {
   addMatch: (m: MatchInfo) => void;
   updateMatchStatus: (matchId: string, status: DetailedMatchStatus, note?: string) => void;
   applySimulatorDelivery: (input: DeliveryInput) => DeliveryEvent;
-  resetDemoMatch: () => void;
+  resetDemoMatch: () => Promise<{
+    ok: boolean;
+    mode?: "global" | "personal_practice" | "sandbox";
+    matchCycleId?: string;
+    upstreamSynced?: boolean;
+    message?: string;
+    error?: string;
+  }>;
 
   // Predictions
   predictions: PredictionRecord[];
@@ -436,6 +461,10 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [demoSessionId, setDemoSessionId] = useState<string | null>(null);
   const [leaderboardRank, setLeaderboardRank] = useState<number>(4);
+  const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
+  const [quizAttempts, setQuizAttempts] = useState<Array<Record<string, unknown>>>([]);
+  const [userAchievements, setUserAchievements] = useState<DashboardAchievement[]>([]);
+  const [schemaNotice, setSchemaNotice] = useState<string | null>(null);
   const [accountCreatedAt, setAccountCreatedAt] = useState<string | null>(null);
   const [recentActivity, setRecentActivity] = useState<DemoActivityEntry[]>(() =>
     buildInitialActivity(),
@@ -446,6 +475,10 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   const [manualRevealedIds, setManualRevealedIds] = useState<Set<string>>(new Set());
 
   const [matchState, setMatchState] = useState<EngineMatchState>(() => createFreshDemoMatchState());
+  const [demoCycleId, setDemoCycleId] = useState<string>(
+    () => `demo-c-${Math.random().toString(36).slice(2, 10)}`,
+  );
+  const [isRestartingDemo, setIsRestartingDemo] = useState(false);
   const [innings1State, setInnings1State] = useState<EngineMatchState | null>(null);
   const [winProbHistory, setWinProbHistory] = useState<WinProbPoint[]>(() => [
     initialWinProbPoint(),
@@ -455,6 +488,8 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   const scriptIdxRef = useRef(0);
   const innings1Ref = useRef<EngineMatchState | null>(null);
   const inningsBreakTicksRef = useRef(0);
+  const completedTicksRef = useRef(0);
+  const restartingRef = useRef(false);
 
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>("LIVE_DEMO");
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string>("0.0 overs · Ready");
@@ -580,12 +615,14 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
 
     const snap = loadDemoSnapshot();
     if (snap) {
+      if (snap.cycleId) setDemoCycleId(snap.cycleId);
       setMatchState(snap.matchState);
       setInnings1State(snap.innings1State);
       innings1Ref.current = snap.innings1State;
       scriptIdxRef.current = snap.scriptIdx;
       setWinProbHistory(snap.winProbHistory);
-      setDemoPaused(snap.demoPaused);
+      // Never leave a completed match permanently paused across refreshes
+      setDemoPaused(snap.matchState.status === "COMPLETED" ? false : snap.demoPaused);
       setMatches((prev) => [
         buildDemoMatchInfo(snap.matchState, snap.innings1State),
         ...prev.filter((m) => m.id !== DEMO_MATCH_ID && m.id !== "m1"),
@@ -611,37 +648,15 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
         setAccountCreatedAt(session.user.created_at ?? null);
         try {
           const dash = await usersApi.dashboard();
-          const dashUser = dash.user ?? dash.profile ?? session.user;
-          const totalXp = dash.xp_points ?? dash.stats?.total_xp ?? dashUser.points_balance ?? 0;
-          const rankVal = dash.leaderboard_rank ?? dash.stats?.leaderboard_rank ?? 0;
-          setBackendUser(dashUser);
-          setUser(mapBackendUser(dashUser));
-          setRewardBalance(totalXp);
-          setTotalEarned(totalXp);
-          setTotalRedeemed(0);
-          setLeaderboardRank(rankVal ?? 0);
-          setPredictions(
-            Array.isArray(dash.predictions)
-              ? (dash.predictions as unknown as PredictionRecord[])
-              : [],
-          );
-          setQuizScores({});
-          setRewardTransactions(
-            Array.isArray(dash.transactions)
-              ? (dash.transactions as unknown as RewardTransaction[])
-              : [],
-          );
-          setNotifications(
-            Array.isArray(dash.notifications)
-              ? (dash.notifications as unknown as NotificationItem[])
-              : [],
-          );
-          setRecentActivity([]);
+          applyDashboardPayload(dash, session.user);
         } catch {
           setRewardBalance(session.user.points_balance ?? 0);
           setTotalEarned(session.user.points_balance ?? 0);
           setTotalRedeemed(0);
           setLeaderboardRank(0);
+          setDashboardStats(null);
+          setQuizAttempts([]);
+          setUserAchievements([]);
           setPredictions([]);
           setQuizScores({});
           setRewardTransactions([]);
@@ -740,6 +755,7 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
     if (!hydratedDemo) return;
     try {
       const snapshot: PersistedDemoSnapshot = {
+        cycleId: demoCycleId,
         matchState,
         innings1State,
         scriptIdx: scriptIdxRef.current,
@@ -754,7 +770,7 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       buildDemoMatchInfo(matchState, innings1State),
       ...prev.filter((m) => m.id !== DEMO_MATCH_ID && m.id !== "m1"),
     ]);
-  }, [demoPaused, hydratedDemo, innings1State, matchState, winProbHistory]);
+  }, [demoCycleId, demoPaused, hydratedDemo, innings1State, matchState, winProbHistory]);
 
   // Persist isolated Demo Fan account state per demoSessionId (never mixes with authenticated user)
   useEffect(() => {
@@ -859,21 +875,120 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
 
   const mapBackendUser = useCallback((u: AuthUser): User => {
     const isAdmin = u.roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN" || r === "MODERATOR");
+    const extra = u as unknown as Record<string, unknown>;
     return {
-      ...adminUsers[0]!,
       id: u.id,
       email: u.email,
       username: u.username,
       displayName: u.display_name,
-      bio: u.bio,
+      bio: u.bio || "",
       avatarInitials: u.avatar_initials,
       role: isAdmin ? "ADMIN" : "FAN",
       status: u.status === "suspended" ? "suspended" : u.status === "warned" ? "warned" : "active",
-      favouriteTeams: u.favourite_teams as User["favouriteTeams"],
-      favouritePlayers: u.favourite_players,
-      verifiedEmail: u.verified_email,
+      level: u.level || "Rookie",
+      predictionPoints: Number(u.points_balance ?? 0),
+      accuracy: Number(extra["prediction_accuracy"] ?? 0),
+      winningStreak: Number(extra["winning_streak"] ?? 0),
+      quizzesCompleted: Number(extra["quizzes_completed"] ?? 0),
+      messagesPosted: 0,
+      favouriteTeams: Array.isArray(u.favourite_teams)
+        ? (u.favourite_teams as User["favouriteTeams"])
+        : [],
+      favouritePlayers: Array.isArray(u.favourite_players) ? u.favourite_players : [],
+      verifiedEmail: Boolean(u.verified_email),
+      joinedAt: u.created_at ?? new Date().toISOString(),
+      lastActive: "Online now",
     };
   }, []);
+
+  const applyDashboardPayload = useCallback(
+    (dash: UserDashboardResponse, fallbackUser: AuthUser) => {
+      const dashUser = dash.user ?? dash.profile ?? fallbackUser;
+      const totalXp = Number(
+        dash.xp_points ?? dash.stats?.total_xp ?? dashUser.points_balance ?? 0,
+      );
+      const earned = Number(dash.stats?.total_earned ?? totalXp);
+      const redeemed = Number(dash.stats?.total_redeemed ?? 0);
+      const rankVal = dash.leaderboard_rank ?? dash.stats?.leaderboard_rank ?? null;
+
+      setBackendUser(dashUser);
+      setUser(mapBackendUser(dashUser));
+      setAccountCreatedAt(dashUser.created_at ?? fallbackUser.created_at ?? null);
+      setRewardBalance(totalXp);
+      setTotalEarned(earned);
+      setTotalRedeemed(redeemed);
+      setLeaderboardRank(rankVal ?? 0);
+      setSchemaNotice(dash.schema_notice ?? null);
+
+      const preds = Array.isArray(dash.predictions)
+        ? (dash.predictions as unknown as PredictionRecord[])
+        : [];
+      setPredictions(preds);
+
+      const attempts = Array.isArray(dash.quiz_attempts) ? dash.quiz_attempts : [];
+      setQuizAttempts(attempts);
+      const nextQuizScores: Record<string, number> = {};
+      for (const a of attempts) {
+        const key = String(a["quiz_id"] ?? a["id"] ?? "");
+        if (key) nextQuizScores[key] = Number(a["score"] ?? 0);
+      }
+      setQuizScores(nextQuizScores);
+
+      setRewardTransactions(
+        Array.isArray(dash.transactions)
+          ? (dash.transactions as unknown as RewardTransaction[])
+          : [],
+      );
+      setNotifications(
+        Array.isArray(dash.notifications)
+          ? (dash.notifications as unknown as NotificationItem[])
+          : [],
+      );
+      const achList = Array.isArray(dash.achievements) ? dash.achievements : [];
+      setUserAchievements(achList);
+
+      const acts = Array.isArray(dash.activities)
+        ? dash.activities.map((a) => ({
+            id: a.id,
+            type:
+              a.type === "prediction" || a.type === "quiz" || a.type === "reward"
+                ? a.type
+                : ("session" as const),
+            title: a.title,
+            detail: a.detail,
+            timestamp: a.timestamp,
+          }))
+        : [];
+      setRecentActivity(acts);
+
+      setDashboardStats({
+        total_xp: totalXp,
+        leaderboard_rank: rankVal,
+        predictions_count: Number(dash.stats?.predictions_count ?? preds.length),
+        settled_predictions_count: Number(
+          dash.stats?.settled_predictions_count ??
+            preds.filter((p) => p.actualRuns !== undefined).length,
+        ),
+        correct_predictions: Number(
+          dash.stats?.correct_predictions ?? preds.filter((p) => p.status === "CORRECT").length,
+        ),
+        prediction_accuracy:
+          dash.stats?.prediction_accuracy !== undefined ? dash.stats.prediction_accuracy : null,
+        prediction_points: Number(dash.stats?.prediction_points ?? 0),
+        quiz_attempts_count: Number(dash.stats?.quiz_attempts_count ?? attempts.length),
+        quiz_xp: Number(dash.stats?.quiz_xp ?? 0),
+        goodies_collected: Number(dash.stats?.goodies_collected ?? 0),
+        rewards_unlocked: Number(dash.stats?.rewards_unlocked ?? 0),
+        achievements_unlocked: Number(
+          dash.stats?.achievements_unlocked ?? achList.filter((a) => a.unlocked).length,
+        ),
+        total_earned: earned,
+        total_redeemed: redeemed,
+        unread_notifications: Number(dash.stats?.unread_notifications ?? 0),
+      });
+    },
+    [mapBackendUser],
+  );
 
   const recordDemoActivity = useCallback(
     (entry: Omit<DemoActivityEntry, "id" | "timestamp"> & { xpDelta?: number }) => {
@@ -909,37 +1024,31 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       // Do NOT auto-transfer Demo Fan rewards/predictions into a real account
       try {
         const dash = await usersApi.dashboard();
-        const dashUser = dash.user ?? dash.profile ?? authUser;
-        const totalXp = dash.xp_points ?? dash.stats?.total_xp ?? dashUser.points_balance ?? 0;
-        const rankVal = dash.leaderboard_rank ?? dash.stats?.leaderboard_rank ?? 0;
-        setBackendUser(dashUser);
-        setUser(mapBackendUser(dashUser));
-        setRewardBalance(totalXp);
-        setTotalEarned(totalXp);
-        setTotalRedeemed(0);
-        setLeaderboardRank(rankVal ?? 0);
-        setPredictions(
-          Array.isArray(dash.predictions)
-            ? (dash.predictions as unknown as PredictionRecord[])
-            : [],
-        );
-        setQuizScores({});
-        setRewardTransactions(
-          Array.isArray(dash.transactions)
-            ? (dash.transactions as unknown as RewardTransaction[])
-            : [],
-        );
-        setNotifications(
-          Array.isArray(dash.notifications)
-            ? (dash.notifications as unknown as NotificationItem[])
-            : [],
-        );
-        setRecentActivity([]);
+        applyDashboardPayload(dash, authUser);
       } catch {
         setRewardBalance(authUser.points_balance ?? 0);
         setTotalEarned(authUser.points_balance ?? 0);
         setTotalRedeemed(0);
         setLeaderboardRank(0);
+        setDashboardStats({
+          total_xp: authUser.points_balance ?? 0,
+          leaderboard_rank: null,
+          predictions_count: 0,
+          settled_predictions_count: 0,
+          correct_predictions: 0,
+          prediction_accuracy: null,
+          prediction_points: 0,
+          quiz_attempts_count: 0,
+          quiz_xp: 0,
+          goodies_collected: 0,
+          rewards_unlocked: 0,
+          achievements_unlocked: 0,
+          total_earned: authUser.points_balance ?? 0,
+          total_redeemed: 0,
+          unread_notifications: 0,
+        });
+        setQuizAttempts([]);
+        setUserAchievements([]);
         setPredictions([]);
         setQuizScores({});
         setRewardTransactions([]);
@@ -947,8 +1056,18 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
         setRecentActivity([]);
       }
     },
-    [mapBackendUser],
+    [applyDashboardPayload, mapBackendUser],
   );
+
+  const refreshUserDashboard = useCallback(async () => {
+    if (!isAuthenticated || !backendUser) return;
+    try {
+      const dash = await usersApi.dashboard();
+      applyDashboardPayload(dash, backendUser);
+    } catch {
+      // keep existing state on transient error
+    }
+  }, [applyDashboardPayload, backendUser, isAuthenticated]);
 
   const loginWithBackend = useCallback(
     async (email: string, password: string): Promise<AuthUser> => {
@@ -1022,6 +1141,10 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
     setAccessToken(null);
     setBackendUser(null);
     setIsAuthenticated(false);
+    setDashboardStats(null);
+    setQuizAttempts([]);
+    setUserAchievements([]);
+    setSchemaNotice(null);
     try {
       window.localStorage.removeItem(DEMO_SESSION_ID_KEY);
     } catch {
@@ -1172,7 +1295,32 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   // Advance one delivery in the deterministic HBH vs CPC 2-innings demo match
   const advanceDemoStep = useCallback(() => {
     setMatchState((prev) => {
-      if (prev.status === "COMPLETED") return prev;
+      if (prev.status === "COMPLETED") {
+        // Show final completed result briefly (2 ticks = 6s), then start next always-live cycle at 0/0
+        if (completedTicksRef.current < 1) {
+          completedTicksRef.current += 1;
+          return prev;
+        }
+        completedTicksRef.current = 0;
+        scriptIdxRef.current = 0;
+        innings1Ref.current = null;
+        inningsBreakTicksRef.current = 0;
+        const fresh = createFreshDemoMatchState();
+        const nextCycle = `demo-c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        queueMicrotask(() => {
+          setDemoCycleId(nextCycle);
+          setInnings1State(null);
+          setWinProbHistory([initialWinProbPoint()]);
+          setLastUpdatedAt("0.0 overs · New simulated cycle");
+        });
+        try {
+          window.localStorage.removeItem(DEMO_MATCH_STORAGE_KEY);
+        } catch {
+          // ignore storage errors
+        }
+        sharedLiveClient.seedKnownSequence(DEMO_MATCH_ID, 0, []);
+        return fresh;
+      }
 
       if (prev.status === "INNINGS_BREAK") {
         // Pause briefly (2 ticks = 6s) during innings break before starting the chase
@@ -1235,6 +1383,7 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       }
 
       if (nextState.innings === 2 && nextState.status === "COMPLETED") {
+        completedTicksRef.current = 0;
         const res = getMatchResultText(innings1Ref.current, nextState);
         pushNotification({
           category: "match-result",
@@ -1263,7 +1412,7 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   // Single global 3-second progression clock (lives in Provider so route switches never reset or pause it)
   useEffect(() => {
     if (!hydratedDemo || demoPaused) return;
-    if (matchState.status === "COMPLETED" || matchState.status === "ABANDONED") return;
+    if (matchState.status === "ABANDONED") return;
     const timer = window.setInterval(() => {
       advanceDemoStep();
     }, 3000);
@@ -1323,31 +1472,72 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
     setCatchUpOpen(false);
   }, []);
 
-  const resetDemoMatch = useCallback(() => {
-    const fresh = createFreshDemoMatchState();
-    scriptIdxRef.current = 0;
-    innings1Ref.current = null;
-    inningsBreakTicksRef.current = 0;
-    setMatchState(fresh);
-    setInnings1State(null);
-    setWinProbHistory([initialWinProbPoint()]);
-    setDemoPaused(false);
-    queuedIdxRef.current = 0;
-    setMissedDeliveries([]);
-    try {
-      window.localStorage.removeItem(DEMO_MATCH_STORAGE_KEY);
-    } catch {
-      // ignore storage errors
+  const resetDemoMatch = useCallback(async () => {
+    if (restartingRef.current) {
+      return { ok: false, error: "Restart already in progress." };
     }
-    sharedLiveClient.seedKnownSequence(DEMO_MATCH_ID, 0, []);
-    setLastUpdatedAt("0.0 overs · Restarted");
-    appendAuditLog(
-      "SIMULATOR_RESET",
-      "match:demo",
-      "success",
-      "Reset HBH vs CPC demo fixture to 0/0 (0.0 overs)",
-    );
-  }, [appendAuditLog]);
+    restartingRef.current = true;
+    setIsRestartingDemo(true);
+    try {
+      const isAdminRole = Boolean(
+        backendUser?.roles.some((r) => r === "ADMIN" || r === "SUPER_ADMIN"),
+      );
+      const scope = isAdminRole ? "global" : isAuthenticated ? "personal" : "sandbox";
+      const res = await hackathonApi.restartMatch(DEMO_MATCH_ID, { scope });
+      if (!res?.ok || !res.matchCycleId) {
+        return {
+          ok: false,
+          error: "Restart request was not confirmed by the server.",
+        };
+      }
+
+      const fresh = createFreshDemoMatchState();
+      scriptIdxRef.current = 0;
+      innings1Ref.current = null;
+      inningsBreakTicksRef.current = 0;
+      completedTicksRef.current = 0;
+      setDemoCycleId(res.matchCycleId);
+      setMatchState(fresh);
+      setInnings1State(null);
+      setWinProbHistory([initialWinProbPoint()]);
+      setDemoPaused(false);
+      queuedIdxRef.current = 0;
+      setMissedDeliveries([]);
+      // Reset only local demo-cycle predictions; preserve accumulated points/XP/history
+      if (!isAuthenticated) {
+        setPredictions((prev) =>
+          prev.filter((p) => p.matchId !== DEMO_MATCH_ID && p.matchId !== "m1"),
+        );
+      }
+      try {
+        window.localStorage.removeItem(DEMO_MATCH_STORAGE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      sharedLiveClient.seedKnownSequence(DEMO_MATCH_ID, 0, []);
+      setLastUpdatedAt("0.0 overs · Restarted");
+      appendAuditLog(
+        "SIMULATOR_RESET",
+        `match:${DEMO_MATCH_ID}:${res.mode}`,
+        "success",
+        `Reset HBH vs CPC (${res.mode}) cycle ${res.matchCycleId} to 0/0 (0.0 overs)`,
+      );
+      return {
+        ok: true,
+        mode: res.mode,
+        matchCycleId: res.matchCycleId,
+        ...(res.upstreamSynced !== undefined ? { upstreamSynced: res.upstreamSynced } : {}),
+        ...(res.message ? { message: res.message } : {}),
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to restart match simulation.";
+      appendAuditLog("SIMULATOR_RESET", `match:${DEMO_MATCH_ID}`, "failure", msg);
+      return { ok: false, error: msg };
+    } finally {
+      restartingRef.current = false;
+      setIsRestartingDemo(false);
+    }
+  }, [appendAuditLog, backendUser?.roles, isAuthenticated]);
 
   const addMatch = useCallback(
     (m: MatchInfo) => {
@@ -1375,7 +1565,8 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
   const submitPrediction = useCallback(
     (over: number, bucket: PredictionBucket) => {
       const existing = predictions.find(
-        (p) => (p.matchId === DEMO_MATCH_ID || p.matchId === "m1") && p.over === over,
+        (p) =>
+          (p.matchId === DEMO_MATCH_ID || p.matchId === "m1" || p.over === over) && p.over === over,
       );
       if (existing) {
         return { ok: false, message: `Prediction already locked for over ${over}.` };
@@ -1394,22 +1585,30 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       pushNotification({
         category: "prediction",
         title: `Prediction Locked · Over ${over}`,
-        body: `Picked ${bucket} runs. Will settle when over completes (demo rule engine).`,
+        body: `Picked ${bucket} runs. Will settle when over completes.`,
         spoilerBody: `Prediction locked for over ${over}.`,
         matchId: DEMO_MATCH_ID,
       });
-      recordDemoActivity({
-        type: "prediction",
-        title: `Locked Over ${over} Prediction`,
-        detail: `Picked ${bucket} runs on HBH vs CPC`,
-      });
+      if (isAuthenticated) {
+        void predictionsApi
+          .submit({ match_id: "m1", over_number: over, bucket })
+          .then(() => refreshUserDashboard())
+          .catch(() => undefined);
+      } else {
+        recordDemoActivity({
+          type: "prediction",
+          title: `Locked Over ${over} Prediction`,
+          detail: `Picked ${bucket} runs on HBH vs CPC`,
+        });
+      }
       return { ok: true, message: `Locked ${bucket} runs for over ${over}.` };
     },
-    [predictions, pushNotification, recordDemoActivity],
+    [isAuthenticated, predictions, pushNotification, recordDemoActivity, refreshUserDashboard],
   );
 
   const settlePrediction = useCallback(
     (over: number, actualRuns: number) => {
+      const targetPred = predictions.find((p) => p.over === over && p.actualRuns === undefined);
       setPredictions((list) =>
         list.map((p) => {
           if (p.over !== over || p.actualRuns !== undefined) return p;
@@ -1440,8 +1639,19 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
           };
         }),
       );
+      if (isAuthenticated && targetPred) {
+        void predictionsApi
+          .settle({
+            match_id: "m1",
+            over_number: over,
+            bucket: targetPred.bucket,
+            actual_runs: actualRuns,
+          })
+          .then(() => refreshUserDashboard())
+          .catch(() => undefined);
+      }
     },
-    [user.id, user.username],
+    [isAuthenticated, predictions, refreshUserDashboard, user.id, user.username],
   );
 
   const addQuiz = useCallback(
@@ -1454,6 +1664,9 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
 
   const recordQuizScore = useCallback(
     (quizId: string, earned: number) => {
+      if (isAuthenticated && quizScores[quizId] !== undefined) {
+        return;
+      }
       setQuizScores((prev) => ({ ...prev, [quizId]: earned }));
       if (earned > 0) {
         setRewardBalance((b) => b + earned);
@@ -1472,14 +1685,36 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
           ...txs,
         ]);
       }
-      recordDemoActivity({
-        type: "quiz",
-        title: `Completed Quiz (${quizId})`,
-        detail: `Earned +${earned} XP points`,
-        xpDelta: earned,
-      });
+      if (isAuthenticated) {
+        const quizMeta = quizzes.find((q) => q.id === quizId);
+        const totalQuestions = Math.max(1, quizMeta?.questions.length ?? 1);
+        const approxCorrect = Math.min(totalQuestions, Math.round(earned / 20));
+        void quizzesApi
+          .submitAttempt(quizId, {
+            score: earned,
+            correct_count: approxCorrect,
+            total_questions: totalQuestions,
+          })
+          .then(() => refreshUserDashboard())
+          .catch(() => undefined);
+      } else {
+        recordDemoActivity({
+          type: "quiz",
+          title: `Completed Quiz (${quizId})`,
+          detail: `Earned +${earned} XP points`,
+          xpDelta: earned,
+        });
+      }
     },
-    [recordDemoActivity, user.id, user.username],
+    [
+      isAuthenticated,
+      quizScores,
+      quizzes,
+      recordDemoActivity,
+      refreshUserDashboard,
+      user.id,
+      user.username,
+    ],
   );
 
   const toggleQuizStatus = useCallback(
@@ -1614,9 +1849,12 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
             : p,
         ),
       );
+      if (isAuthenticated) {
+        void pollsApi.vote(pollId, optionId).catch(() => undefined);
+      }
       return true;
     },
-    [pollVotes],
+    [isAuthenticated, pollVotes],
   );
 
   const addPoll = useCallback(
@@ -1693,20 +1931,30 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       pushNotification({
         category: "reward",
         title: "Reward Claim Submitted",
-        body: `${item.name} (${item.pointsCost} pts) is pending admin verification.`,
+        body: `${item.name} (${item.pointsCost} pts) is pending verification.`,
         spoilerBody: `${item.name} claim is pending verification.`,
       });
-      recordDemoActivity({
-        type: "reward",
-        title: `Claimed ${item.name}`,
-        detail: `Redeemed ${item.pointsCost} XP points`,
-        xpDelta: -item.pointsCost,
-      });
-      return { ok: true, message: `${item.name} claimed! Pending verification.` };
+      if (isAuthenticated) {
+        const idemKey = `redeem:${user.id}:${rewardId}`;
+        void rewardsApi
+          .redeem(rewardId, idemKey)
+          .then(() => refreshUserDashboard())
+          .catch(() => undefined);
+      } else {
+        recordDemoActivity({
+          type: "reward",
+          title: `Claimed ${item.name}`,
+          detail: `Redeemed ${item.pointsCost} XP points`,
+          xpDelta: -item.pointsCost,
+        });
+      }
+      return { ok: true, message: `${item.name} claimed!` };
     },
     [
+      isAuthenticated,
       pushNotification,
       recordDemoActivity,
+      refreshUserDashboard,
       rewardBalance,
       rewardTransactions,
       rewards,
@@ -1737,17 +1985,36 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
     [appendAuditLog],
   );
 
-  const markNotificationRead = useCallback((id: string) => {
-    setNotifications((list) => list.map((n) => (n.id === id ? { ...n, read: true } : n)));
-  }, []);
+  const markNotificationRead = useCallback(
+    (id: string) => {
+      setNotifications((list) => list.map((n) => (n.id === id ? { ...n, read: true } : n)));
+      if (isAuthenticated) {
+        void notificationsApi.markRead(id).catch(() => undefined);
+      }
+    },
+    [isAuthenticated],
+  );
 
   const markAllNotificationsRead = useCallback(() => {
-    setNotifications((list) => list.map((n) => ({ ...n, read: true })));
-  }, []);
+    setNotifications((list) => {
+      if (isAuthenticated) {
+        for (const n of list) {
+          if (!n.read) void notificationsApi.markRead(n.id).catch(() => undefined);
+        }
+      }
+      return list.map((n) => ({ ...n, read: true }));
+    });
+  }, [isAuthenticated]);
 
-  const deleteNotification = useCallback((id: string) => {
-    setNotifications((list) => list.filter((n) => n.id !== id));
-  }, []);
+  const deleteNotification = useCallback(
+    (id: string) => {
+      setNotifications((list) => list.filter((n) => n.id !== id));
+      if (isAuthenticated) {
+        void notificationsApi.remove(id).catch(() => undefined);
+      }
+    },
+    [isAuthenticated],
+  );
 
   const toggleCameraActive = useCallback(
     (camId: string) => {
@@ -1794,6 +2061,11 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       isDemoAccount: !isAuthenticated,
       demoSessionId,
       leaderboardRank,
+      dashboardStats,
+      quizAttempts,
+      userAchievements,
+      schemaNotice,
+      refreshUserDashboard,
       accountCreatedAt,
       recentActivity,
       recordDemoActivity,
@@ -1813,6 +2085,8 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       revealMatch,
       resetReveals,
       matchState,
+      demoCycleId,
+      isRestartingDemo,
       innings1State,
       winProbHistory,
       demoPaused,
@@ -1894,8 +2168,13 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       authReady,
       backendUser,
       backendError,
+      dashboardStats,
       demoSessionId,
       leaderboardRank,
+      quizAttempts,
+      userAchievements,
+      schemaNotice,
+      refreshUserDashboard,
       recentActivity,
       recordDemoActivity,
       loginWithBackend,
@@ -1914,6 +2193,8 @@ export function KrikbuzzProvider({ children }: { children: ReactNode }) {
       revealMatch,
       resetReveals,
       matchState,
+      demoCycleId,
+      isRestartingDemo,
       innings1State,
       winProbHistory,
       demoPaused,

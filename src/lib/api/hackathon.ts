@@ -4,13 +4,7 @@
  * Access tokens remain strictly in JS memory via `setAccessToken`.
  */
 
-import {
-  WS_BASE_URL,
-  apiRequest,
-  gatewayRequest,
-  isBackendConfigured,
-  setAccessToken,
-} from "./client";
+import { WS_BASE_URL, gatewayRequest, isWsConfigured, setAccessToken } from "./client";
 import type { AIAskPayload, AIAskResult, DemoSessionResponse } from "./types";
 
 export interface HackathonUser {
@@ -166,18 +160,36 @@ export interface ServicesHealthResponse {
   timestamp: string;
 }
 
+export interface LiveCricketNormalizedScore {
+  runs: number;
+  wickets: number;
+  overs: string;
+  inningLabel: string;
+  teamName: string;
+}
+
 export interface LiveCricketMatch {
   id: string;
   external_id: string;
   name: string;
+  short_title?: string;
+  series?: string;
   match_type: string;
+  format_label?: string;
+  is_international?: boolean;
   status: string;
+  normalized_status?:
+    "Upcoming" | "Live" | "Innings Break" | "Delayed" | "Completed" | "Abandoned" | "Cancelled";
+  winner?: string | null;
+  margin?: string | null;
   venue: string;
   date: string;
   teams: string[];
   score: Array<{ r?: number; w?: number; o?: number; inning?: string }>;
+  scores?: LiveCricketNormalizedScore[];
   match_started: boolean;
   match_ended: boolean;
+  has_ball_by_ball?: boolean;
   source: string;
   fetched_at: string | null;
 }
@@ -185,6 +197,7 @@ export interface LiveCricketMatch {
 export interface LiveCricketResponse {
   available: boolean;
   status: string;
+  freshness_label?: string;
   reason?: string | null;
   matches: LiveCricketMatch[];
   fetched_at: string | null;
@@ -196,78 +209,244 @@ export interface LiveCricketResponse {
   next_refresh_at?: string | null;
 }
 
+export type ReactionKey = "six" | "four" | "wicket" | "amazing" | "pressure" | "comeback";
+
+export interface PulseActivityItem {
+  id: string;
+  type: "reaction" | "vote" | "poll";
+  label: string;
+  timestamp: string;
+}
+
+export interface MatchPulseResponse {
+  matchId: string;
+  cycleId?: string | null;
+  isDemo: boolean;
+  totalReactions: number;
+  counts: Record<ReactionKey, number>;
+  recentActivity?: PulseActivityItem[];
+  updatedAt: string;
+  persisted: boolean;
+}
+
+export interface MatchPollOption {
+  id: string;
+  label: string;
+  votes: number;
+  percentage: number;
+}
+
+export interface MatchPollItem {
+  id: string;
+  matchId: string;
+  cycleId: string | null;
+  question: string;
+  status: "open" | "closed";
+  trigger?: string;
+  closingCondition?: string;
+  options: MatchPollOption[];
+  totalVotes: number;
+  userVoteOptionId: string | null;
+  createdAt: string;
+  closedAt?: string | null;
+}
+
 export const hackathonApi = {
   health: () => gatewayRequest<{ status: string }>("/api/health", { timeoutMs: 12_000 }),
 
   servicesHealth: () =>
     gatewayRequest<ServicesHealthResponse>("/api/health/services", { timeoutMs: 15_000 }),
 
-  liveCricket: () => apiRequest<LiveCricketResponse>("/api/live/cricket", { timeoutMs: 12_000 }),
+  liveCricket: () =>
+    gatewayRequest<LiveCricketResponse>("/api/live/cricket", { timeoutMs: 15_000 }),
 
   videoConfig: (matchId?: string) => {
     const q = matchId ? `?matchId=${encodeURIComponent(matchId)}` : "";
-    return apiRequest<HackathonVideoConfig>(`/api/video-config${q}`, { timeoutMs: 10_000 });
+    return gatewayRequest<HackathonVideoConfig>(`/api/video-config${q}`, { timeoutMs: 12_000 });
   },
 
-  /** Legacy hackathon simulator-only auth (production auth uses authApi on /api/v1/auth/*). */
   signup: async (payload: {
     email: string;
     password: string;
     name: string;
   }): Promise<HackathonAuthResponse> => {
-    const res = await apiRequest<HackathonAuthResponse>("/api/auth/signup", {
+    const res = await gatewayRequest<HackathonAuthResponse>("/api/auth/signup", {
       method: "POST",
       body: payload,
     });
-    setAccessToken(res.token);
+    if (res.token) {
+      setAccessToken(res.token);
+    }
     return res;
   },
 
-  /** Legacy hackathon simulator-only auth (production auth uses authApi on /api/v1/auth/*). */
   login: async (payload: { email: string; password: string }): Promise<HackathonAuthResponse> => {
-    const res = await apiRequest<HackathonAuthResponse>("/api/auth/login", {
+    const res = await gatewayRequest<HackathonAuthResponse>("/api/auth/login", {
       method: "POST",
       body: payload,
     });
-    setAccessToken(res.token);
+    if (res.token) {
+      setAccessToken(res.token);
+    }
     return res;
   },
 
-  matches: () => apiRequest<HackathonMatchSummary[]>("/api/matches"),
+  matches: () => gatewayRequest<HackathonMatchSummary[]>("/api/matches", { timeoutMs: 15_000 }),
 
-  ballsSince: (matchId: string, since = 0) =>
-    apiRequest<HackathonBallEvent[]>(
+  ballsSince: async (matchId: string, since = 0): Promise<HackathonBallEvent[]> => {
+    const res = await gatewayRequest<HackathonBallEvent[] | { balls: HackathonBallEvent[] }>(
       `/api/matches/${encodeURIComponent(matchId)}/balls?since=${Math.max(0, Math.floor(since))}`,
-    ),
+      { timeoutMs: 15_000 },
+    );
+    return Array.isArray(res) ? res : Array.isArray(res?.balls) ? res.balls : [];
+  },
 
   predict: (matchId: string, payload: HackathonPredictionPayload) =>
-    apiRequest<Record<string, unknown>>(`/api/matches/${encodeURIComponent(matchId)}/predictions`, {
-      method: "POST",
-      body: payload,
-    }),
-
-  leaderboard: (matchId: string) =>
-    apiRequest<HackathonLeaderboardEntry[]>(
-      `/api/matches/${encodeURIComponent(matchId)}/leaderboard`,
+    gatewayRequest<Record<string, unknown>>(
+      `/api/matches/${encodeURIComponent(matchId)}/predictions`,
+      {
+        method: "POST",
+        body: payload,
+        includeCredentials: true,
+      },
     ),
 
-  sendChat: (matchId: string, message: string) =>
-    apiRequest<HackathonChatMessage>(`/api/matches/${encodeURIComponent(matchId)}/chat`, {
+  leaderboard: (matchId: string) =>
+    gatewayRequest<HackathonLeaderboardEntry[]>(
+      `/api/matches/${encodeURIComponent(matchId)}/leaderboard`,
+      { timeoutMs: 15_000 },
+    ),
+
+  sendChat: (matchId: string, text: string) =>
+    gatewayRequest<HackathonChatMessage>(`/api/matches/${encodeURIComponent(matchId)}/chat`, {
       method: "POST",
-      body: { message },
+      body: { text, message: text },
+      includeCredentials: true,
     }),
 
   ask: (matchId: string, question: string) =>
-    apiRequest<HackathonAskResponse>(`/api/matches/${encodeURIComponent(matchId)}/ask`, {
+    gatewayRequest<HackathonAskResponse>(`/api/matches/${encodeURIComponent(matchId)}/ask`, {
       method: "POST",
       body: { question },
+      timeoutMs: 20_000,
     }),
 
   simulate: (matchId: string, event?: Partial<HackathonBallEvent>) =>
-    apiRequest<HackathonBallEvent>(`/api/matches/${encodeURIComponent(matchId)}/simulate`, {
+    gatewayRequest<HackathonBallEvent>(`/api/matches/${encodeURIComponent(matchId)}/simulate`, {
       method: "POST",
       body: event ?? {},
+      includeCredentials: true,
     }),
+
+  pulse: (matchId: string, cycleId?: string | null) =>
+    gatewayRequest<MatchPulseResponse>(
+      `/api/matches/${encodeURIComponent(matchId)}/pulse${cycleId ? `?cycleId=${encodeURIComponent(cycleId)}` : ""}`,
+      { timeoutMs: 10_000 },
+    ),
+
+  sendReaction: (
+    matchId: string,
+    reaction: ReactionKey,
+    options?: { cycleId?: string | null; matchStatus?: string },
+  ) =>
+    gatewayRequest<MatchPulseResponse>(`/api/matches/${encodeURIComponent(matchId)}/reactions`, {
+      method: "POST",
+      body: {
+        reaction,
+        ...(options?.cycleId ? { cycleId: options.cycleId } : {}),
+        ...(options?.matchStatus ? { matchStatus: options.matchStatus } : {}),
+      },
+      includeCredentials: true,
+      timeoutMs: 10_000,
+    }),
+
+  restartMatch: (
+    matchId: string,
+    options?: { scope?: "auto" | "global" | "sandbox" | "personal" },
+  ) =>
+    gatewayRequest<{
+      ok: boolean;
+      mode: "global" | "personal_practice" | "sandbox";
+      matchId: string;
+      matchCycleId: string;
+      cycleNumber?: number;
+      status: "LIVE";
+      innings: 1;
+      score: 0;
+      wickets: 0;
+      overs: "0.0";
+      lastSeq: number;
+      upstreamSynced?: boolean;
+      message?: string;
+      restartedAt: string;
+    }>(`/api/matches/${encodeURIComponent(matchId)}/restart`, {
+      method: "POST",
+      body: { scope: options?.scope ?? "auto" },
+      includeCredentials: true,
+      timeoutMs: 12_000,
+    }),
+
+  polls: async (matchId: string, cycleId?: string | null): Promise<MatchPollItem[]> => {
+    const res = await gatewayRequest<MatchPollItem[] | { polls: MatchPollItem[] }>(
+      `/api/matches/${encodeURIComponent(matchId)}/polls${cycleId ? `?cycleId=${encodeURIComponent(cycleId)}` : ""}`,
+      { includeCredentials: true, timeoutMs: 10_000 },
+    );
+    return Array.isArray(res) ? res : Array.isArray(res?.polls) ? res.polls : [];
+  },
+
+  votePoll: async (
+    matchId: string,
+    pollId: string,
+    optionId: string,
+    cycleId?: string | null,
+    matchStatus?: string,
+  ): Promise<MatchPollItem> => {
+    const res = await gatewayRequest<MatchPollItem | { ok: boolean; poll: MatchPollItem }>(
+      `/api/matches/${encodeURIComponent(matchId)}/polls/${encodeURIComponent(pollId)}/vote`,
+      {
+        method: "POST",
+        body: {
+          optionId,
+          ...(cycleId ? { cycleId } : {}),
+          ...(matchStatus ? { matchStatus } : {}),
+        },
+        includeCredentials: true,
+        timeoutMs: 10_000,
+      },
+    );
+    return "poll" in res ? res.poll : res;
+  },
+
+  createAdminPoll: async (payload: {
+    matchId: string;
+    question: string;
+    options: string[];
+    closingCondition?: string;
+    cycleId?: string | null;
+  }): Promise<MatchPollItem> => {
+    const res = await gatewayRequest<MatchPollItem | { ok: boolean; poll: MatchPollItem }>(
+      "/api/v1/admin/polls",
+      {
+        method: "POST",
+        body: payload,
+        includeCredentials: true,
+        timeoutMs: 10_000,
+      },
+    );
+    return "poll" in res ? res.poll : res;
+  },
+
+  closeAdminPoll: async (pollId: string): Promise<MatchPollItem> => {
+    const res = await gatewayRequest<MatchPollItem | { ok: boolean; poll: MatchPollItem }>(
+      `/api/v1/admin/polls/${encodeURIComponent(pollId)}/close`,
+      {
+        method: "POST",
+        includeCredentials: true,
+        timeoutMs: 10_000,
+      },
+    );
+    return "poll" in res ? res.poll : res;
+  },
 };
 
 export interface HistoricalReplaySummary {
@@ -395,17 +574,17 @@ export interface HistoricalReplayState {
 }
 
 export const replayApi = {
-  list: () => apiRequest<HistoricalReplaySummary[]>("/api/replays", { timeoutMs: 6_000 }),
+  list: () => gatewayRequest<HistoricalReplaySummary[]>("/api/replays", { timeoutMs: 12_000 }),
 
   state: (replayId: string) =>
-    apiRequest<HistoricalReplayState>(`/api/replays/${encodeURIComponent(replayId)}`, {
-      timeoutMs: 6_000,
+    gatewayRequest<HistoricalReplayState>(`/api/replays/${encodeURIComponent(replayId)}`, {
+      timeoutMs: 12_000,
     }),
 
   ballsSince: (replayId: string, since = 0) =>
-    apiRequest<HistoricalReplayBall[]>(
+    gatewayRequest<HistoricalReplayBall[]>(
       `/api/replays/${encodeURIComponent(replayId)}/balls?since=${Math.max(0, Math.floor(since))}`,
-      { timeoutMs: 6_000 },
+      { timeoutMs: 12_000 },
     ),
 
   control: (
@@ -413,9 +592,10 @@ export const replayApi = {
     action: "pause" | "resume" | "restart" | "set_loop",
     loop?: boolean,
   ) =>
-    apiRequest<HistoricalReplayState>(`/api/replays/${encodeURIComponent(replayId)}/control`, {
+    gatewayRequest<HistoricalReplayState>(`/api/replays/${encodeURIComponent(replayId)}/control`, {
       method: "POST",
       body: loop !== undefined ? { action, loop } : { action },
+      includeCredentials: true,
     }),
 };
 
@@ -458,7 +638,7 @@ export class HackathonWsClient {
   }
 
   connect(): void {
-    if (typeof window === "undefined" || !isBackendConfigured() || !WS_BASE_URL) {
+    if (typeof window === "undefined" || !isWsConfigured()) {
       return;
     }
     this.closedManually = false;

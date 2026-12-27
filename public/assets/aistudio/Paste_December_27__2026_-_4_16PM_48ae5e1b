@@ -1,0 +1,1115 @@
+# KRIKBUZZ LIVE — Real Cricket Data, Continuous Ball-by-Ball Engine, Historical Match Replay and Animated Match Experience
+
+## PRIMARY OBJECTIVE
+
+Upgrade our existing KRIKBUZZ LIVE full-stack application into a professional, genuinely functional live cricket platform.
+
+This is a real hackathon submission, not a static frontend demonstration.
+
+We already have an existing frontend, backend, Supabase authentication and database, CricketData API credentials, historical cricket datasets, Gemini integration, Redis configuration and authorized video configuration.
+
+Inspect and reuse all existing implementations, credentials, datasets and integrations.
+
+Do not rebuild the application from scratch.
+
+Preserve our current white and emerald-green design, registered-user authentication, role-based administration, fan experiences and all existing working features.
+
+Focus on real cricket data, accurate scoring, continuous live updates, historical match replay, engaging animations and complete synchronization.
+
+---
+
+## 1. Audit Existing Cricket Data Sources
+
+Inspect the entire repository and identify all existing cricket data sources.
+
+Review:
+
+- CricketData API integration.
+- Previously supplied cricket datasets.
+- Existing Cricsheet JSON files or imported historical datasets.
+- Existing match simulator.
+- Existing match replay engine.
+- Existing authorized video configuration.
+- Database tables storing matches and deliveries.
+- Backend polling services.
+- WebSocket broadcasting services.
+- Frontend match state.
+
+The CricketData API base URL previously configured is:
+
+https://api.cricapi.com/v1
+
+The historical cricket dataset source previously provided is:
+
+https://cricsheet.org/downloads/
+
+Inspect the actual available dataset files and verify their contents.
+
+Do not assume a particular match exists in the dataset without checking.
+
+Reuse the existing data instead of unnecessarily downloading another large dataset.
+
+Verify all existing credentials without exposing their values.
+
+If a credential or dataset is genuinely missing, report its exact name and purpose.
+
+---
+
+## 2. Separate Three Cricket Experiences
+
+The application must clearly support three independent match experiences.
+
+### A. Real-world live cricket
+
+Use actual external CricketData API responses.
+
+Display genuinely ongoing matches, current scores, schedules, venues, team information and available statistics.
+
+Do not simulate external match scores.
+
+### B. Always-live demo match
+
+Maintain the mandatory simulated match with ID `demo`.
+
+Use the existing Harbour Hurricanes versus Capital Chargers match.
+
+This match must continuously generate deliveries through the backend simulator.
+
+Clearly label it as Simulated Live.
+
+### C. Historical match replay
+
+Use verified historical ball-by-ball datasets.
+
+Replay actual recorded cricket deliveries in chronological order.
+
+Clearly label these matches as Historical Replay.
+
+Do not mix these three data sources or misrepresent simulated and historical events as current real-world live cricket.
+
+---
+
+## 3. Real CricketData API Integration
+
+Verify that the CricketData API is genuinely connected and fetching fresh information.
+
+Inspect:
+
+- CRICKET_API_URL
+- CRICKET_API_BASE_URL
+- CRICKET_API_KEY
+- CRICKET_DATA_PROVIDER
+- Backend environment loading.
+- Production API configuration.
+- Provider response handling.
+- API quota.
+- Polling and caching.
+- Frontend query synchronization.
+
+Make a controlled runtime request using the existing server-side credentials.
+
+Inspect the actual provider response structure.
+
+Verify whether the existing subscription supports:
+
+- Current matches.
+- Upcoming matches.
+- Completed matches.
+- Match information.
+- Scorecards.
+- Squads.
+- Individual player statistics.
+- Ball-by-ball deliveries.
+
+Do not assume that every endpoint is available.
+
+Use real provider responses wherever supported.
+
+If ball-by-ball data is unavailable on the existing free plan, clearly identify this limitation.
+
+Do not generate fictional deliveries for real-world matches.
+
+The mandatory demo and historical replay must provide complete ball-by-ball experiences independently of external provider limitations.
+
+---
+
+## 4. Centralized Live Cricket Polling
+
+Implement one centralized backend polling service.
+
+Do not allow every connected browser to independently call CricketData.
+
+Use:
+
+- Shared server-side cache.
+- Request deduplication.
+- Quota-aware refresh intervals.
+- Configurable polling.
+- Exponential backoff.
+- Provider error handling.
+- Last successful fetch timestamp.
+
+Respect the existing CricketData subscription limits.
+
+If the API provides only periodic score snapshots, display them as periodically updated scores.
+
+Do not advertise guaranteed real-world ball-by-ball updates unless the provider actually supplies them.
+
+When new provider data arrives, synchronize it across all relevant frontend pages.
+
+Display a subtle last-updated indicator.
+
+Distinguish between:
+
+- Fresh live data.
+- Cached data.
+- Delayed data.
+- Provider unavailable.
+- Rate limited.
+- No ongoing matches.
+
+---
+
+## 5. Correct Match Status Classification
+
+The current application incorrectly labels some completed matches as In Progress.
+
+Normalize match status using actual provider fields, including matchStarted, matchEnded, status and result where available.
+
+Use these categories:
+
+- Upcoming.
+- Live.
+- Innings Break.
+- Delayed.
+- Completed.
+- Abandoned.
+- Cancelled.
+
+If a verified final result exists, the match must not continue displaying an ordinary LIVE status.
+
+Do not classify every match returned by a current-matches endpoint as ongoing.
+
+Correct malformed team and innings names.
+
+For example, do not display:
+
+Thailand,Uzbekistan Inning 1
+
+Instead, map the innings to the correct batting team.
+
+Correctly distinguish international ODI matches from domestic List A or domestic one-day matches.
+
+Use accurate team names, capitalization, match formats and venues.
+
+---
+
+## 6. Homepage Real Cricket Experience
+
+Redesign the homepage content hierarchy without changing the existing visual identity.
+
+The homepage should contain:
+
+1. Featured live real-world cricket match.
+2. Additional ongoing matches.
+3. Always-live demo match.
+4. Win probability or match result panel.
+5. Latest over and over navigation.
+6. Match Pulse and crowd reactions.
+7. Recently completed matches.
+8. Historical match replay collection.
+9. Upcoming matches.
+10. Existing fan experiences.
+
+When genuine ongoing matches are available, feature a real-world match prominently.
+
+If there are no real-world live matches, display an honest empty state and feature the always-live demo separately.
+
+Never represent the demo as a real external cricket match.
+
+Display meaningful match information, not unnecessary developer configuration details.
+
+---
+
+## 7. Fix the Current Demo Match Contradictions
+
+The supplied screenshot currently displays:
+
+- Harbour Hurricanes: 131/2.
+- Capital Chargers: 118/1.
+- Both teams: 10.1 overs.
+- Match status: Completed.
+- Result: Harbour Hurricanes won by 13 runs.
+- Capital Chargers win probability: 98%.
+- Match phase: Middle Overs.
+- Capital Chargers require 14 runs from 59 balls.
+
+These fields contradict one another.
+
+Audit the backend scoring engine and frontend selectors.
+
+Every displayed field must derive from the same authoritative match state.
+
+Calculate each innings independently.
+
+A completed match must not display an ongoing chase requirement or middle-overs phase.
+
+If Harbour Hurricanes genuinely won, display the final result and remove the ongoing win probability panel or display the resolved outcome.
+
+Do not calculate a live win probability from a completed match.
+
+Do not manually patch these individual numbers.
+
+Fix the underlying state-management and cricket-scoring logic.
+
+---
+
+## 8. Continuous Always-Live Demo Match
+
+Maintain the required match ID:
+
+demo
+
+The backend must generate at least one delivery every three seconds.
+
+The simulator must run independently of the frontend.
+
+When a match finishes:
+
+- Persist the completed match cycle.
+- Resolve pending predictions correctly.
+- Store the final scorecard.
+- Store the match result.
+- Publish a match-completed event.
+- Automatically initialize the next demo cycle.
+- Start the new cycle at 0/0.
+- Continue generating deliveries.
+
+Do not leave the homepage permanently displaying a completed demo match.
+
+Use a brief completed-match transition before starting the next cycle.
+
+Maintain increasing sequence numbers across demo cycles.
+
+Use a unique match-cycle identifier to separate historical predictions, scorecards and results.
+
+Prevent multiple backend workers from creating duplicate deliveries.
+
+Persist simulator state so that backend restarts do not corrupt the current match.
+
+All connected fans must see the same demo match.
+
+---
+
+## 9. Correct Ball-by-Ball Cricket Engine
+
+Use stored delivery events as the authoritative source.
+
+Every delivery must contain the appropriate available information:
+
+- Match ID.
+- Match cycle ID.
+- Innings number.
+- Sequence number.
+- Over number.
+- Delivery number.
+- Batter.
+- Non-striker.
+- Bowler.
+- Batter runs.
+- Extras.
+- Total delivery runs.
+- Wicket information.
+- Legal-delivery indicator.
+- Timestamp.
+
+Calculate:
+
+- Total runs.
+- Wickets.
+- Overs.
+- Current run rate.
+- Required run rate.
+- Target.
+- Remaining runs.
+- Remaining legal balls.
+- Batting statistics.
+- Bowling statistics.
+- Partnerships.
+- Fall of wickets.
+- Over totals.
+- Match result.
+
+Correctly handle wides, no-balls, byes, leg-byes and valid dismissals.
+
+Do not count wides and no-balls as legal deliveries.
+
+Use cricket over notation rather than decimal arithmetic.
+
+Ensure that all match pages show the same calculated statistics.
+
+---
+
+## 10. Recently Completed Matches
+
+Add a professional Recently Completed Matches section on the homepage.
+
+Display three to four actual recently completed matches where available.
+
+Each match card should include:
+
+- Team names.
+- Team logos where legitimately available.
+- Match format.
+- Tournament.
+- Date.
+- Venue.
+- Final scores.
+- Final overs.
+- Winning team.
+- Winning margin.
+- Player of the Match if available.
+
+Provide actions:
+
+- Match Overview.
+- Full Scorecard.
+- Match Replay, only if complete historical delivery data exists.
+
+Do not invent missing information.
+
+If the API only provides final scores, show the available final match information without fabricating detailed player statistics.
+
+Add a View All Results action.
+
+---
+
+## 11. Complete Historical Match Overview
+
+When a user opens a completed match, display a comprehensive match overview.
+
+Include available information such as:
+
+- Final result.
+- Tournament.
+- Match number.
+- Match date.
+- Venue.
+- Toss.
+- Playing XI.
+- Innings summaries.
+- Batting scorecard.
+- Bowling scorecard.
+- Fall of wickets.
+- Partnerships.
+- Over-by-over totals.
+- Run-rate progression.
+- Key moments.
+- Commentary.
+- Match statistics.
+- Player of the Match.
+
+Use actual historical data or actual provider responses.
+
+Clearly mark unavailable fields.
+
+Never generate fake historical statistics to fill empty sections.
+
+---
+
+## 12. Historical Ball-by-Ball Replay
+
+Select three to four complete historical matches from the existing verified dataset.
+
+Prefer matches with complete delivery sequences and sufficient metadata.
+
+Do not select arbitrary matches from the CricketData results list unless corresponding historical delivery data exists.
+
+For each replayable match, provide:
+
+- Preview Match.
+- Start Replay.
+- Pause.
+- Resume.
+- Restart Replay.
+- Playback speed controls.
+
+Support speeds such as:
+
+- 1x.
+- 2x.
+- 4x.
+
+When replay begins, start from the first delivery and initial score of 0/0.
+
+Reveal the actual historical deliveries in their original order.
+
+Do not reveal future wickets, scores or statistics before their delivery occurs.
+
+The replay must reproduce the recorded match result when completed.
+
+Keep personal historical replay sessions independent from the shared always-live demo match.
+
+Restarting a personal historical replay must not restart the match for other users.
+
+Do not modify the original historical dataset.
+
+Store replay progress separately where appropriate.
+
+---
+
+## 13. Replay Preview and Spoiler Protection
+
+Before starting a historical replay, display:
+
+- Match teams.
+- Tournament.
+- Match format.
+- Venue.
+- Match date.
+- Replay availability.
+- Estimated replay duration.
+
+Provide an optional spoiler-free mode.
+
+When enabled, hide:
+
+- Final result.
+- Final scores.
+- Future wickets.
+- Player of the Match.
+- Future key moments.
+
+Allow users to watch the match unfold delivery by delivery.
+
+Use only the deliveries already revealed in that replay session for statistics, charts, AI commentary and probability calculations.
+
+---
+
+## 14. Clickable Over Tracker
+
+Add a prominent Over Tracker below the main scoreboard.
+
+Display:
+
+- Current over.
+- Previous completed overs.
+- Individual delivery outcomes.
+- Over runs.
+- Wickets during the over.
+- Extras.
+- Current innings.
+
+Use horizontal scrolling for the over list on mobile.
+
+Each completed over must be clickable.
+
+When a user clicks an over, display its detailed overview:
+
+- Over number.
+- Bowler.
+- Batters involved.
+- Individual delivery sequence.
+- Runs per delivery.
+- Extras.
+- Wickets.
+- Total over runs.
+- Score at the end of the over.
+- Available ball commentary.
+
+Use appropriate delivery indicators:
+
+- Dot ball.
+- 1.
+- 2.
+- 3.
+- 4.
+- 6.
+- W.
+- WD.
+- NB.
+
+The current over must update automatically.
+
+Historical replay must only display overs that have already been revealed.
+
+Clicking a previous over must not change the current live match state.
+
+Provide a Return to Live action.
+
+---
+
+## 15. Accurate Win Probability
+
+Fix the existing win probability calculation.
+
+For ongoing matches with sufficient information, derive an estimated analytical probability using available factors such as:
+
+- Current runs.
+- Wickets lost.
+- Legal balls remaining.
+- Target.
+- Current run rate.
+- Required run rate.
+- Match phase.
+- Recent scoring momentum.
+- Relevant historical information where available.
+
+Clearly label the probability as an estimate, not a guaranteed result.
+
+Do not claim that a heuristic is a trained machine-learning model.
+
+Do not use random probability values.
+
+Ensure both team probabilities sum to 100%.
+
+Update probability only when authoritative match state changes.
+
+For completed matches, display the final outcome instead of an ongoing probability.
+
+For matches without sufficient data, display Probability unavailable.
+
+Do not include wagering, odds or monetary betting features.
+
+---
+
+## 16. Match Pulse Below the Scoreboard
+
+Move the existing Match Pulse and Tap Your Reaction sections directly below the main featured match and over tracker.
+
+Use the second supplied screenshot as the reference for the existing functionality.
+
+Preserve the reaction categories:
+
+- SIX!
+- FOUR!
+- WICKET!
+- AMAZING!
+- PRESSURE!
+- COMEBACK!
+
+Improve the presentation with meaningful motion and synchronized data.
+
+Display:
+
+- Actual reaction counts.
+- Recent crowd activity.
+- Team support distribution.
+- Reaction timeline.
+- Match momentum.
+- Fan chat access.
+- Live polls access.
+
+Separate actual cricket momentum from fan sentiment.
+
+Cricket momentum must be calculated from match deliveries.
+
+Fan sentiment must be calculated from actual recorded fan interactions.
+
+Do not combine unrelated metrics or invent percentages.
+
+---
+
+## 17. Real Crowd Reaction Data
+
+The current interface displays thousands of reaction counts.
+
+Audit whether these numbers are actual database records or hardcoded fixtures.
+
+Remove fabricated production engagement statistics.
+
+When a registered user taps a reaction:
+
+1. Submit the reaction to the backend.
+2. Validate the match and user session.
+3. Store or aggregate the reaction.
+4. Publish the updated reaction event.
+5. Update all connected eligible clients.
+6. Update the administrative analytics.
+
+Use rate limits and duplicate-event protection.
+
+Calculate team support percentages from actual votes or reactions according to clearly defined rules.
+
+If there is no activity, display zero reactions or an appropriate empty state.
+
+Explicitly labeled demo reaction data may exist only within the isolated demo experience.
+
+Do not mix demo engagement with real registered-user engagement.
+
+---
+
+## 18. Cricket Score Animations
+
+Add polished cricket-specific animations triggered by actual delivery events.
+
+Use original SVG, CSS, Canvas or existing animation libraries.
+
+Do not require paid animation services.
+
+### Dot ball
+
+- Subtle ball movement.
+- Small DOT BALL indicator.
+- Gentle scoreboard transition.
+
+### Single, double or triple
+
+- Animated batter running between wickets.
+- Smooth score increment.
+- Updated delivery marker.
+
+### Boundary four
+
+- Bat-swing animation.
+- Ball travels toward the boundary.
+- Animated FOUR! typography.
+- Brief green accent effect.
+- Score increases by the confirmed runs.
+
+### Six
+
+- Batter raises the bat.
+- Ball follows an animated aerial trajectory.
+- SIX! typography.
+- Short celebratory particles.
+- Score transitions to the new confirmed value.
+
+### Wicket
+
+- Animated stumps and bails.
+- WICKET! indicator.
+- Updated wicket count.
+- Fall-of-wicket entry.
+
+### Over completed
+
+- Over summary animation.
+- Total over runs.
+- Updated over tracker.
+- Prediction resolution where applicable.
+
+### Milestone
+
+When supported by actual player statistics, animate:
+
+- Fifty.
+- Century.
+- Five-wicket haul.
+- Significant partnership.
+
+### Match completed
+
+- Final result animation.
+- Winning team highlight.
+- Final scorecard.
+- Replay or next-match actions.
+
+Animations must never delay actual scoreboard updates or block WebSocket processing.
+
+---
+
+## 19. Score Number Transition
+
+Whenever a confirmed score changes, animate from the previous value to the new value.
+
+For example:
+
+82/2 → 86/2
+
+Do not reset the score to zero before every update.
+
+Do not animate invented intermediate cricket events.
+
+Keep runs and wickets visually consistent.
+
+Do not replay animations unnecessarily when switching tabs.
+
+Deduplicate animations using match ID, match cycle ID and delivery sequence.
+
+When recovering multiple missed deliveries after reconnection, update the score efficiently instead of playing a long queue of old animations.
+
+Support reduced-motion accessibility settings.
+
+---
+
+## 20. Animated Match Pitch
+
+Improve the existing animated cricket pitch visualization.
+
+Include:
+
+- Cricket ground.
+- Pitch.
+- Batter.
+- Non-striker.
+- Bowler.
+- Stumps.
+- Ball movement.
+- Boundary indicators.
+
+Trigger animations based on confirmed delivery outcomes.
+
+If actual shot-direction information is unavailable, use a generic illustrative animation.
+
+Do not claim that illustrative animations represent actual recorded shot trajectories, bowling speeds or player movements.
+
+For real-world matches that provide only score snapshots, animate the score change without inventing individual delivery events.
+
+---
+
+## 21. Complete Match Centre Synchronization
+
+All existing Match Centre tabs must use the same authoritative match state:
+
+- Match Overview.
+- Live Centre.
+- Full Scorecard.
+- Playing XI and Squads.
+- Over Tracker.
+- Match Analytics.
+- Key Moments.
+- Ball-by-Ball Commentary.
+- Match Updates.
+
+When a delivery arrives, update every relevant component.
+
+Synchronize:
+
+- Homepage score.
+- Match Centre score.
+- Over tracker.
+- Scorecard.
+- Win probability.
+- Run-rate chart.
+- Player statistics.
+- Match Pulse.
+- Commentary.
+- Predictions.
+- Leaderboard.
+- Admin match monitoring.
+
+Do not create separate frontend timers or independent score generators for each page.
+
+---
+
+## 22. Real-Time WebSocket Requirements
+
+Preserve the official hackathon WebSocket contract:
+
+/ws?matchId=demo&since=lastSeq
+
+Every delivery event must include:
+
+- type: ball
+- Increasing integer seq.
+
+Persist deliveries before broadcasting.
+
+Ensure every connected client receives the same delivery.
+
+Target fan-out latency below one second.
+
+Test with at least 50 simultaneous clients.
+
+Use Redis pub/sub where available for cross-instance synchronization.
+
+Do not claim that external CricketData polling has sub-second freshness when the provider does not support it.
+
+Distinguish internal WebSocket fan-out latency from external provider data freshness.
+
+---
+
+## 23. Offline and Mobile Network Recovery
+
+Implement the official requirement for users who lose mobile connectivity.
+
+When the connection drops:
+
+- Preserve the last known score.
+- Preserve the cached scorecard.
+- Preserve the last received sequence.
+- Display an Offline indicator.
+- Display the last synchronized time.
+- Do not reset the scoreboard.
+- Do not generate fictional live updates.
+
+The backend simulator must continue independently.
+
+When connectivity returns:
+
+- Reconnect automatically.
+- Request all deliveries after the last applied sequence.
+- Recover missed deliveries in order.
+- Ignore duplicate events.
+- Detect sequence gaps.
+- Restore authoritative match state.
+- Resume live updates.
+
+Use:
+
+GET /api/matches/:id/balls?since=lastSeq
+
+Persist public scorecard snapshots using IndexedDB or appropriate PWA caching.
+
+Offline users cannot receive new live information until connectivity returns. Make this limitation clear.
+
+---
+
+## 24. AI Commentary and Ask the Match
+
+Use the existing Gemini configuration.
+
+For each actual stored delivery, generate a concise factual commentary line asynchronously.
+
+Never block ball broadcasting while waiting for AI.
+
+Use deterministic factual fallback commentary when necessary.
+
+Ask the Match must answer using the actual available match state.
+
+Support questions about:
+
+- Top scorer.
+- Current run rate.
+- Required run rate.
+- Previous over.
+- Leading wicket-taker.
+- Partnerships.
+- Remaining balls.
+- Match result.
+
+Do not invent unavailable statistics.
+
+For historical replay, restrict answers to already revealed deliveries.
+
+Preserve voice input and text-to-speech functionality where supported.
+
+---
+
+## 25. Authorized Video Integration
+
+Preserve the existing single authorized YouTube video configuration.
+
+Do not attach the same video to every real-world or historical match.
+
+Only display it for its designated viewing experience.
+
+Do not claim that the video is synchronized with ball-by-ball data unless verified timestamp mapping exists.
+
+Use the animated cricket pitch for matches without authorized video.
+
+Do not fabricate camera feeds.
+
+---
+
+## 26. Registered Users and Admin Synchronization
+
+Preserve actual Supabase authentication.
+
+Normal registered fans must not see the Admin Console.
+
+The demo experience may expose an isolated Admin Demo Console.
+
+Actual administrator access must require server-side authorization.
+
+All real user activity must persist in the database.
+
+Synchronize:
+
+- User profiles.
+- Predictions.
+- Leaderboards.
+- Reactions.
+- Polls.
+- Quiz history.
+- Rewards.
+- Notifications.
+- Admin analytics.
+
+Use actual database records, not hardcoded statistics.
+
+Whenever an authorized administrator publishes supported content or configuration, update eligible connected user portals.
+
+Never expose private registered-user information through the public demo administration interface.
+
+---
+
+## 27. Preserve Official Hackathon Requirements
+
+Do not break any existing official API contracts.
+
+Verify:
+
+- GET /api/health
+- POST /api/auth/signup
+- POST /api/auth/login
+- GET /api/matches
+- GET /api/matches/:id/balls?since=seq
+- WebSocket /ws?matchId=id&since=seq
+- POST /api/matches/:id/predictions
+- GET /api/matches/:id/leaderboard
+- POST /api/matches/:id/chat
+- POST /api/matches/:id/ask
+- POST /api/matches/:id/simulate
+
+Maintain all mandatory requirements:
+
+M1: Authentication and roles.
+
+M2: Persistent ball-by-ball scoring.
+
+M3: Sub-second WebSocket fan-out and ordered reconnection recovery.
+
+M4: Prediction locking, uniqueness, scoring and real leaderboards.
+
+M5: Realtime chat, five messages per ten seconds and AI moderation returning HTTP 422 for blocked abuse.
+
+M6: Nonblocking factual AI commentary and grounded Q&A.
+
+M7: Responsive, accessible product quality.
+
+Preserve Redis scaling, AI innings summaries, offline PWA and voice features where implemented.
+
+---
+
+## 28. Professional UI Requirements
+
+Maintain the existing white and emerald-green visual identity.
+
+Improve:
+
+- Alignment.
+- Spacing.
+- Typography.
+- Responsive layouts.
+- Scoreboard readability.
+- Over navigation.
+- Match cards.
+- Animated cricket events.
+- Match Pulse.
+- Historical replay controls.
+
+Use restrained professional animations.
+
+Do not overcrowd the homepage.
+
+Make the live match, score, latest delivery and match status immediately visible.
+
+Test mobile and desktop layouts.
+
+Avoid unnecessary technical stack labels on public-facing pages.
+
+---
+
+## 29. Mandatory Runtime Testing
+
+Perform actual end-to-end tests.
+
+### External CricketData
+
+- Verify actual API credentials are loaded.
+- Verify successful provider requests.
+- Verify real match information.
+- Verify correct status classification.
+- Verify last-updated timestamps.
+- Verify polling and caching.
+- Verify provider quota handling.
+- Identify whether actual external ball-by-ball data is supported.
+
+### Demo simulator
+
+- Observe automatic deliveries every three seconds.
+- Verify correct legal-ball scoring.
+- Verify independent innings overs.
+- Verify correct match completion.
+- Verify automatic next-cycle initialization.
+- Verify persistence after backend restart.
+
+### Historical replay
+
+- Verify at least three complete dataset matches if available.
+- Start replay from 0/0.
+- Verify actual delivery order.
+- Verify pause, resume and restart.
+- Verify final result against the source dataset.
+- Verify spoiler protection.
+- Verify independent replay sessions.
+
+### Over tracker
+
+- Click completed overs.
+- Verify every delivery.
+- Verify over totals.
+- Verify extras and wickets.
+- Verify synchronization with scorecards.
+
+### Animations
+
+- Test dot ball.
+- Test single.
+- Test four.
+- Test six.
+- Test wicket.
+- Test over completion.
+- Test match completion.
+- Verify no duplicate animations after reconnect.
+
+### Fan engagement
+
+- Submit reactions from two registered accounts.
+- Verify shared counts update.
+- Verify persistence after refresh.
+- Verify admin analytics.
+- Verify no fabricated production statistics.
+
+### Network recovery
+
+- Disconnect a client.
+- Allow at least ten deliveries to occur.
+- Reconnect.
+- Verify all missed deliveries are recovered in order.
+- Verify final client score matches backend score.
+
+### Performance
+
+- Connect at least 50 WebSocket clients.
+- Measure actual fan-out latency.
+- Verify no missing or duplicate events.
+
+---
+
+## 30. Final Delivery Report
+
+After implementation, provide a detailed report containing:
+
+1. Actual CricketData API connectivity status.
+2. Available external API capabilities.
+3. Actual external ball-by-ball availability.
+4. Root cause of incorrect match statuses.
+5. Root cause of the completed demo match contradictions.
+6. Simulator looping verification.
+7. Historical dataset files inspected.
+8. Historical matches selected for replay.
+9. Completed-match overview implementation.
+10. Clickable over tracker implementation.
+11. Win probability corrections.
+12. Match Pulse persistence and synchronization.
+13. Cricket animations implemented.
+14. WebSocket latency measurements.
+15. Offline recovery test results.
+16. Database persistence verification.
+17. Registered-user and admin synchronization.
+18. Official M1–M7 compliance matrix.
+19. Files changed.
+20. Remaining limitations or missing credentials.
+
+Do not claim that a feature works without actual runtime evidence.
+
+Do not use fabricated scores, users, reactions, player statistics or engagement metrics to hide missing integrations.
+
+If the external CricketData plan cannot provide real-world ball-by-ball deliveries, explicitly explain that limitation and preserve accurate external score snapshots alongside the fully functional demo simulator and historical replay.
+
+The final application must feel like a professional live cricket platform, with genuine external cricket information, continuous simulated ball-by-ball cricket, accurate historical replay, engaging animations, persistent fan activity and reliable real-time synchronization.
+
+Begin the repository audit, implementation and runtime verification immediately.
