@@ -31,6 +31,7 @@ export interface AuthUser {
   favourite_teams: string[];
   favourite_players: string[];
   verified_email: boolean;
+  created_at?: string | null;
 }
 
 export interface AuthSession {
@@ -114,6 +115,8 @@ export interface AIAskPayload {
   level?: "beginner" | "intermediate" | "expert";
   language?: string;
   action_type?: string;
+  matchSnapshot?: Record<string, unknown>;
+  personalSnapshot?: Record<string, unknown>;
 }
 
 export interface AIAskResult {
@@ -127,4 +130,38 @@ export interface AIAskResult {
   model: string;
   latency_ms: number;
   tokens_used: number;
+  cached?: boolean;
+}
+
+export interface DemoActivityEntry {
+  id: string;
+  type: "prediction" | "quiz" | "reward" | "voice" | "navigation" | "session";
+  title: string;
+  detail: string;
+  timestamp: string;
+}
+
+export interface DemoSessionResponse {
+  sessionId: string;
+  createdAt: string;
+  lastActiveAt: string;
+  name: string;
+  username: string;
+  badge: string;
+  xpPoints: number;
+  leaderboardPosition: number;
+  predictions: unknown[];
+  quizScores: Record<string, number>;
+  rewards: unknown[];
+  recentActivity: DemoActivityEntry[];
+}
+
+export interface UserDashboardResponse {
+  user: AuthUser;
+  xp_points: number;
+  leaderboard_rank: number | null;
+  predictions: Record<string, unknown>[];
+  quiz_attempts: Record<string, unknown>[];
+  transactions: Record<string, unknown>[];
+  notifications: Record<string, unknown>[];
 }

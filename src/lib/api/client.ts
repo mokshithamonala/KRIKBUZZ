@@ -55,15 +55,11 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
   idempotencyKey?: string;
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  if (!isBackendConfigured()) {
-    throw new ApiError(
-      "Backend API is not configured. Set VITE_API_URL to connect to the FastAPI server.",
-      0,
-      "BACKEND_NOT_CONFIGURED",
-    );
-  }
-
+export async function executeRequest<T>(
+  url: string,
+  options: RequestOptions = {},
+  includeCredentials = false,
+): Promise<T> {
   const { body, timeoutMs, idempotencyKey, headers: rawHeaders, ...fetchInit } = options;
 
   const controller = new AbortController();
@@ -80,14 +76,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     headers.set("X-Idempotency-Key", idempotencyKey);
   }
 
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const url = `${API_BASE_URL}${normalizedPath}`;
-
   try {
     const res = await fetch(url, {
       ...fetchInit,
       headers,
       signal: controller.signal,
+      ...(includeCredentials ? { credentials: "include" } : {}),
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
 
@@ -124,4 +118,28 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (!isBackendConfigured()) {
+    throw new ApiError(
+      "Backend API is not configured. Set VITE_API_URL to connect to the FastAPI server.",
+      0,
+      "BACKEND_NOT_CONFIGURED",
+    );
+  }
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return executeRequest<T>(`${API_BASE_URL}${normalizedPath}`, options, false);
+}
+
+/**
+ * Calls external FastAPI if VITE_API_URL is configured; otherwise calls the
+ * same-origin Node SSR `/api/*` gateway (which works out-of-the-box on port 3000).
+ */
+export async function gatewayRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  if (isBackendConfigured()) {
+    return executeRequest<T>(`${API_BASE_URL}${normalizedPath}`, options, false);
+  }
+  return executeRequest<T>(normalizedPath, options, true);
 }

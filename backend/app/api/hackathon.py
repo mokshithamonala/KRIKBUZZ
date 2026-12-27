@@ -83,6 +83,21 @@ class HistoricalReplayControlBody(BaseModel):
     loop: Optional[bool] = None
 
 
+class DemoActionBody(BaseModel):
+    action: Literal["update_profile", "add_prediction", "record_quiz", "redeem_reward"]
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class VoiceAskBody(BaseModel):
+    question: str = Field(min_length=1, max_length=600)
+    match_id: str = Field(default="demo")
+    demo_session_id: Optional[str] = None
+    level: Literal["beginner", "intermediate", "expert"] = "intermediate"
+    language: str = "en"
+    match_snapshot: Optional[dict[str, Any]] = None
+    personal_snapshot: Optional[dict[str, Any]] = None
+
+
 def build_match_video_config(match_id: Optional[str]) -> dict[str, Any]:
     """Return strict match-specific video mapping.
 
@@ -397,6 +412,139 @@ async def api_ask(match_id: str, body: HackathonAskBody) -> dict[str, Any]:
             "latencyMs": llm_resp["latency_ms"],
         }
     return deterministic
+
+
+@hackathon_router.post("/api/demo/session", status_code=201, tags=["Demo Session"])
+def api_create_demo_session() -> dict[str, Any]:
+    """Create a new isolated server-issued Demo Fan session."""
+    return hackathon_runtime.create_demo_session().to_public()
+
+
+@hackathon_router.get("/api/demo/session/{session_id}", tags=["Demo Session"])
+def api_get_demo_session(session_id: str) -> dict[str, Any]:
+    """Retrieve an existing isolated Demo Fan session."""
+    sess = hackathon_runtime.get_demo_session(session_id)
+    if sess is None:
+        raise HTTPException(status_code=404, detail="Demo session not found")
+    return sess.to_public()
+
+
+@hackathon_router.post("/api/demo/session/{session_id}/action", tags=["Demo Session"])
+def api_update_demo_session(session_id: str, body: DemoActionBody) -> dict[str, Any]:
+    """Update only this visitor's isolated Demo Fan session state."""
+    sess = hackathon_runtime.update_demo_session(session_id, body.action, body.payload)
+    if sess is None:
+        raise HTTPException(status_code=404, detail="Demo session not found")
+    return sess.to_public()
+
+
+@hackathon_router.post("/api/voice/ask", tags=["Voice Assistant"])
+async def api_voice_ask(
+    body: VoiceAskBody,
+    authorization: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    """Grounded Gemini Voice Assistant answering match & authorized personal questions."""
+    settings = get_settings()
+    summary = hackathon_runtime.list_matches()[0]
+    recent = hackathon_runtime.get_balls_since(max(0, hackathon_runtime.global_seq - 6))
+    facts: list[str] = [
+        f"Match Mode: Simulated Demo Match (HBH vs CPC, {summary['series']})",
+        f"Live Score: {summary['homeTeam']['code']} vs {summary['awayTeam']['code']} — Innings {summary['innings']}: {summary['score']}/{summary['wickets']} in {summary['overs']} overs (CRR {summary['runRate']})",
+        f"Striker: {summary['striker']} · Non-striker: {summary['nonStriker']} · Current Bowler: {summary['currentBowler']}",
+    ]
+    if summary.get("target"):
+        facts.append(f"Target: {summary['target']} · Required Run Rate: {summary.get('requiredRunRate') or 'N/A'}")
+    for b in recent:
+        facts.append(
+            f"Seq #{b['seq']} {b['overLabel']}: {b['outcome']} ({b['batter']} vs {b['bowler']}) -> {b['score']}/{b['wickets']}"
+        )
+
+    if body.match_snapshot:
+        ms = body.match_snapshot
+        if ms.get("summaryLine"):
+            facts.insert(0, f"Active UI Match Context: {ms['summaryLine']}")
+
+    # Authorized personal context: only caller's own authenticated user or isolated demo session
+    if authorization and authorization.lower().startswith("bearer "):
+        try:
+            u = hackathon_runtime.verify_bearer(authorization)
+            pts = hackathon_runtime.prediction_points.get(u.id, 0)
+            tot = hackathon_runtime.prediction_total.get(u.id, 0)
+            cor = hackathon_runtime.prediction_correct.get(u.id, 0)
+            facts.append(f"Personal Account ({u.name}): {pts} prediction points, {cor}/{tot} correct predictions.")
+        except Exception:
+            pass
+    elif body.demo_session_id:
+        sess = hackathon_runtime.get_demo_session(body.demo_session_id)
+        if sess is not None:
+            st = sess.to_public()["stats"]
+            facts.append(
+                f"Personal Demo Account ({sess.display_name}): {st['xpPoints']} XP, rank #{st['leaderboardRank']}, "
+                f"{st['totalPredictions']} predictions ({st['correctPredictions']} correct, {st['predictionAccuracy']}% accuracy), "
+                f"{st['quizAttempts']} quizzes completed, unlocked rewards: {', '.join(st['unlockedRewards'][:6])}."
+            )
+    elif body.personal_snapshot:
+        ps = body.personal_snapshot
+        facts.append(
+            f"Caller Session Stats: {ps.get('displayName', 'Demo Fan')} — {ps.get('xpPoints', 0)} XP, "
+            f"rank #{ps.get('rank', '-')}, {ps.get('predictionsCount', 0)} predictions."
+        )
+
+    deterministic = hackathon_runtime.answer_question(body.question)
+    if settings.llm_configured:
+        llm_resp = await generate_grounded_answer(
+            question=body.question,
+            level=body.level,
+            language=body.language,
+            verified_facts=facts,
+        )
+        return {
+            "answer": llm_resp["answer"],
+            "verifiedFacts": facts[:6],
+            "grounded": True,
+            "source": f"{llm_resp['provider']}:{llm_resp['model']}",
+            "sequence": hackathon_runtime.global_seq,
+            "matchTimestamp": datetime.now(timezone.utc).isoformat(),
+            "latencyMs": llm_resp["latency_ms"],
+        }
+
+    return {
+        "answer": deterministic["answer"],
+        "verifiedFacts": facts[:5],
+        "grounded": True,
+        "source": "deterministic-facts",
+        "sequence": hackathon_runtime.global_seq,
+        "matchTimestamp": datetime.now(timezone.utc).isoformat(),
+        "latencyMs": 12,
+    }
+
+
+@hackathon_router.get("/api/admin/system-overview", tags=["Admin"])
+def api_admin_system_overview(
+    authorization: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    """Return runtime overview; privileged details require admin role, otherwise returns sandbox metadata."""
+    is_admin = False
+    if authorization and authorization.lower().startswith("bearer "):
+        try:
+            u = hackathon_runtime.verify_bearer(authorization)
+            is_admin = u.role == "admin"
+        except Exception:
+            is_admin = False
+
+    matches = hackathon_runtime.list_matches()
+    ws_count = sum(len(conns) for conns in connection_manager._rooms.values()) if hasattr(connection_manager, "_rooms") else 0
+    return {
+        "authorizedAdmin": is_admin,
+        "mode": "production" if is_admin else "demo-sandbox",
+        "totalUsers": len(hackathon_runtime.users_by_id) if is_admin else 1,
+        "activeDemoSessions": len(hackathon_runtime.demo_sessions),
+        "activeMatches": sum(1 for m in matches if m.get("status") == "LIVE"),
+        "completedMatches": sum(1 for m in matches if m.get("status") == "COMPLETED"),
+        "websocketConnections": ws_count,
+        "lastSequence": hackathon_runtime.global_seq,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 @hackathon_router.post("/api/matches/{match_id}/simulate", status_code=201, tags=["Hackathon Contract"])

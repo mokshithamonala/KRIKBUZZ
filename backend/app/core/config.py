@@ -60,16 +60,31 @@ class Settings(BaseSettings):
     # Mandatory for Supabase Auth
     supabase_url: str = Field(default="")
     supabase_anon_key: str = Field(default="")
+    supabase_publishable_key: str = Field(default="")
+    next_public_supabase_url: str = Field(default="")
+    next_public_supabase_publishable_key: str = Field(default="")
     supabase_service_role_key: str = Field(default="")
     supabase_jwt_secret: str = Field(default="")
     supabase_jwt_audience: str = Field(default="authenticated")
 
+    def model_post_init(self, __context: object) -> None:
+        if not self.supabase_url.strip() and self.next_public_supabase_url.strip():
+            self.supabase_url = self.next_public_supabase_url.strip()
+        if not self.supabase_anon_key.strip():
+            fallback_key = (
+                self.supabase_publishable_key.strip()
+                or self.next_public_supabase_publishable_key.strip()
+            )
+            if fallback_key:
+                self.supabase_anon_key = fallback_key
+
     # Optional Redis (caching, rate limits, multi-worker WS Pub/Sub)
     redis_url: str = Field(default="")
 
-    # Optional LLM provider (Ask the Match AI)
+    # Optional LLM provider (Ask the Match AI & Voice Assistant)
     llm_provider: str = Field(default="")
     llm_api_key: str = Field(default="")
+    gemini_api_key: str = Field(default="")
     llm_model: str = Field(default="")
     llm_base_url: str = Field(default="")
     llm_timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
@@ -149,9 +164,19 @@ class Settings(BaseSettings):
         return bool(u and "YOUR_REDIS_" not in u and u.startswith(("redis://", "rediss://")))
 
     @property
+    def effective_llm_api_key(self) -> str:
+        k = (self.llm_api_key or self.gemini_api_key).strip()
+        return "" if "YOUR_" in k else k
+
+    @property
+    def effective_llm_provider(self) -> str:
+        if self.llm_provider.strip():
+            return self.llm_provider.strip().lower()
+        return "gemini" if self.effective_llm_api_key else ""
+
+    @property
     def llm_configured(self) -> bool:
-        k = self.llm_api_key.strip()
-        return bool(k and "YOUR_" not in k and self.llm_provider.strip())
+        return bool(self.effective_llm_api_key and self.effective_llm_provider)
 
     @property
     def cricket_api_configured(self) -> bool:

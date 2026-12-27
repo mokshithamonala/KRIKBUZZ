@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
+import { voiceApi } from "@/lib/api";
+import { formatOvers } from "@/lib/cricket-engine";
 import { demoAIService } from "@/services/platform-services";
 import type { AIResponse } from "@/types/cricket";
 
@@ -15,7 +17,18 @@ const SUGGESTED = [
 ];
 
 export function AskMatchAI() {
-  const { matchState, preferences, logAIQuery } = useKrikbuzz();
+  const {
+    matchState,
+    preferences,
+    logAIQuery,
+    user,
+    isDemoAccount,
+    rewardBalance,
+    leaderboardRank,
+    predictions,
+    quizScores,
+    rewardTransactions,
+  } = useKrikbuzz();
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<{ q: string; res: AIResponse }[]>([]);
@@ -25,15 +38,73 @@ export function AskMatchAI() {
     if (!clean || loading) return;
     setLoading(true);
     try {
-      const res = await demoAIService.ask(
-        {
+      const batters = Object.values(matchState.batters).sort((a, b) => b.runs - a.runs);
+      const bowlers = Object.values(matchState.bowlers).sort((a, b) => b.wickets - a.wickets);
+      const lastEv = matchState.events[0];
+      let res: AIResponse;
+      try {
+        const apiRes = await voiceApi.ask({
           question: clean,
-          matchId: matchState.matchId,
+          match_id: matchState.matchId,
           level: preferences.explanationLevel,
           language: preferences.commentaryLanguage,
-        },
-        matchState,
-      );
+          matchSnapshot: {
+            matchId: matchState.matchId,
+            battingTeam: matchState.battingTeam,
+            bowlingTeam: matchState.bowlingTeam,
+            totalRuns: matchState.totalRuns,
+            wickets: matchState.wickets,
+            overs: formatOvers(matchState.legalBalls),
+            innings: matchState.innings,
+            target: matchState.target,
+            status: matchState.status,
+            sequence: matchState.sequence,
+            striker: matchState.striker,
+            nonStriker: matchState.nonStriker,
+            currentBowler: matchState.currentBowler,
+            topScorer: batters[0]
+              ? `${batters[0].name} (${batters[0].runs} off ${batters[0].balls})`
+              : matchState.striker,
+            topBowler: bowlers[0]
+              ? `${bowlers[0].name} (${bowlers[0].wickets}/${bowlers[0].runs})`
+              : matchState.currentBowler,
+            lastDelivery: lastEv
+              ? `${lastEv.overLabel} ${lastEv.outcome} — ${lastEv.commentary}`
+              : "",
+          },
+          personalSnapshot: {
+            isDemoAccount,
+            displayName: user.displayName,
+            xpPoints: rewardBalance,
+            leaderboardRank: leaderboardRank || 4,
+            predictionCount: predictions.length,
+            quizCount: Object.keys(quizScores).length,
+            rewardCount: rewardTransactions.length,
+          },
+        });
+        res = {
+          id: apiRes.id,
+          answer: apiRes.answer,
+          verifiedFacts: apiRes.verified_facts,
+          tacticalInterpretation: apiRes.tactical_interpretation,
+          followUps: apiRes.follow_ups,
+          grounded: apiRes.grounded,
+          sourceLabel: apiRes.provider,
+          latencyMs: apiRes.latency_ms,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        };
+      } catch {
+        res = await demoAIService.ask(
+          {
+            question: clean,
+            matchId: matchState.matchId,
+            level: preferences.explanationLevel,
+            language: preferences.commentaryLanguage,
+          },
+          matchState,
+        );
+      }
+
       setHistory((prev) => [{ q: clean, res }, ...prev]);
       setQuestion("");
       logAIQuery({
@@ -45,7 +116,7 @@ export function AskMatchAI() {
         latencyMs: res.latencyMs,
         tokensUsed: 180,
         timestamp: res.timestamp,
-        model: "demo-grounded-engine",
+        model: res.sourceLabel,
       });
     } finally {
       setLoading(false);

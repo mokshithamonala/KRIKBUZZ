@@ -52,6 +52,7 @@ import { OverTrackerTab } from "./OverTrackerTab";
 import { PlayAlongPanel } from "./PlayAlongPanel";
 import { PlayingXITab } from "./PlayingXITab";
 import { ProScorecard } from "./ProScorecard";
+import { VoiceCommentaryBar } from "./VoiceCommentaryBar";
 import { WinProbabilityCard } from "./WinProbabilityCard";
 
 export type MatchExperienceMode = "demo" | "replay" | "live";
@@ -640,6 +641,8 @@ export function MatchCentreView({
               </div>
             }
           />
+
+          <VoiceCommentaryBar matchState={matchState} innings1State={innings1State} />
 
           {/* Horizontal 9+ Tab Bar (Matches reference CREX/Cricbuzz light bar) */}
           <div className="rounded-xl border border-[#E1E7E3] bg-white px-2 shadow-[var(--shadow-card)]">

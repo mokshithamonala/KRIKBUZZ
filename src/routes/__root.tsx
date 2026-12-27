@@ -22,6 +22,7 @@ import { CatchUpPanel } from "../components/match/CatchUpPanel";
 import { HighlightBanner } from "../components/match/HighlightBanner";
 import { AdminShell } from "../components/layout/AdminShell";
 import { FanBottomNav } from "../components/layout/FanBottomNav";
+import { VoiceAssistantModal } from "../components/voice/VoiceAssistantModal";
 import { KrikbuzzProvider } from "../context/KrikbuzzContext";
 
 function NotFoundComponent() {
@@ -170,6 +171,7 @@ function RootComponent() {
           )}
           <CatchUpPanel />
           <NotificationDrawer />
+          <VoiceAssistantModal />
           <HighlightBanner />
           <OfflineIndicator />
         </MotionConfig>

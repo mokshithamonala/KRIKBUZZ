@@ -87,3 +87,100 @@ def update_preferences(
         setattr(pref, k, v)
     db.commit()
     return get_preferences(user=user, db=db)
+
+
+@router.get("/me/dashboard")
+def get_my_dashboard(user: AuthenticatedUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    from sqlalchemy import func
+    from app.database.models import Notification, PointsTransaction, Prediction, QuizAttempt
+
+    profile = db.get(Profile, user.id)
+    if profile is None:
+        raise NotFoundError("Profile not found")
+
+    preds = db.scalars(
+        select(Prediction).where(Prediction.user_id == user.id).order_by(Prediction.submitted_at.desc()).limit(30)
+    ).all()
+    total_preds = len(preds)
+    correct_preds = sum(1 for p in preds if p.status == "CORRECT")
+    pred_points = sum(int(p.points_awarded or 0) for p in preds)
+    accuracy = round((correct_preds / total_preds) * 100.0, 1) if total_preds > 0 else 0.0
+
+    quizzes = db.scalars(
+        select(QuizAttempt).where(QuizAttempt.user_id == user.id).order_by(QuizAttempt.completed_at.desc()).limit(30)
+    ).all()
+    quiz_xp = sum(int(q.points_earned or 0) for q in quizzes)
+    quiz_correct = sum(int(q.correct_count or 0) for q in quizzes)
+
+    txs = db.scalars(
+        select(PointsTransaction).where(PointsTransaction.user_id == user.id).order_by(PointsTransaction.created_at.desc()).limit(30)
+    ).all()
+    notifs = db.scalars(
+        select(Notification).where(Notification.user_id == user.id).order_by(Notification.created_at.desc()).limit(20)
+    ).all()
+
+    higher_count = int(
+        db.scalar(select(func.count(Profile.id)).where(Profile.points_balance > profile.points_balance)) or 0
+    )
+
+    return {
+        "profile": get_profile_response(db, user.id).model_dump(),
+        "created_at": profile.created_at.isoformat() if profile.created_at else None,
+        "stats": {
+            "total_predictions": total_preds,
+            "correct_predictions": correct_preds,
+            "prediction_accuracy": accuracy,
+            "prediction_points": pred_points,
+            "quiz_attempts": len(quizzes),
+            "correct_quiz_answers": quiz_correct,
+            "quiz_xp": quiz_xp,
+            "total_xp": profile.points_balance,
+            "leaderboard_rank": higher_count + 1,
+        },
+        "predictions": [
+            {
+                "id": str(p.id),
+                "match_id": str(p.match_id),
+                "over_number": p.over_number,
+                "bucket": p.bucket,
+                "status": p.status,
+                "actual_runs": p.actual_runs,
+                "points_awarded": p.points_awarded,
+                "submitted_at": p.submitted_at.isoformat() if p.submitted_at else None,
+            }
+            for p in preds
+        ],
+        "quiz_attempts": [
+            {
+                "id": str(q.id),
+                "quiz_id": str(q.quiz_id),
+                "score": q.score,
+                "correct_count": q.correct_count,
+                "points_earned": q.points_earned,
+                "completed_at": q.completed_at.isoformat() if q.completed_at else None,
+            }
+            for q in quizzes
+        ],
+        "transactions": [
+            {
+                "id": str(t.id),
+                "tx_type": t.tx_type,
+                "points": t.points,
+                "description": t.description,
+                "verification_status": t.verification_status,
+                "created_at": t.created_at.isoformat() if t.created_at else None,
+            }
+            for t in txs
+        ],
+        "notifications": [
+            {
+                "id": str(n.id),
+                "category": n.category,
+                "title": n.title,
+                "body": n.body,
+                "read": n.is_read,
+                "created_at": n.created_at.isoformat() if n.created_at else None,
+            }
+            for n in notifs
+        ],
+    }

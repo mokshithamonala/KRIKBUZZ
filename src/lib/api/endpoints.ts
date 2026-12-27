@@ -2,7 +2,7 @@
  * Typed endpoint modules covering every FastAPI `/api/v1/*` domain.
  */
 
-import { apiRequest, setAccessToken } from "./client";
+import { apiRequest, gatewayRequest, setAccessToken } from "./client";
 import type {
   AIAskPayload,
   AIAskResult,
@@ -12,6 +12,7 @@ import type {
   BackendMatchSummary,
   BackendTeam,
   RegisterResponse,
+  UserDashboardResponse,
 } from "./types";
 
 export const healthApi = {
@@ -24,10 +25,11 @@ export const authApi = {
     password: string;
     username: string;
     display_name: string;
-  }) => apiRequest<RegisterResponse>("/api/v1/auth/register", { method: "POST", body: payload }),
+  }) =>
+    gatewayRequest<RegisterResponse>("/api/v1/auth/register", { method: "POST", body: payload }),
 
   login: async (payload: { email: string; password: string }): Promise<AuthSession> => {
-    const session = await apiRequest<AuthSession>("/api/v1/auth/login", {
+    const session = await gatewayRequest<AuthSession>("/api/v1/auth/login", {
       method: "POST",
       body: payload,
     });
@@ -37,23 +39,32 @@ export const authApi = {
 
   logout: async (): Promise<void> => {
     try {
-      await apiRequest<{ ok: boolean; message: string }>("/api/v1/auth/logout", { method: "POST" });
+      await gatewayRequest<{ ok: boolean; message: string }>("/api/v1/auth/logout", {
+        method: "POST",
+      });
     } finally {
       setAccessToken(null);
     }
   },
 
   passwordReset: (email: string) =>
-    apiRequest<{ ok: boolean; message: string }>("/api/v1/auth/password-reset", {
+    gatewayRequest<{ ok: boolean; message: string }>("/api/v1/auth/password-reset", {
       method: "POST",
       body: { email },
     }),
 
-  me: () => apiRequest<AuthUser>("/api/v1/auth/me"),
+  me: () => gatewayRequest<AuthUser>("/api/v1/auth/me"),
+
+  session: async (): Promise<AuthSession> => {
+    const session = await gatewayRequest<AuthSession>("/api/v1/auth/session", { timeoutMs: 4_000 });
+    setAccessToken(session.access_token);
+    return session;
+  },
 };
 
 export const usersApi = {
-  me: () => apiRequest<AuthUser>("/api/v1/users/me"),
+  me: () => gatewayRequest<AuthUser>("/api/v1/users/me"),
+  dashboard: () => gatewayRequest<UserDashboardResponse>("/api/v1/users/me/dashboard"),
   updateMe: (body: Record<string, unknown>) =>
     apiRequest<AuthUser>("/api/v1/users/me", { method: "PATCH", body }),
   getPreferences: () => apiRequest<Record<string, unknown>>("/api/v1/users/me/preferences"),
@@ -173,7 +184,7 @@ export const notificationsApi = {
 
 export const aiApi = {
   ask: (payload: AIAskPayload) =>
-    apiRequest<AIAskResult>("/api/v1/ai/ask", { method: "POST", body: payload }),
+    gatewayRequest<AIAskResult>("/api/v1/ai/ask", { method: "POST", body: payload }),
 };
 
 export const multicamApi = {

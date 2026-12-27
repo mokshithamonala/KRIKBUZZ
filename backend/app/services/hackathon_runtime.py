@@ -123,6 +123,70 @@ class PredictionEntry:
     points: Optional[int] = None
 
 
+@dataclass
+class DemoSessionState:
+    session_id: str
+    created_at: str
+    last_active: str
+    display_name: str = "Demo Fan"
+    username: str = "demo_fan"
+    account_type: str = "Demo Account"
+    bio: str = "Exploring KRIKBUZZ LIVE with an isolated Demo Fan session."
+    avatar_initials: str = "DF"
+    favourite_teams: list[str] = field(default_factory=lambda: ["HBH", "CPC"])
+    favourite_players: list[str] = field(default_factory=lambda: ["Arjun Mehra", "Dev Sandhu"])
+    xp_points: int = 1875
+    reward_balance: int = 1875
+    total_earned: int = 2225
+    total_redeemed: int = 350
+    leaderboard_rank: int = 4
+    predictions: list[dict[str, Any]] = field(default_factory=list)
+    quiz_attempts: list[dict[str, Any]] = field(default_factory=list)
+    unlocked_rewards: list[str] = field(default_factory=lambda: ["First Prediction Badge", "Demo Opening Fan"])
+    notifications: list[dict[str, Any]] = field(default_factory=list)
+    recent_activity: list[dict[str, Any]] = field(default_factory=list)
+
+    def to_public(self) -> dict[str, Any]:
+        total_pred = len(self.predictions)
+        correct_pred = sum(1 for p in self.predictions if p.get("status") == "CORRECT")
+        accuracy = round((correct_pred / total_pred) * 100.0, 1) if total_pred > 0 else 66.7
+        return {
+            "sessionId": self.session_id,
+            "isDemo": True,
+            "accountType": self.account_type,
+            "createdAt": self.created_at,
+            "lastActive": self.last_active,
+            "user": {
+                "id": f"demo-{self.session_id[:8]}",
+                "displayName": self.display_name,
+                "username": self.username,
+                "email": f"demo+{self.session_id[:6]}@krikbuzz.live",
+                "role": "FAN",
+                "bio": self.bio,
+                "avatarInitials": self.avatar_initials,
+                "favouriteTeams": self.favourite_teams,
+                "favouritePlayers": self.favourite_players,
+                "joinedAt": self.created_at[:10],
+            },
+            "stats": {
+                "xpPoints": self.xp_points,
+                "rewardBalance": self.reward_balance,
+                "totalEarned": self.total_earned,
+                "totalRedeemed": self.total_redeemed,
+                "leaderboardRank": self.leaderboard_rank,
+                "totalPredictions": total_pred,
+                "correctPredictions": correct_pred,
+                "predictionAccuracy": accuracy,
+                "quizAttempts": len(self.quiz_attempts),
+                "unlockedRewards": self.unlocked_rewards,
+            },
+            "predictions": self.predictions,
+            "quizAttempts": self.quiz_attempts,
+            "notifications": self.notifications,
+            "recentActivity": self.recent_activity,
+        }
+
+
 class HackathonRuntime:
     """Thread/async-safe runtime powering the official hackathon `/api` & `/ws` contract."""
 
@@ -135,6 +199,7 @@ class HackathonRuntime:
         )
         self.users_by_email: dict[str, RuntimeUser] = {}
         self.users_by_id: dict[str, RuntimeUser] = {}
+        self.demo_sessions: dict[str, DemoSessionState] = {}
         self.match_cycle_id: str = str(uuid.uuid4())
         self.cycle_number: int = 1
         self.global_seq: int = 0
@@ -510,6 +575,97 @@ class HackathonRuntime:
             "grounded": True,
             "source": "deterministic-facts",
         }
+
+    def create_demo_session(self) -> DemoSessionState:
+        sid = f"demo_{secrets.token_urlsafe(18)}"
+        now_iso = datetime.now(timezone.utc).isoformat()
+        sess = DemoSessionState(
+            session_id=sid,
+            created_at=now_iso,
+            last_active=now_iso,
+            recent_activity=[
+                {
+                    "id": f"act-{int(time.time())}",
+                    "type": "session",
+                    "title": "Demo Fan session initialized",
+                    "detail": "Isolated Demo Account ready for HBH vs CPC Match 24.",
+                    "timestamp": now_iso,
+                }
+            ],
+        )
+        # Bound memory for long-running processes
+        if len(self.demo_sessions) > 2000:
+            oldest_key = next(iter(self.demo_sessions))
+            self.demo_sessions.pop(oldest_key, None)
+        self.demo_sessions[sid] = sess
+        return sess
+
+    def get_demo_session(self, session_id: str) -> Optional[DemoSessionState]:
+        sess = self.demo_sessions.get(session_id)
+        if sess is not None:
+            sess.last_active = datetime.now(timezone.utc).isoformat()
+        return sess
+
+    def update_demo_session(self, session_id: str, action: str, payload: dict[str, Any]) -> Optional[DemoSessionState]:
+        sess = self.get_demo_session(session_id)
+        if sess is None:
+            return None
+        now_iso = datetime.now(timezone.utc).isoformat()
+        if action == "update_profile":
+            if isinstance(payload.get("displayName"), str) and payload["displayName"].strip():
+                sess.display_name = payload["displayName"].strip()[:60]
+            if isinstance(payload.get("bio"), str):
+                sess.bio = payload["bio"].strip()[:200]
+            if isinstance(payload.get("favouriteTeams"), list):
+                sess.favourite_teams = [str(t) for t in payload["favouriteTeams"][:12]]
+            if isinstance(payload.get("favouritePlayers"), list):
+                sess.favourite_players = [str(p) for p in payload["favouritePlayers"][:20]]
+        elif action == "add_prediction":
+            sess.predictions.insert(0, {**payload, "timestamp": now_iso})
+            sess.recent_activity.insert(
+                0,
+                {
+                    "id": f"act-pred-{int(time.time() * 1000)}",
+                    "type": "prediction",
+                    "title": f"Locked Over {payload.get('over')} prediction ({payload.get('bucket')})",
+                    "timestamp": now_iso,
+                },
+            )
+        elif action == "record_quiz":
+            earned = int(payload.get("earned", 0))
+            sess.quiz_attempts.insert(0, {**payload, "timestamp": now_iso})
+            if earned > 0:
+                sess.xp_points += earned
+                sess.reward_balance += earned
+                sess.total_earned += earned
+            sess.recent_activity.insert(
+                0,
+                {
+                    "id": f"act-quiz-{int(time.time() * 1000)}",
+                    "type": "quiz",
+                    "title": f"Completed quiz (+{earned} XP)",
+                    "timestamp": now_iso,
+                },
+            )
+        elif action == "redeem_reward":
+            cost = int(payload.get("pointsCost", 0))
+            name = str(payload.get("rewardName", "Virtual Goodie"))
+            if cost <= sess.reward_balance:
+                sess.reward_balance -= cost
+                sess.total_redeemed += cost
+                if name not in sess.unlocked_rewards:
+                    sess.unlocked_rewards.append(name)
+                sess.recent_activity.insert(
+                    0,
+                    {
+                        "id": f"act-rw-{int(time.time() * 1000)}",
+                        "type": "reward",
+                        "title": f"Claimed {name} ({cost} pts)",
+                        "timestamp": now_iso,
+                    },
+                )
+        sess.recent_activity = sess.recent_activity[:30]
+        return sess
 
 
 hackathon_runtime = HackathonRuntime()

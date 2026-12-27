@@ -7,12 +7,24 @@ no LLM API key is configured.
 
 from __future__ import annotations
 
+import hashlib
 import time
 from typing import Any
 
 import httpx
 
 from app.core.config import get_settings
+
+# Bounded short-TTL cache keyed by (question, verified_facts_hash, level, language)
+# Ensures changing match state (score/seq) ALWAYS invalidates the cache immediately.
+_LLM_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_LLM_CACHE_TTL_SEC = 15.0
+_LLM_CACHE_MAX = 256
+
+
+def _cache_key(question: str, verified_facts: list[str], level: str, language: str) -> str:
+    raw = f"{question.strip().lower()}|{level}|{language}|{'||'.join(verified_facts)}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 async def generate_grounded_answer(
@@ -25,6 +37,8 @@ async def generate_grounded_answer(
     """Call configured server-side LLM provider with verified facts, or return deterministic grounded fallback."""
     settings = get_settings()
     start = time.perf_counter()
+    api_key = settings.effective_llm_api_key
+    provider = settings.effective_llm_provider
 
     if not settings.llm_configured:
         summary = (
@@ -34,11 +48,11 @@ async def generate_grounded_answer(
         )
         return {
             "answer": (
-                f"[Deterministic grounded summary — no LLM_API_KEY configured] {summary} "
-                f"To enable conversational {language.upper()} explanations, configure LLM_PROVIDER and LLM_API_KEY on the backend."
+                f"{summary} "
+                f"(Deterministic grounded summary — configure LLM_API_KEY or GEMINI_API_KEY on the backend for conversational {language.upper()} explanations.)"
             ),
             "tactical_interpretation": (
-                f"Explanation depth requested: {level}. Based strictly on verified database records; no predictions or stats were fabricated."
+                f"Explanation depth requested: {level}. Based strictly on verified match records; no predictions or stats were fabricated."
             ),
             "provider": "deterministic-fallback",
             "model": "grounded-sql-summary",
@@ -47,17 +61,24 @@ async def generate_grounded_answer(
             "tokens_used": 0,
         }
 
+    ck = _cache_key(question, verified_facts, level, language)
+    now = time.monotonic()
+    cached = _LLM_CACHE.get(ck)
+    if cached and (now - cached[0]) < _LLM_CACHE_TTL_SEC:
+        return {**cached[1], "cached": True, "latency_ms": 1}
+
     system_prompt = (
-        "You are KRIKBUZZ LIVE's grounded cricket explainer. "
-        "ONLY cite statistics and events listed under VERIFIED_FACTS. "
+        "You are KRIKBUZZ LIVE's grounded cricket assistant. "
+        "ONLY cite statistics, scores, player names, and events listed under VERIFIED_FACTS. "
+        "Never invent cricket scores, player names, match results, or future deliveries in historical replays. "
+        "Clearly distinguish simulated demo matches, historical replays, and near-live matches if noted in VERIFIED_FACTS. "
         "If the user asks for something not present in VERIFIED_FACTS, clearly say you do not have that verified data. "
-        f"Explanation depth: {level}. Response language code: {language}."
+        f"Explanation depth: {level}. Response language code: {language}. Keep responses concise and natural for speech."
     )
     facts_block = "\n".join(f"- {f}" for f in verified_facts) or "- No match facts available."
     user_prompt = f"VERIFIED_FACTS:\n{facts_block}\n\nQUESTION: {question}"
 
-    provider = settings.llm_provider.lower().strip()
-    model = settings.llm_model or "gpt-4o-mini"
+    model = settings.llm_model or ("gemini-2.5-flash" if provider == "gemini" else "gpt-4o-mini")
 
     try:
         async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
@@ -69,7 +90,7 @@ async def generate_grounded_answer(
                 base = base_clean if base_clean else "https://api.openai.com/v1"
                 resp = await client.post(
                     f"{base}/chat/completions",
-                    headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+                    headers={"Authorization": f"Bearer {api_key}"},
                     json={
                         "model": model,
                         "messages": [
@@ -88,7 +109,7 @@ async def generate_grounded_answer(
                 gem_base = base_clean if base_clean else "https://generativelanguage.googleapis.com/v1beta"
                 resp = await client.post(
                     f"{gem_base}/models/{gem_model}:generateContent",
-                    headers={"x-goog-api-key": settings.llm_api_key},
+                    headers={"x-goog-api-key": api_key},
                     json={
                         "system_instruction": {"parts": [{"text": system_prompt}]},
                         "contents": [{"parts": [{"text": user_prompt}]}],
@@ -102,8 +123,8 @@ async def generate_grounded_answer(
                 raise ValueError(f"Unsupported LLM_PROVIDER: {provider}")
     except Exception as exc:
         return {
-            "answer": f"AI provider request failed ({type(exc).__name__}). Verified facts: {' '.join(verified_facts[:3])}",
-            "tactical_interpretation": "Provider unavailable; fell back to verified database facts.",
+            "answer": f"AI provider unavailable ({type(exc).__name__}). Verified facts: {' '.join(verified_facts[:3])}",
+            "tactical_interpretation": "Provider unavailable; fell back to verified match facts.",
             "provider": provider,
             "model": model,
             "grounded": True,
@@ -111,7 +132,7 @@ async def generate_grounded_answer(
             "tokens_used": 0,
         }
 
-    return {
+    result = {
         "answer": answer_text.strip(),
         "tactical_interpretation": f"Grounded response generated via {provider} ({model}) using verified match records.",
         "provider": provider,
@@ -120,3 +141,7 @@ async def generate_grounded_answer(
         "latency_ms": int((time.perf_counter() - start) * 1000),
         "tokens_used": tokens,
     }
+    if len(_LLM_CACHE) >= _LLM_CACHE_MAX:
+        _LLM_CACHE.clear()
+    _LLM_CACHE[ck] = (now, result)
+    return result

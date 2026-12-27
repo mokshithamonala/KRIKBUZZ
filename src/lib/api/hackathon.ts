@@ -4,7 +4,14 @@
  * Access tokens remain strictly in JS memory via `setAccessToken`.
  */
 
-import { WS_BASE_URL, apiRequest, isBackendConfigured, setAccessToken } from "./client";
+import {
+  WS_BASE_URL,
+  apiRequest,
+  gatewayRequest,
+  isBackendConfigured,
+  setAccessToken,
+} from "./client";
+import type { AIAskPayload, AIAskResult, DemoSessionResponse } from "./types";
 
 export interface HackathonUser {
   id: string;
@@ -190,10 +197,10 @@ export interface LiveCricketResponse {
 }
 
 export const hackathonApi = {
-  health: () => apiRequest<{ status: string }>("/api/health", { timeoutMs: 6_000 }),
+  health: () => gatewayRequest<{ status: string }>("/api/health", { timeoutMs: 6_000 }),
 
   servicesHealth: () =>
-    apiRequest<ServicesHealthResponse>("/api/health/services", { timeoutMs: 6_000 }),
+    gatewayRequest<ServicesHealthResponse>("/api/health/services", { timeoutMs: 6_000 }),
 
   liveCricket: () => apiRequest<LiveCricketResponse>("/api/live/cricket", { timeoutMs: 10_000 }),
 
@@ -537,3 +544,60 @@ export class HackathonWsClient {
     }, delayMs);
   }
 }
+
+export const demoSessionApi = {
+  init: (sessionId?: string) =>
+    gatewayRequest<DemoSessionResponse>("/api/demo/session", {
+      method: "POST",
+      body: sessionId ? { session_id: sessionId } : {},
+      timeoutMs: 6_000,
+    }),
+
+  get: (sessionId: string) =>
+    gatewayRequest<DemoSessionResponse>(`/api/demo/session/${encodeURIComponent(sessionId)}`, {
+      timeoutMs: 6_000,
+    }),
+
+  recordAction: (
+    sessionId: string,
+    payload: {
+      action_type: "prediction" | "quiz" | "reward" | "voice" | "navigation" | "session";
+      title: string;
+      detail: string;
+      xp_delta?: number;
+      prediction?: Record<string, unknown>;
+      quiz_id?: string;
+      quiz_score?: number;
+      reward?: Record<string, unknown>;
+    },
+  ) =>
+    gatewayRequest<DemoSessionResponse>(
+      `/api/demo/session/${encodeURIComponent(sessionId)}/action`,
+      {
+        method: "POST",
+        body: payload,
+        timeoutMs: 6_000,
+      },
+    ),
+};
+
+export const voiceApi = {
+  ask: (payload: AIAskPayload) =>
+    gatewayRequest<AIAskResult>("/api/voice/ask", {
+      method: "POST",
+      body: payload,
+      timeoutMs: 12_000,
+    }),
+};
+
+export interface AdminSystemOverview {
+  active_demo_sessions: number;
+  voice_cache_entries?: number;
+  services: ServicesHealthResponse["services"];
+  timestamp: string;
+}
+
+export const adminOverviewApi = {
+  systemOverview: () =>
+    gatewayRequest<AdminSystemOverview>("/api/admin/system-overview", { timeoutMs: 6_000 }),
+};
