@@ -61,10 +61,22 @@ export function BallVisionAnalytics({
       realDisplay &&
       (realDisplay.manhattanSeries.length > 0 || realDisplay.wormSeries.length > 0)
     ) {
-      const m1 = realDisplay.manhattanSeries[0]?.overs ?? [];
-      const m2 = realDisplay.manhattanSeries[1]?.overs ?? [];
-      const w1 = realDisplay.wormSeries[0]?.runs ?? [];
-      const w2 = realDisplay.wormSeries[1]?.runs ?? [];
+      const m1 =
+        realDisplay.manhattanSeries.find((s) => s.inning === 1)?.overs ??
+        realDisplay.manhattanSeries[0]?.overs ??
+        [];
+      const m2 =
+        realDisplay.manhattanSeries.find((s) => s.inning === 2)?.overs ??
+        realDisplay.manhattanSeries[1]?.overs ??
+        [];
+      const w1 =
+        realDisplay.wormSeries.find((s) => s.inning === 1)?.runs ??
+        realDisplay.wormSeries[0]?.runs ??
+        [];
+      const w2 =
+        realDisplay.wormSeries.find((s) => s.inning === 2)?.runs ??
+        realDisplay.wormSeries[1]?.runs ??
+        [];
       const count = Math.max(m1.length, m2.length, w1.length, w2.length);
       let cum1 = 0;
       let cum2 = 0;

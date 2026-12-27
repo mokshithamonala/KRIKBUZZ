@@ -8,7 +8,7 @@ import type { DeliveryEvent, EngineMatchState } from "@/types/cricket";
 
 interface OverBucket {
   key: string;
-  innings: 1 | 2;
+  innings: number;
   team: string;
   overNumber: number; // 1-based display number
   deliveries: DeliveryEvent[];
@@ -190,7 +190,7 @@ export function OverTrackerStrip({
                         outcomeChipClass(d.outcome),
                       )}
                     >
-                      {d.outcome === "dot" ? "0" : d.outcome}
+                      {d.displayOutcome ?? (d.outcome === "dot" ? "0" : d.outcome)}
                     </span>
                   ))}
                 </div>
@@ -268,7 +268,7 @@ export function OverTrackerStrip({
                         outcomeChipClass(d.outcome),
                       )}
                     >
-                      {d.outcome === "dot" ? "0" : d.outcome}
+                      {d.displayOutcome ?? (d.outcome === "dot" ? "0" : d.outcome)}
                     </span>
                     <div className="min-w-0 flex-1">
                       <span className="text-[#18231F]">{d.commentary}</span>

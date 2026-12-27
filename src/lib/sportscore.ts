@@ -280,6 +280,7 @@ export interface RealDeliveryEvent {
   extraType: RealExtraCode;
   isLegal: boolean;
   outcome: RealDeliveryOutcome;
+  displayOutcome?: string;
   scoreAfterInnings: number; // Derived from cumulative sum of verified SportScore balls
   scoreAfterAvailable: true;
   // Explicitly null when provider does not supply them (never fabricated):
@@ -611,6 +612,32 @@ function normalizeExtraCode(rawExtra: string | undefined): RealExtraCode {
   return "";
 }
 
+export function formatCombinedOutcome(
+  runs: number,
+  extra: RealExtraCode,
+  isWicket = false,
+): string {
+  const safeRuns = Math.max(0, Math.floor(runs));
+  if (extra === "WD") {
+    const suffix = safeRuns > 1 ? `+${safeRuns - 1}` : "";
+    return isWicket ? `W+WD${suffix}` : `WD${suffix}`;
+  }
+  if (extra === "NB") {
+    const suffix = safeRuns > 1 ? `+${safeRuns - 1}` : "";
+    return isWicket ? `W+NB${suffix}` : `NB${suffix}`;
+  }
+  if (extra === "LB") {
+    const base = safeRuns > 1 ? `${safeRuns}LB` : "LB";
+    return isWicket ? `W+${base}` : base;
+  }
+  if (extra === "B") {
+    const base = safeRuns > 1 ? `${safeRuns}B` : "B";
+    return isWicket ? `W+${base}` : base;
+  }
+  if (isWicket) return "W";
+  return String(safeRuns);
+}
+
 function deliveryOutcomeBadge(runs: number, extra: RealExtraCode): RealDeliveryOutcome {
   if (extra === "WD") return "WD";
   if (extra === "NB") return "NB";
@@ -703,6 +730,7 @@ export function normalizeSportScoreDeliveries(
           extraType,
           isLegal,
           outcome: deliveryOutcomeBadge(runs, extraType),
+          displayOutcome: formatCombinedOutcome(runs, extraType, false),
           scoreAfterInnings: cumulativeRuns,
           scoreAfterAvailable: true,
           batsman: null,

@@ -30,6 +30,7 @@ import {
   type RealMatchDetail,
   type RealMatchSummary,
 } from "../lib/sportscore";
+import { deliveryStore, scoreDeliveryCompleteness } from "./delivery-store";
 import { sportScoreService } from "./sportscore-service";
 
 const DEFAULT_POLL_INTERVAL_SECONDS = 15;
@@ -342,7 +343,11 @@ class UnifiedCricketDataService {
       return true;
     });
 
-    const combined = [...smMatches, ...fallbackMatches];
+    const combined = [...smMatches, ...fallbackMatches].map((m) => {
+      if (m.hasBallByBall !== null) return m;
+      const persistedFlag = deliveryStore.hasVerifiedBallByBall(m.id);
+      return persistedFlag !== null ? { ...m, hasBallByBall: persistedFlag } : m;
+    });
     const statusOrder: Record<RealMatchSummary["status"], number> = {
       Live: 0,
       "Innings Break": 1,
@@ -458,18 +463,30 @@ class UnifiedCricketDataService {
     const rawDetail = buildSportmonksMatchDetail(raw, fetchedAt, correctionCount);
     let detail: RealMatchDetail = rawDetail;
 
-    // 1. Preserve previously verified deliveries across stumps, breaks, or transient omissions
+    // 1. Merge & persist previously verified deliveries across restarts, stumps, breaks, or omissions
+    const persisted = deliveryStore.mergeAndPersistMatch(
+      rawDetail.match.id,
+      "sportmonks",
+      rawDetail.deliveries,
+      rawDetail.overSummaries,
+      rawDetail.worm,
+      rawDetail.manhattan,
+    );
     const prevDeliveries = previous?.detail.deliveries ?? [];
-    if (prevDeliveries.length > 0 && rawDetail.deliveries.length < prevDeliveries.length) {
+    const baseDeliveries =
+      persisted.deliveries.length >= prevDeliveries.length ? persisted.deliveries : prevDeliveries;
+
+    if (baseDeliveries.length > rawDetail.deliveries.length) {
       const mergedById = new Map<string, RealDeliveryEvent>();
-      for (const d of prevDeliveries) mergedById.set(d.deliveryId, d);
+      for (const d of baseDeliveries) mergedById.set(d.deliveryId, d);
       for (const d of rawDetail.deliveries) mergedById.set(d.deliveryId, d);
       const mergedDeliveries = [...mergedById.values()]
         .sort(
           (a, b) =>
             a.innings - b.innings ||
             a.over - b.over ||
-            a.deliveryIndexInOver - b.deliveryIndexInOver,
+            a.deliveryIndexInOver - b.deliveryIndexInOver ||
+            a.ballInOver - b.ballInOver,
         )
         .map((d, idx) => ({ ...d, seq: idx + 1 }));
       detail = {
@@ -477,12 +494,11 @@ class UnifiedCricketDataService {
         match: { ...rawDetail.match, hasBallByBall: mergedDeliveries.length > 0 },
         deliveries: mergedDeliveries,
         overSummaries:
-          rawDetail.overSummaries.length >= (previous?.detail.overSummaries.length ?? 0)
+          rawDetail.overSummaries.length >= persisted.overSummaries.length
             ? rawDetail.overSummaries
-            : (previous?.detail.overSummaries ?? []),
-        worm: rawDetail.worm.length > 0 ? rawDetail.worm : (previous?.detail.worm ?? []),
-        manhattan:
-          rawDetail.manhattan.length > 0 ? rawDetail.manhattan : (previous?.detail.manhattan ?? []),
+            : persisted.overSummaries,
+        worm: rawDetail.worm.length > 0 ? rawDetail.worm : persisted.worm,
+        manhattan: rawDetail.manhattan.length > 0 ? rawDetail.manhattan : persisted.manhattan,
         fieldAvailability: {
           ...rawDetail.fieldAvailability,
           ballByBall: mergedDeliveries.length > 0,
@@ -491,70 +507,82 @@ class UnifiedCricketDataService {
       };
     }
 
-    // 2. Cross-provider delivery fallback: if Sportmonks returned scores-only (0 balls),
-    // check SportScore for the exact same team-pair + day (or live status) match and attach
-    // only verified real deliveries (never fabricate or mix incompatible histories).
-    if (detail.deliveries.length === 0) {
-      try {
-        const ssList = await sportScoreService.getMatches();
-        const smPair = matchPairKey(detail.match.home, detail.match.away);
-        const smDay = (detail.match.scheduledTime ?? "").slice(0, 10);
-        const matched = ssList.matches.find((cand) => {
-          if (matchPairKey(cand.home, cand.away) !== smPair) return false;
-          const candDay = (cand.scheduledTime ?? "").slice(0, 10);
-          if (smDay && candDay && smDay === candDay) return true;
-          return (
-            (detail.match.status === "Live" || detail.match.status === "Innings Break") &&
-            (cand.status === "Live" || cand.status === "Innings Break")
+    // 2. Automatic cross-provider best-source selection:
+    // Match exact same fixture (normalized team pair + calendar day or active live/break status)
+    // across configured free providers and select the source with the highest verified delivery
+    // completeness score (delivery count, player names, wickets, commentary text, timestamps).
+    try {
+      const ssList = await sportScoreService.getMatches();
+      const smPair = matchPairKey(detail.match.home, detail.match.away);
+      const smDay = (detail.match.scheduledTime ?? "").slice(0, 10);
+      const matched = ssList.matches.find((cand) => {
+        if (matchPairKey(cand.home, cand.away) !== smPair) return false;
+        const candDay = (cand.scheduledTime ?? "").slice(0, 10);
+        if (smDay && candDay && smDay === candDay) return true;
+        return (
+          (detail.match.status === "Live" || detail.match.status === "Innings Break") &&
+          (cand.status === "Live" || cand.status === "Innings Break")
+        );
+      });
+      if (matched) {
+        const ssDetail = await sportScoreService.getMatchDetail(matched.slug);
+        if (
+          ssDetail &&
+          ssDetail.deliveries.length > 0 &&
+          scoreDeliveryCompleteness(ssDetail) > scoreDeliveryCompleteness(detail)
+        ) {
+          const adoptedDeliveries = ssDetail.deliveries.map((d, idx) => ({
+            ...d,
+            matchId: detail.match.id,
+            seq: idx + 1,
+          }));
+          deliveryStore.mergeAndPersistMatch(
+            detail.match.id,
+            "sportscore",
+            adoptedDeliveries,
+            ssDetail.overSummaries,
+            detail.worm.length > 0 ? detail.worm : ssDetail.worm,
+            detail.manhattan.length > 0 ? detail.manhattan : ssDetail.manhattan,
           );
-        });
-        if (matched) {
-          const ssDetail = await sportScoreService.getMatchDetail(matched.slug);
-          if (ssDetail && ssDetail.deliveries.length > 0) {
-            detail = {
-              ...detail,
-              match: { ...detail.match, hasBallByBall: true },
-              deliveries: ssDetail.deliveries.map((d, idx) => ({
-                ...d,
-                matchId: detail.match.id,
-                seq: idx + 1,
-              })),
-              overSummaries: ssDetail.overSummaries,
-              worm: detail.worm.length > 0 ? detail.worm : ssDetail.worm,
-              manhattan: detail.manhattan.length > 0 ? detail.manhattan : ssDetail.manhattan,
-              fieldAvailability: {
-                ...detail.fieldAvailability,
-                ballByBall: true,
-                worm: detail.worm.length > 0 || ssDetail.worm.length > 0,
-                manhattan: detail.manhattan.length > 0 || ssDetail.manhattan.length > 0,
-              },
-              lastSeq: ssDetail.deliveries.length,
-              analytics: {
-                ...detail.analytics,
-                totalDeliveriesLogged: ssDetail.deliveries.length,
-                boundariesFour: ssDetail.analytics.boundariesFour,
-                boundariesSix: ssDetail.analytics.boundariesSix,
-                dotBalls: ssDetail.analytics.dotBalls,
-                wides: ssDetail.analytics.wides,
-                noBalls: ssDetail.analytics.noBalls,
-                byes: ssDetail.analytics.byes,
-                legByes: ssDetail.analytics.legByes,
-                totalExtrasCount: ssDetail.analytics.totalExtrasCount,
-                keyOverHighlights:
-                  detail.analytics.keyOverHighlights.length > 0
-                    ? detail.analytics.keyOverHighlights
-                    : ssDetail.analytics.keyOverHighlights,
-              },
-              unavailableNotes: [
-                ...detail.unavailableNotes.filter((n) => !n.toLowerCase().includes("ball-by-ball")),
-                "Ball-by-ball deliveries supplied via verified SportScore fallback.",
-              ],
-            };
-          }
+          detail = {
+            ...detail,
+            match: { ...detail.match, hasBallByBall: true },
+            deliveries: adoptedDeliveries,
+            overSummaries: ssDetail.overSummaries,
+            worm: detail.worm.length > 0 ? detail.worm : ssDetail.worm,
+            manhattan: detail.manhattan.length > 0 ? detail.manhattan : ssDetail.manhattan,
+            fieldAvailability: {
+              ...detail.fieldAvailability,
+              ballByBall: true,
+              worm: detail.worm.length > 0 || ssDetail.worm.length > 0,
+              manhattan: detail.manhattan.length > 0 || ssDetail.manhattan.length > 0,
+            },
+            lastSeq: adoptedDeliveries.length,
+            analytics: {
+              ...detail.analytics,
+              totalDeliveriesLogged: adoptedDeliveries.length,
+              boundariesFour: ssDetail.analytics.boundariesFour,
+              boundariesSix: ssDetail.analytics.boundariesSix,
+              dotBalls: ssDetail.analytics.dotBalls,
+              wides: ssDetail.analytics.wides,
+              noBalls: ssDetail.analytics.noBalls,
+              byes: ssDetail.analytics.byes,
+              legByes: ssDetail.analytics.legByes,
+              totalExtrasCount: ssDetail.analytics.totalExtrasCount,
+              keyOverHighlights:
+                detail.analytics.keyOverHighlights.length > 0
+                  ? detail.analytics.keyOverHighlights
+                  : ssDetail.analytics.keyOverHighlights,
+            },
+            unavailableNotes: [
+              ...detail.unavailableNotes.filter((n) => !n.toLowerCase().includes("ball-by-ball")),
+              "Ball-by-ball deliveries automatically selected from SportScore (most complete verified source for this fixture).",
+            ],
+          };
         }
-      } catch {
-        // Non-fatal: keep primary Sportmonks detail without fabricating deliveries
       }
+    } catch {
+      // Non-fatal: keep primary Sportmonks detail without fabricating deliveries
     }
 
     const prevIds = previous?.deliveredIds ?? new Set<string>();

@@ -18,7 +18,7 @@ import {
   Wifi,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { BroadcastVideoPlayer } from "@/components/video/BroadcastVideoPlayer";
@@ -187,6 +187,18 @@ export function MatchCentreView({
     Record<string, RealCricketCommentaryEntry>
   >({});
   const [aiCommentaryLoading, setAiCommentaryLoading] = useState(false);
+  const activeMatchIdRef = useRef(effectiveMatchId);
+  const aiCommentaryMapRef = useRef(aiCommentaryMap);
+  const commentaryInFlightRef = useRef<Set<string>>(new Set());
+  const commentaryHydratedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    activeMatchIdRef.current = effectiveMatchId;
+  }, [effectiveMatchId]);
+
+  useEffect(() => {
+    aiCommentaryMapRef.current = aiCommentaryMap;
+  }, [aiCommentaryMap]);
 
   // All Overs modal/drawer opened from compact OVERS strip
   const [allOversOpen, setAllOversOpen] = useState(false);
@@ -210,6 +222,8 @@ export function MatchCentreView({
     setRealDetailError(null);
     setRealStale(false);
     setAiCommentaryMap({});
+    commentaryInFlightRef.current.clear();
+    commentaryHydratedRef.current = null;
 
     if (!isRealSportScoreRoute) {
       setRealDetailLoading(false);
@@ -363,6 +377,60 @@ export function MatchCentreView({
     });
   }, [isRealRoute, realDetail, effectiveMatchId, realDetailError, realStale]);
 
+  // Hydrate persisted real-match commentary & asynchronously generate entries for newest deliveries
+  useEffect(() => {
+    if (!isRealRoute || !isRealSportScoreRoute || !adaptedReal?.realDisplay.hasBallByBall) return;
+    const matchKey = effectiveMatchId;
+    const allDeliveries = adaptedReal.inningsStates
+      .flatMap((st) => st.events)
+      .filter((ev) => Boolean(ev.eventId))
+      .sort((a, b) => b.sequence - a.sequence);
+    if (allDeliveries.length === 0) return;
+
+    const controller = new AbortController();
+
+    const hydrateAndGenerate = async () => {
+      let existingIds = new Set<string>(Object.keys(aiCommentaryMapRef.current));
+      if (commentaryHydratedRef.current !== matchKey) {
+        commentaryHydratedRef.current = matchKey;
+        try {
+          const cached = await hackathonApi.liveCricketCommentaryGet(matchKey, controller.signal);
+          if (controller.signal.aborted || activeMatchIdRef.current !== matchKey) return;
+          if (cached?.entries && Object.keys(cached.entries).length > 0) {
+            setAiCommentaryMap((prev) => ({ ...cached.entries, ...prev }));
+            existingIds = new Set([...existingIds, ...Object.keys(cached.entries)]);
+          }
+        } catch {
+          // Non-blocking: scoreboard and deliveries must never depend on commentary endpoint
+        }
+      }
+
+      if (controller.signal.aborted || activeMatchIdRef.current !== matchKey) return;
+      const missingIds = allDeliveries
+        .map((ev) => ev.eventId)
+        .filter((id) => !existingIds.has(id) && !commentaryInFlightRef.current.has(id))
+        .slice(0, 12);
+      if (missingIds.length === 0) return;
+
+      for (const id of missingIds) commentaryInFlightRef.current.add(id);
+      try {
+        const res = await hackathonApi.liveCricketCommentary(matchKey, missingIds);
+        if (controller.signal.aborted || activeMatchIdRef.current !== matchKey) return;
+        if (res?.entries && Object.keys(res.entries).length > 0) {
+          setAiCommentaryMap((prev) => ({ ...prev, ...res.entries }));
+        }
+      } catch {
+        // Release failed IDs so a later poll can retry without spamming immediately
+        for (const id of missingIds) commentaryInFlightRef.current.delete(id);
+      }
+    };
+
+    void hydrateAndGenerate();
+    return () => {
+      controller.abort();
+    };
+  }, [isRealRoute, isRealSportScoreRoute, effectiveMatchId, adaptedReal]);
+
   // Auto-select Scorecard for completed real matches or Overview for upcoming when no explicit tab param was provided
   useEffect(() => {
     if (!isRealRoute || !adaptedReal || explicitTabSelected) return;
@@ -391,6 +459,13 @@ export function MatchCentreView({
     ? adaptedReal.matchMeta
     : (matches.find((m) => m.id === effectiveMatchId) ?? matches[0]!);
   const realDisplay = adaptedReal?.realDisplay;
+  const realProviderLabel = realDisplay
+    ? realDisplay.provider === "sportmonks"
+      ? "Sportmonks"
+      : realDisplay.provider === "cricapi"
+        ? "CricketData"
+        : "SportScore"
+    : "";
   const realInningsStates = adaptedReal?.inningsStates;
   const bat = teams[activeMatchState.battingTeam];
   const bowl = teams[activeMatchState.bowlingTeam];
@@ -413,7 +488,7 @@ export function MatchCentreView({
         if (commentaryInnings !== "all" && trueInn !== commentaryInnings) return [];
         return st.events.map((ev) => ({ ...ev, _trueInn: trueInn }));
       });
-      const ordered = commentaryInnings === "all" ? [...tagged].reverse() : tagged;
+      const ordered = [...tagged].sort((a, b) => b.sequence - a.sequence);
       return ordered.filter((e) => {
         if (commentaryFilter === "wickets") return e.isWicket;
         if (commentaryFilter === "boundaries") return e.runsOffBat === 4 || e.runsOffBat === 6;
@@ -447,8 +522,12 @@ export function MatchCentreView({
     if (!realDisplay || !realDisplay.hasBallByBall || aiCommentaryLoading) return;
     const ids = combinedCommentaryEvents
       .map((ev) => ev.eventId)
-      .filter((id) => Boolean(id) && !aiCommentaryMap[id])
-      .slice(0, 12);
+      .filter((id) => {
+        if (!id) return false;
+        const existing = aiCommentaryMap[id];
+        return !existing || !existing.isAiGenerated;
+      })
+      .slice(0, 24);
     if (ids.length === 0) {
       toast.info("AI-grounded descriptions are already loaded for the latest visible deliveries.");
       return;
@@ -457,11 +536,19 @@ export function MatchCentreView({
     try {
       const res = await hackathonApi.liveCricketCommentary(effectiveMatchId, ids);
       setAiCommentaryMap((prev) => ({ ...prev, ...res.entries }));
-      toast.success(
-        `Loaded ${res.generatedCount + res.cachedCount} AI-grounded delivery description${
-          res.generatedCount + res.cachedCount === 1 ? "" : "s"
-        }.`,
-      );
+      const aiTotal = Object.values(res.entries ?? {}).filter((e) => e.isAiGenerated).length;
+      const fallbackTotal = res.fallbackCount ?? 0;
+      if (aiTotal > 0) {
+        toast.success(
+          `Loaded ${aiTotal} AI-grounded delivery description${aiTotal === 1 ? "" : "s"}${
+            fallbackTotal > 0 ? ` and ${fallbackTotal} verified factual notes` : ""
+          }.`,
+        );
+      } else {
+        toast.info(
+          `Loaded ${fallbackTotal || Object.keys(res.entries ?? {}).length} verified delivery facts (AI service unavailable).`,
+        );
+      }
     } catch (err) {
       toast.error(
         err instanceof Error
@@ -490,27 +577,61 @@ export function MatchCentreView({
   }, [combinedCommentaryEvents]);
 
   const demoRecentOvers = useMemo<ScoreboardOverGroup[]>(() => {
-    const map = new Map<number, ScoreboardOverGroup>();
-    const chronological = [...visibleEvents].reverse();
-    for (const ev of chronological) {
-      const ovIdx = Number(ev.overLabel.split(".")[0] ?? 0);
-      const ovNum = ovIdx + 1;
-      const group = map.get(ovNum) ?? { over: ovNum, runs: 0, wickets: 0, extras: 0, balls: [] };
-      const ballRuns = ev.runsOffBat + ev.extras;
-      group.runs += ballRuns;
-      if (ev.isWicket) group.wickets = (group.wickets ?? 0) + 1;
-      if (ev.extras > 0) group.extras = (group.extras ?? 0) + ev.extras;
-      group.balls.push({
-        outcome: ev.outcome,
-        runs: ballRuns,
-        isLegal: ev.isLegal,
-        overLabel: ev.overLabel,
+    const buildOverGroups = (
+      events: DeliveryEvent[],
+      inningsNumber?: number,
+    ): ScoreboardOverGroup[] => {
+      const map = new Map<number, ScoreboardOverGroup>();
+      const chronological = [...events].sort((a, b) => a.sequence - b.sequence);
+      for (const ev of chronological) {
+        const ovIdx = Number(ev.overLabel.split(".")[0] ?? 0);
+        const ovNum = ovIdx + 1;
+        const group =
+          map.get(ovNum) ??
+          ({
+            ...(inningsNumber !== undefined ? { innings: inningsNumber } : {}),
+            over: ovNum,
+            runs: 0,
+            wickets: 0,
+            extras: 0,
+            balls: [],
+          } satisfies ScoreboardOverGroup);
+        const ballRuns = ev.runsOffBat + ev.extras;
+        group.runs += ballRuns;
+        if (ev.isWicket) group.wickets = (group.wickets ?? 0) + 1;
+        if (ev.extras > 0) group.extras = (group.extras ?? 0) + ev.extras;
+        group.balls.push({
+          outcome: ev.outcome,
+          ...(ev.displayOutcome ? { displayOutcome: ev.displayOutcome } : {}),
+          runs: ballRuns,
+          isLegal: ev.isLegal,
+          overLabel: ev.overLabel,
+        });
+        map.set(ovNum, group);
+      }
+      return [...map.values()].sort((a, b) => a.over - b.over);
+    };
+
+    if (realDisplay && realInningsStates && realInningsStates.length > 0) {
+      const allRealOvers: ScoreboardOverGroup[] = [];
+      realInningsStates.forEach((st, idx) => {
+        const innNum = realDisplay.inningsTabs[idx]?.inningNumber ?? idx + 1;
+        if (st.events.length > 0) {
+          allRealOvers.push(...buildOverGroups(st.events, innNum));
+        }
       });
-      map.set(ovNum, group);
+      if (allRealOvers.length > 0) {
+        return allRealOvers
+          .sort((a, b) => (a.innings ?? 0) - (b.innings ?? 0) || a.over - b.over)
+          .slice(-4);
+      }
+    } else {
+      const demoGroups = buildOverGroups(visibleEvents);
+      if (demoGroups.length > 0) {
+        return demoGroups.slice(-4);
+      }
     }
-    if (map.size > 0) {
-      return [...map.values()].sort((a, b) => a.over - b.over).slice(-4);
-    }
+
     // If real match lacks per-ball arrays but provider supplied verified over totals, show summary-only
     if (realDisplay && realDisplay.manhattanSeries.length > 0) {
       const latestSeries = realDisplay.manhattanSeries[realDisplay.manhattanSeries.length - 1];
@@ -519,6 +640,7 @@ export function MatchCentreView({
           .sort((a, b) => a.over - b.over)
           .slice(-4)
           .map((o) => ({
+            innings: latestSeries.inning,
             over: o.over,
             runs: o.runs,
             summaryOnly: true,
@@ -527,7 +649,7 @@ export function MatchCentreView({
       }
     }
     return [];
-  }, [realDisplay, visibleEvents]);
+  }, [realDisplay, realInningsStates, visibleEvents]);
 
   const finalResult = realDisplay
     ? realDisplay.resultText
@@ -939,7 +1061,9 @@ export function MatchCentreView({
             }
             toss={realDisplay?.tossText ?? matchMeta.toss}
             latestOutcome={
-              realDisplay && !realDisplay.hasBallByBall ? null : (visibleEvents[0]?.outcome ?? null)
+              realDisplay && !realDisplay.hasBallByBall
+                ? null
+                : (visibleEvents[0]?.displayOutcome ?? visibleEvents[0]?.outcome ?? null)
             }
             latestOutcomeKey={
               realDisplay && !realDisplay.hasBallByBall
@@ -949,7 +1073,11 @@ export function MatchCentreView({
             latestCommentary={
               realDisplay && !realDisplay.hasBallByBall
                 ? null
-                : (visibleEvents[0]?.commentary ?? null)
+                : ((realDisplay && visibleEvents[0]?.eventId
+                    ? aiCommentaryMap[visibleEvents[0].eventId]?.text
+                    : undefined) ??
+                  visibleEvents[0]?.commentary ??
+                  null)
             }
             recentOvers={demoRecentOvers}
             finalResult={finalResult}
@@ -1112,7 +1240,7 @@ export function MatchCentreView({
                         isSnapshotOnly={Boolean(realDisplay && !realDisplay.hasBallByBall)}
                         badgeLabel={
                           realDisplay
-                            ? `Real Match · ${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"}`
+                            ? `Real Match · ${realProviderLabel}`
                             : "Judge Simulator · matchId: demo"
                         }
                       />
@@ -1283,7 +1411,7 @@ export function MatchCentreView({
                           <p className="text-sm font-bold text-[#18231F]">
                             {realDisplay
                               ? activeMatchState.events.length === 0
-                                ? `No ball-by-ball commentary published by ${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"}`
+                                ? `No ball-by-ball commentary published by ${realProviderLabel}`
                                 : "No deliveries match the active filter."
                               : matchState.events.length === 0
                                 ? "Waiting for first delivery (0.0 overs)"
@@ -1291,7 +1419,7 @@ export function MatchCentreView({
                           </p>
                           <p className="mt-1 text-xs text-[#68756F]">
                             {realDisplay
-                              ? `${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"} does not supply textual commentary for every fixture. Verified deliveries appear automatically when available.`
+                              ? `${realProviderLabel} does not supply textual commentary for every fixture. Verified deliveries appear automatically when available.`
                               : "Ball-by-ball commentary appears automatically as each ball is bowled."}
                           </p>
                         </div>
@@ -1329,11 +1457,12 @@ export function MatchCentreView({
                                       </span>
                                       <span
                                         className={cn(
-                                          "inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums",
+                                          "inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-1 text-xs font-bold tabular-nums",
                                           outcomeTone[e.outcome],
                                         )}
                                       >
-                                        {e.outcome === "dot" ? "0" : e.outcome}
+                                        {e.displayOutcome ??
+                                          (e.outcome === "dot" ? "0" : e.outcome)}
                                       </span>
                                       <div className="min-w-0 flex-1">
                                         <p
@@ -1345,15 +1474,7 @@ export function MatchCentreView({
                                           )}
                                         >
                                           {realDisplay
-                                            ? (aiCommentaryMap[e.eventId]?.text ??
-                                              (preferences.commentaryStyle !== "standard" ||
-                                              preferences.commentaryLanguage !== "en"
-                                                ? adaptCommentaryText(
-                                                    e,
-                                                    preferences.commentaryStyle,
-                                                    preferences.commentaryLanguage,
-                                                  )
-                                                : e.commentary))
+                                            ? (aiCommentaryMap[e.eventId]?.text ?? e.commentary)
                                             : adaptCommentaryText(
                                                 e,
                                                 preferences.commentaryStyle,
@@ -1365,10 +1486,13 @@ export function MatchCentreView({
                                             <>
                                               {e.batter} · bowled by {e.bowler}
                                               {e.speedKmh ? ` · ${e.speedKmh} km/h` : ""}
+                                              {realDisplay && aiCommentaryMap[e.eventId]?.label
+                                                ? ` · ${aiCommentaryMap[e.eventId]!.label}`
+                                                : ""}
                                             </>
                                           ) : realDisplay ? (
                                             aiCommentaryMap[e.eventId] ? (
-                                              "AI-grounded description (not official commentary) · player names omitted by provider"
+                                              `${aiCommentaryMap[e.eventId]!.label} · player names omitted by provider`
                                             ) : (
                                               "Verified delivery · player names omitted by provider"
                                             )

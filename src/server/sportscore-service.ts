@@ -19,6 +19,7 @@ import {
   type RealMatchSummary,
   type SportScoreRawMatch,
 } from "../lib/sportscore";
+import { deliveryStore } from "./delivery-store";
 
 const DEFAULT_POLL_INTERVAL_SECONDS = 60; // Matches SportScore edge Cache-Control: max-age=60
 const MIN_POLL_INTERVAL_SECONDS = 30;
@@ -310,6 +311,7 @@ class SportScoreService {
               norm.hasBallByBall ??
               existing.hasBallByBall ??
               this.knownBallByBall.get(norm.slug) ??
+              deliveryStore.hasVerifiedBallByBall(norm.id) ??
               null,
           };
           bySlug.set(norm.slug, merged);
@@ -466,88 +468,111 @@ class SportScoreService {
       correctionCount,
     );
 
-    // Preserve previously verified deliveries & over summaries across stumps, breaks,
-    // or transient upstream omissions so ball history never disappears mid-match.
+    // Merge & persist verified deliveries across restarts, stumps, breaks, or transient omissions
+    const persisted = deliveryStore.mergeAndPersistMatch(
+      rawDetail.match.id,
+      "sportscore",
+      rawDetail.deliveries,
+      rawDetail.overSummaries,
+      rawDetail.worm,
+      rawDetail.manhattan,
+    );
+
     let detail: RealMatchDetail = rawDetail;
     const prevDeliveries = previous?.detail.deliveries ?? [];
-    if (prevDeliveries.length > 0) {
+    const baseDeliveries =
+      persisted.deliveries.length >= prevDeliveries.length ? persisted.deliveries : prevDeliveries;
+
+    if (baseDeliveries.length > rawDetail.deliveries.length) {
       const mergedById = new Map<string, RealDeliveryEvent>();
-      for (const d of prevDeliveries) {
+      for (const d of baseDeliveries) {
         mergedById.set(d.deliveryId, d);
       }
       for (const d of rawDetail.deliveries) {
         mergedById.set(d.deliveryId, d);
       }
-      if (mergedById.size > rawDetail.deliveries.length) {
-        const mergedDeliveries = [...mergedById.values()]
-          .sort(
-            (a, b) =>
-              a.innings - b.innings ||
-              a.over - b.over ||
-              a.deliveryIndexInOver - b.deliveryIndexInOver,
-          )
-          .map((d, idx) => ({ ...d, seq: idx + 1 }));
+      const mergedDeliveries = [...mergedById.values()]
+        .sort(
+          (a, b) =>
+            a.innings - b.innings ||
+            a.over - b.over ||
+            a.deliveryIndexInOver - b.deliveryIndexInOver ||
+            a.ballInOver - b.ballInOver,
+        )
+        .map((d, idx) => ({ ...d, seq: idx + 1 }));
 
-        const mergedOverMap = new Map<string, RealMatchDetail["overSummaries"][number]>();
-        for (const ov of previous?.detail.overSummaries ?? []) {
-          mergedOverMap.set(`${ov.innings}:${ov.over}`, { ...ov, deliveries: [] });
-        }
-        for (const ov of rawDetail.overSummaries) {
-          mergedOverMap.set(`${ov.innings}:${ov.over}`, { ...ov, deliveries: [] });
-        }
-        for (const d of mergedDeliveries) {
-          const key = `${d.innings}:${d.over}`;
-          let ov = mergedOverMap.get(key);
-          if (!ov) {
-            ov = {
-              innings: d.innings,
-              teamSide: d.teamSide,
-              over: d.over,
-              runs: 0,
-              legalBalls: 0,
-              extrasCount: 0,
-              deliveries: [],
-            };
-            mergedOverMap.set(key, ov);
-          }
-          ov.deliveries.push(d);
-        }
-        const mergedOverSummaries = [...mergedOverMap.values()]
-          .map((ov) => ({
-            ...ov,
-            runs: ov.deliveries.reduce((sum, d) => sum + d.runs, 0),
-            legalBalls: ov.deliveries.filter((d) => d.isLegal).length,
-            extrasCount: ov.deliveries.filter((d) => d.extraType !== "").length,
-          }))
-          .sort((a, b) => a.innings - b.innings || a.over - b.over);
-
-        detail = {
-          ...rawDetail,
-          match: {
-            ...rawDetail.match,
-            hasBallByBall: mergedDeliveries.length > 0,
-          },
-          deliveries: mergedDeliveries,
-          overSummaries: mergedOverSummaries,
-          worm: rawDetail.worm.length > 0 ? rawDetail.worm : (previous?.detail.worm ?? []),
-          manhattan:
-            rawDetail.manhattan.length > 0
-              ? rawDetail.manhattan
-              : (previous?.detail.manhattan ?? []),
-          fieldAvailability: {
-            ...rawDetail.fieldAvailability,
-            ballByBall: mergedDeliveries.length > 0,
-            worm: rawDetail.worm.length > 0 || (previous?.detail.worm.length ?? 0) > 0,
-            manhattan:
-              rawDetail.manhattan.length > 0 || (previous?.detail.manhattan.length ?? 0) > 0,
-          },
-          lastSeq: mergedDeliveries[mergedDeliveries.length - 1]?.seq ?? rawDetail.lastSeq,
-          analytics: {
-            ...rawDetail.analytics,
-            totalDeliveriesLogged: mergedDeliveries.length,
-          },
-        };
+      const mergedOverMap = new Map<string, RealMatchDetail["overSummaries"][number]>();
+      for (const ov of persisted.overSummaries) {
+        mergedOverMap.set(`${ov.innings}:${ov.over}`, { ...ov, deliveries: [] });
       }
+      for (const ov of previous?.detail.overSummaries ?? []) {
+        mergedOverMap.set(`${ov.innings}:${ov.over}`, { ...ov, deliveries: [] });
+      }
+      for (const ov of rawDetail.overSummaries) {
+        mergedOverMap.set(`${ov.innings}:${ov.over}`, { ...ov, deliveries: [] });
+      }
+      for (const d of mergedDeliveries) {
+        const key = `${d.innings}:${d.over}`;
+        let ov = mergedOverMap.get(key);
+        if (!ov) {
+          ov = {
+            innings: d.innings,
+            teamSide: d.teamSide,
+            over: d.over,
+            runs: 0,
+            legalBalls: 0,
+            extrasCount: 0,
+            deliveries: [],
+          };
+          mergedOverMap.set(key, ov);
+        }
+        ov.deliveries.push(d);
+      }
+      const mergedOverSummaries = [...mergedOverMap.values()]
+        .map((ov) => ({
+          ...ov,
+          runs:
+            ov.deliveries.length > 0 ? ov.deliveries.reduce((sum, d) => sum + d.runs, 0) : ov.runs,
+          legalBalls: ov.deliveries.filter((d) => d.isLegal).length,
+          extrasCount: ov.deliveries.filter((d) => d.extraType !== "").length,
+        }))
+        .sort((a, b) => a.innings - b.innings || a.over - b.over);
+
+      const mergedWorm =
+        rawDetail.worm.length > 0
+          ? rawDetail.worm
+          : persisted.worm.length > 0
+            ? persisted.worm
+            : (previous?.detail.worm ?? []);
+      const mergedManhattan =
+        rawDetail.manhattan.length > 0
+          ? rawDetail.manhattan
+          : persisted.manhattan.length > 0
+            ? persisted.manhattan
+            : (previous?.detail.manhattan ?? []);
+
+      detail = {
+        ...rawDetail,
+        match: {
+          ...rawDetail.match,
+          hasBallByBall: mergedDeliveries.length > 0,
+        },
+        deliveries: mergedDeliveries,
+        overSummaries: mergedOverSummaries,
+        worm: mergedWorm,
+        manhattan: mergedManhattan,
+        fieldAvailability: {
+          ...rawDetail.fieldAvailability,
+          ballByBall: mergedDeliveries.length > 0,
+          worm: mergedWorm.length > 0,
+          manhattan: mergedManhattan.length > 0,
+        },
+        lastSeq: mergedDeliveries[mergedDeliveries.length - 1]?.seq ?? rawDetail.lastSeq,
+        analytics: {
+          ...rawDetail.analytics,
+          totalDeliveriesLogged: mergedDeliveries.length,
+        },
+      };
     }
 
     this.knownBallByBall.set(slug, detail.fieldAvailability.ballByBall);

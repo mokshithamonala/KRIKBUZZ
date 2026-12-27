@@ -379,12 +379,32 @@ class SportScoreAdapter:
             fetched_at = datetime.now(timezone.utc).isoformat()
             summary = _normalize_summary(raw_match, fetched_at)
             deliveries = _normalize_deliveries(raw_match, slug)
+            prev_detail = cached[1] if cached else None
+            prev_deliveries = list((prev_detail or {}).get("deliveries") or [])
+            if prev_deliveries:
+                by_id: dict[str, dict[str, Any]] = {
+                    d["deliveryId"]: d for d in prev_deliveries if isinstance(d, dict) and d.get("deliveryId")
+                }
+                for d in deliveries:
+                    by_id[d["deliveryId"]] = d
+                if len(by_id) > len(deliveries):
+                    merged = sorted(
+                        by_id.values(),
+                        key=lambda d: (
+                            int(d.get("innings") or 0),
+                            int(d.get("over") or 0),
+                            int(d.get("deliveryIndexInOver") or 0),
+                            int(d.get("ballInOver") or 0),
+                        ),
+                    )
+                    deliveries = [{**d, "seq": i + 1} for i, d in enumerate(merged)]
+                    summary["has_ball_by_ball"] = True
             detail = {
                 "match": summary,
-                "scorecard": (raw_match.get("scorecard") or {}).get("innings") or [],
+                "scorecard": (raw_match.get("scorecard") or {}).get("innings") or (prev_detail or {}).get("scorecard") or [],
                 "deliveries": deliveries,
-                "worm": (raw_match.get("cricket_worm") or {}).get("innings") or [],
-                "manhattan": (raw_match.get("cricket_manhattan") or {}).get("innings") or [],
+                "worm": (raw_match.get("cricket_worm") or {}).get("innings") or (prev_detail or {}).get("worm") or [],
+                "manhattan": (raw_match.get("cricket_manhattan") or {}).get("innings") or (prev_detail or {}).get("manhattan") or [],
                 "odds": (raw_match.get("odds") or {}).get("markets") or [],
                 "providerUpdatedAt": payload.get("updated"),
                 "lastSeq": deliveries[-1]["seq"] if deliveries else 0,

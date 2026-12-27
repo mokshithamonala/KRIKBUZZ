@@ -14,6 +14,7 @@ import {
   type RealMatchDetail,
 } from "../lib/sportscore";
 import { cricketDataService } from "./cricket-data-service";
+import { deliveryStore, type PersistedCommentaryEntry } from "./delivery-store";
 
 export interface DemoActivityEntry {
   id: string;
@@ -1424,7 +1425,8 @@ async function answerRealMatchQuestion(
 interface CachedRealDeliveryCommentary {
   deliveryId: string;
   text: string;
-  isAiGenerated: true;
+  isAiGenerated: boolean;
+  source: "gemini-grounded" | "deterministic-facts";
   label: string;
   model: string;
   generatedAt: string;
@@ -1432,19 +1434,107 @@ interface CachedRealDeliveryCommentary {
 
 const realCommentaryCache = new Map<string, CachedRealDeliveryCommentary>();
 
+function buildDeterministicDeliveryCommentary(
+  detail: RealMatchDetail,
+  d: RealMatchDetail["deliveries"][number],
+): CachedRealDeliveryCommentary {
+  const team = d.teamName ?? "Batting side";
+  const prefix = d.bowler && d.batsman ? `${d.bowler} to ${d.batsman}: ` : "";
+  const wicketNote = d.isWicket === true ? " Wicket recorded." : "";
+  let action: string;
+  if (d.extraType === "WD") {
+    action =
+      d.runs > 1
+        ? `Wide plus ${d.runs - 1} run${d.runs - 1 === 1 ? "" : "s"} (${d.runs} total, re-bowled).`
+        : "Wide ball (1 extra run, re-bowled).";
+  } else if (d.extraType === "NB") {
+    action =
+      d.runs > 1
+        ? `No-ball plus ${d.runs - 1} run${d.runs - 1 === 1 ? "" : "s"} (${d.runs} total, re-bowled).`
+        : "No-ball (1 extra run, re-bowled).";
+  } else if (d.extraType === "B") {
+    action = `${d.runs} bye${d.runs === 1 ? "" : "s"} recorded.`;
+  } else if (d.extraType === "LB") {
+    action = `${d.runs} leg-bye${d.runs === 1 ? "" : "s"} recorded.`;
+  } else if (d.isWicket === true && d.runs === 0) {
+    action = "Wicket.";
+  } else if (d.runs === 6) {
+    action = "Six runs.";
+  } else if (d.runs === 4) {
+    action = "Four runs.";
+  } else if (d.runs === 0) {
+    action = "Dot ball (no run).";
+  } else {
+    action = `${d.runs} run${d.runs === 1 ? "" : "s"}.`;
+  }
+  const text = `${prefix}${team} (${d.overLabel}): ${action}${wicketNote} Innings total ${d.scoreAfterInnings}.`;
+  return {
+    deliveryId: d.deliveryId,
+    text,
+    isAiGenerated: false,
+    source: "deterministic-facts",
+    label: "Verified delivery fact (not official commentary)",
+    model: "deterministic-grounding",
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+function storeCommentaryEntry(matchId: string, entry: CachedRealDeliveryCommentary): void {
+  const existing = realCommentaryCache.get(entry.deliveryId);
+  if (existing && existing.isAiGenerated && !entry.isAiGenerated) return;
+  realCommentaryCache.set(entry.deliveryId, entry);
+  const persisted: PersistedCommentaryEntry = {
+    deliveryId: entry.deliveryId,
+    matchId,
+    text: entry.text,
+    isAiGenerated: entry.isAiGenerated,
+    source: entry.source,
+    label: entry.label,
+    model: entry.model,
+    generatedAt: entry.generatedAt,
+  };
+  deliveryStore.setCommentary(persisted);
+}
+
+function getPersistedMatchCommentary(
+  matchId: string,
+): Record<string, CachedRealDeliveryCommentary> {
+  const persisted = deliveryStore.getCommentaryForMatch(matchId);
+  const out: Record<string, CachedRealDeliveryCommentary> = {};
+  for (const [id, p] of Object.entries(persisted)) {
+    const entry: CachedRealDeliveryCommentary = {
+      deliveryId: p.deliveryId,
+      text: p.text,
+      isAiGenerated: p.isAiGenerated,
+      source: p.source,
+      label: p.label,
+      model: p.model,
+      generatedAt: p.generatedAt,
+    };
+    realCommentaryCache.set(id, entry);
+    out[id] = entry;
+  }
+  return out;
+}
+
 async function generateRealDeliveryCommentary(
   detail: RealMatchDetail,
   requestedIds: string[],
+  options?: { allowFallback?: boolean },
 ): Promise<
   | {
       ok: true;
       entries: Record<string, CachedRealDeliveryCommentary>;
       cachedCount: number;
       generatedCount: number;
+      fallbackCount: number;
+      isAiGenerated: boolean;
+      label: string;
     }
   | { ok: false; status: number; code: string; message: string }
 > {
-  const uniqueIds = [...new Set(requestedIds.map((id) => id.trim()).filter(Boolean))].slice(0, 12);
+  const allowFallback = options?.allowFallback !== false;
+  const uniqueIds = [...new Set(requestedIds.map((id) => id.trim()).filter(Boolean))].slice(0, 24);
   if (uniqueIds.length === 0) {
     return {
       ok: false,
@@ -1460,11 +1550,25 @@ async function generateRealDeliveryCommentary(
   let cachedCount = 0;
 
   for (const id of uniqueIds) {
-    const cached = realCommentaryCache.get(id);
+    const cached = realCommentaryCache.get(id) ?? deliveryStore.getCommentary(id);
     if (cached) {
-      entries[id] = cached;
-      cachedCount += 1;
-      continue;
+      const normalized: CachedRealDeliveryCommentary = {
+        deliveryId: cached.deliveryId,
+        text: cached.text,
+        isAiGenerated: cached.isAiGenerated,
+        source: cached.source,
+        label: cached.label,
+        model: cached.model,
+        generatedAt: cached.generatedAt,
+      };
+      realCommentaryCache.set(id, normalized);
+      // Only skip Gemini if already AI-generated or if we don't have Gemini keys
+      if (normalized.isAiGenerated || extractGeminiKeys().length === 0) {
+        entries[id] = normalized;
+        cachedCount += 1;
+        continue;
+      }
+      entries[id] = normalized;
     }
     const delivery = byId.get(id);
     if (delivery) {
@@ -1473,11 +1577,46 @@ async function generateRealDeliveryCommentary(
   }
 
   if (missing.length === 0) {
-    return { ok: true, entries, cachedCount, generatedCount: 0 };
+    const anyAi = Object.values(entries).some((e) => e.isAiGenerated);
+    return {
+      ok: true,
+      entries,
+      cachedCount,
+      generatedCount: 0,
+      fallbackCount: 0,
+      isAiGenerated: anyAi,
+      label: anyAi
+        ? "AI-grounded description (not official commentary)"
+        : "Verified delivery fact (not official commentary)",
+    };
   }
+
+  const fillDeterministicFallback = () => {
+    let fallbackCount = 0;
+    for (const d of missing) {
+      if (entries[d.deliveryId]) continue;
+      const fb = buildDeterministicDeliveryCommentary(detail, d);
+      storeCommentaryEntry(detail.match.id, fb);
+      entries[d.deliveryId] = fb;
+      fallbackCount += 1;
+    }
+    const anyAi = Object.values(entries).some((e) => e.isAiGenerated);
+    return {
+      ok: true as const,
+      entries,
+      cachedCount,
+      generatedCount: 0,
+      fallbackCount,
+      isAiGenerated: anyAi,
+      label: anyAi
+        ? "AI-grounded description (not official commentary)"
+        : "Verified delivery fact (not official commentary)",
+    };
+  };
 
   const geminiKeys = extractGeminiKeys();
   if (geminiKeys.length === 0) {
+    if (allowFallback) return fillDeterministicFallback();
     return {
       ok: false,
       status: 503,
@@ -1496,10 +1635,13 @@ async function generateRealDeliveryCommentary(
       innings: d.innings,
       battingTeam: d.teamName ?? "Batting side",
       overLabel: d.overLabel,
-      outcome: d.outcome,
+      outcome: d.displayOutcome ?? d.outcome,
       runs: d.runs,
       extraType: d.extraType,
       isLegal: d.isLegal,
+      isWicket: d.isWicket,
+      batsman: d.batsman,
+      bowler: d.bowler,
       scoreAfterInnings: d.scoreAfterInnings,
     })),
   };
@@ -1507,9 +1649,9 @@ async function generateRealDeliveryCommentary(
   const systemInstruction = [
     "You write brief, factual, broadcast-tone descriptions for verified cricket deliveries.",
     "STRICT GROUNDING RULES:",
-    "1. Use ONLY the provided JSON fields (innings, battingTeam, overLabel, outcome, runs, extraType, isLegal, scoreAfterInnings).",
-    "2. NEVER invent player names, bowlers, batters, shot types, fielders, wickets, pitch locations, or speeds (none are supplied).",
-    "3. Keep each description to ONE crisp sentence (max 18 words).",
+    "1. Use ONLY the provided JSON fields (innings, battingTeam, overLabel, outcome, runs, extraType, isLegal, isWicket, batsman, bowler, scoreAfterInnings).",
+    "2. If batsman, bowler, or isWicket is null, NEVER invent player names, shot types, fielders, wickets, pitch locations, or speeds.",
+    "3. Keep each description to ONE crisp sentence (max 20 words).",
     '4. Return ONLY valid JSON with shape: {"entries":[{"deliveryId":"...","text":"..."}]} containing every requested deliveryId.',
   ].join("\n");
 
@@ -1571,17 +1713,41 @@ async function generateRealDeliveryCommentary(
           deliveryId: id,
           text,
           isAiGenerated: true,
+          source: "gemini-grounded",
           label: "AI-grounded description (not official commentary)",
           model: "gemini-helium",
           generatedAt: nowIso,
         };
-        realCommentaryCache.set(id, item);
+        storeCommentaryEntry(detail.match.id, item);
         entries[id] = item;
         generatedCount += 1;
       }
 
-      if (generatedCount > 0) {
-        return { ok: true, entries, cachedCount, generatedCount };
+      let fallbackCount = 0;
+      if (allowFallback) {
+        for (const d of missing) {
+          if (!entries[d.deliveryId]) {
+            const fb = buildDeterministicDeliveryCommentary(detail, d);
+            storeCommentaryEntry(detail.match.id, fb);
+            entries[d.deliveryId] = fb;
+            fallbackCount += 1;
+          }
+        }
+      }
+
+      if (generatedCount > 0 || fallbackCount > 0) {
+        return {
+          ok: true,
+          entries,
+          cachedCount,
+          generatedCount,
+          fallbackCount,
+          isAiGenerated: generatedCount > 0,
+          label:
+            generatedCount > 0
+              ? "AI-grounded description (not official commentary)"
+              : "Verified delivery fact (not official commentary)",
+        };
       }
       lastErrorMessage = "Gemini response did not match the requested delivery IDs.";
     } catch (err) {
@@ -1593,6 +1759,10 @@ async function generateRealDeliveryCommentary(
           err instanceof Error && err.message ? err.message : "Upstream Gemini request failed.";
       }
     }
+  }
+
+  if (allowFallback) {
+    return fillDeterministicFallback();
   }
 
   if (!triedUsableKey) {
@@ -3058,9 +3228,29 @@ export async function handleApiRequest(request: Request): Promise<Response> {
       return json(await answerRealMatchQuestion(detail, question));
     }
     const extCommentaryMatch = path.match(/^\/api\/live\/cricket\/([^/]+)\/commentary$/);
+    if (extCommentaryMatch && request.method === "GET") {
+      const id = decodeURIComponent(extCommentaryMatch[1]!);
+      const detail = await cricketDataService.getMatchDetail(id);
+      const resolvedId = detail?.match.id ?? (id.startsWith("real:") ? id : `real:${id}`);
+      const entries = getPersistedMatchCommentary(resolvedId);
+      const anyAi = Object.values(entries).some((e) => e.isAiGenerated);
+      return json({
+        matchId: resolvedId,
+        matchSource: "REAL_LIVE",
+        isAiGenerated: anyAi,
+        label: anyAi
+          ? "AI-grounded description (not official commentary)"
+          : "Verified delivery fact (not official commentary)",
+        cachedCount: Object.keys(entries).length,
+        generatedCount: 0,
+        entries,
+        attribution: detail?.match.attribution ?? SPORTSCORE_ATTRIBUTION_TEXT,
+        attributionUrl: detail?.match.attributionUrl ?? SPORTSCORE_ATTRIBUTION_URL,
+      });
+    }
     if (extCommentaryMatch && request.method === "POST") {
       const id = decodeURIComponent(extCommentaryMatch[1]!);
-      const body = await readJsonBody<{ deliveryIds?: unknown }>(request);
+      const body = await readJsonBody<{ deliveryIds?: unknown; allowFallback?: boolean }>(request);
       const rawIds = Array.isArray(body?.deliveryIds)
         ? body.deliveryIds.filter((item): item is string => typeof item === "string")
         : [];
@@ -3082,17 +3272,20 @@ export async function handleApiRequest(request: Request): Promise<Response> {
           404,
         );
       }
-      const result = await generateRealDeliveryCommentary(detail, rawIds);
+      const result = await generateRealDeliveryCommentary(detail, rawIds, {
+        allowFallback: body?.allowFallback !== false,
+      });
       if (!result.ok) {
         return json({ error: { code: result.code, message: result.message } }, result.status);
       }
       return json({
         matchId: detail.match.id,
         matchSource: "REAL_LIVE",
-        isAiGenerated: true,
-        label: "AI-grounded description (not official commentary)",
+        isAiGenerated: result.isAiGenerated,
+        label: result.label,
         cachedCount: result.cachedCount,
         generatedCount: result.generatedCount,
+        fallbackCount: result.fallbackCount,
         entries: result.entries,
         attribution: detail.match.attribution,
         attributionUrl: detail.match.attributionUrl,

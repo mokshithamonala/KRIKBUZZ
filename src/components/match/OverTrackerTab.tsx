@@ -311,9 +311,10 @@ export function OverTrackerTab({
                       {ov.deliveries.map((d) => (
                         <span
                           key={d.eventId}
+                          title={`${d.overLabel}: ${d.displayOutcome ?? d.outcome}${!d.isLegal ? " (re-bowled)" : ""}`}
                           className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full border px-1.5 text-[11px] font-bold tabular-nums ${tokenStyle(d.outcome)}`}
                         >
-                          {d.outcome === "dot" ? "0" : d.outcome}
+                          {d.displayOutcome ?? (d.outcome === "dot" ? "0" : d.outcome)}
                         </span>
                       ))}
                     </div>
@@ -343,14 +344,16 @@ export function OverTrackerTab({
                         <span
                           className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full border px-1.5 text-[10px] font-bold ${tokenStyle(d.outcome)}`}
                         >
-                          {d.outcome === "dot" ? "0" : d.outcome}
+                          {d.displayOutcome ?? (d.outcome === "dot" ? "0" : d.outcome)}
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="text-[#18231F]">{d.commentary}</div>
-                          <div className="mt-0.5 text-[11px] text-[#68756F]">
-                            {d.speedKmh ? `${d.speedKmh} km/h · ` : ""}
-                            {d.shotType ?? d.variation}
-                          </div>
+                          {d.speedKmh || d.shotType || d.variation ? (
+                            <div className="mt-0.5 text-[11px] text-[#68756F]">
+                              {d.speedKmh ? `${d.speedKmh} km/h · ` : ""}
+                              {d.shotType ?? d.variation}
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                     ))}

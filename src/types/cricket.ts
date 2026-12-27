@@ -87,7 +87,7 @@ export interface DeliveryEvent {
   eventId: string;
   matchId: string;
   sequence: number;
-  innings: 1 | 2;
+  innings: number;
   over: number;
   ballInOver: number;
   overLabel: string;
@@ -103,6 +103,7 @@ export interface DeliveryEvent {
   dismissalType?: DismissalType;
   dismissedBatter?: string;
   outcome: DeliveryOutcome;
+  displayOutcome?: string;
   commentary: string;
   tacticalNote?: string;
   speedKmh?: number;
@@ -168,7 +169,7 @@ export interface EngineMatchState {
   matchId: string;
   format: MatchFormat;
   maxOvers: number;
-  innings: 1 | 2;
+  innings: number;
   target: number | null;
   status: DetailedMatchStatus;
   battingTeam: TeamCode;

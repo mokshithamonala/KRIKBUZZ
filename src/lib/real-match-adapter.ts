@@ -223,22 +223,24 @@ function mapDeliveryOutcome(d: RealDeliveryEvent): DeliveryOutcome {
 }
 
 function describeRealDelivery(d: RealDeliveryEvent): string {
+  const wicketSuffix = d.isWicket === true ? " · WICKET" : "";
   if (d.extraType === "WD") {
-    return d.runs > 1 ? `Wide + ${d.runs - 1} run${d.runs - 1 === 1 ? "" : "s"}` : "Wide ball";
+    return `${d.runs > 1 ? `Wide + ${d.runs - 1} run${d.runs - 1 === 1 ? "" : "s"}` : "Wide ball"}${wicketSuffix}`;
   }
   if (d.extraType === "NB") {
-    return d.runs > 1 ? `No-ball + ${d.runs - 1} run${d.runs - 1 === 1 ? "" : "s"}` : "No-ball";
+    return `${d.runs > 1 ? `No-ball + ${d.runs - 1} run${d.runs - 1 === 1 ? "" : "s"}` : "No-ball"}${wicketSuffix}`;
   }
   if (d.extraType === "B") {
-    return `${d.runs} bye${d.runs === 1 ? "" : "s"}`;
+    return `${d.runs} bye${d.runs === 1 ? "" : "s"}${wicketSuffix}`;
   }
   if (d.extraType === "LB") {
-    return `${d.runs} leg-bye${d.runs === 1 ? "" : "s"}`;
+    return `${d.runs} leg-bye${d.runs === 1 ? "" : "s"}${wicketSuffix}`;
   }
-  if (d.runs === 6) return "Six runs";
-  if (d.runs === 4) return "Four runs";
+  if (d.isWicket === true && d.runs === 0) return "Wicket";
+  if (d.runs === 6) return `Six runs${wicketSuffix}`;
+  if (d.runs === 4) return `Four runs${wicketSuffix}`;
   if (d.runs === 0) return "No run";
-  return `${d.runs} run${d.runs === 1 ? "" : "s"}`;
+  return `${d.runs} run${d.runs === 1 ? "" : "s"}${wicketSuffix}`;
 }
 
 function adaptDelivery(d: RealDeliveryEvent, matchId: string): DeliveryEvent {
@@ -251,7 +253,7 @@ function adaptDelivery(d: RealDeliveryEvent, matchId: string): DeliveryEvent {
     eventId: d.deliveryId,
     matchId,
     sequence: d.seq,
-    innings: d.innings === 1 ? 1 : 2,
+    innings: Math.max(1, d.innings),
     over: Math.max(0, d.over - 1),
     ballInOver: d.ballInOver,
     overLabel: d.overLabel,
@@ -265,6 +267,7 @@ function adaptDelivery(d: RealDeliveryEvent, matchId: string): DeliveryEvent {
     isLegal: d.isLegal,
     isWicket: d.isWicket === true,
     outcome: mapDeliveryOutcome(d),
+    ...(d.displayOutcome ? { displayOutcome: d.displayOutcome } : {}),
     commentary: d.commentary ?? describeRealDelivery(d),
     isDemoData: true, // structural compatibility with DeliveryEvent; matchMeta/realDisplay mark REAL_LIVE
   };
@@ -379,7 +382,15 @@ export function adaptRealMatchDetail(
       })),
   ];
 
-  type ScoreEntry = (typeof homeMainRaw)[number];
+  type ScoreEntry = {
+    teamSide: "home" | "away";
+    teamName: string;
+    teamShort: string;
+    runs: number;
+    wickets: number;
+    overs: string;
+    superOver: boolean;
+  };
   const interleave = (first: ScoreEntry[], second: ScoreEntry[]): ScoreEntry[] => {
     const out: ScoreEntry[] = [];
     const maxLen = Math.max(first.length, second.length);
@@ -440,6 +451,52 @@ export function adaptRealMatchDetail(
 
   // Handle Test follow-on where the same team bats twice consecutively (e.g. SA 1st, ENG 1st, ENG 2nd)
   // by matching each scorecard inning to an unused innings score by closest (runs, balls) when unambiguous.
+  // Order super over entries by verified delivery/manhattan teamSide & runs when available,
+  // preventing swapped Inn 3/4 labels (e.g. Rajasthan 22/0 vs Chhattisgarh 13/1).
+  const usedSuperIdx = new Set<number>();
+  const alignSuperOverScore = (innNum: number): ScoreEntry | undefined => {
+    const delForInn = detail.deliveries.filter((d) => d.innings === innNum);
+    const manForInn = detail.manhattan.find((x) => x.inning === innNum);
+    const sideHint: "home" | "away" | null =
+      delForInn[0]?.teamSide ??
+      (manForInn?.team?.toLowerCase() === "away"
+        ? "away"
+        : manForInn?.team?.toLowerCase() === "home"
+          ? "home"
+          : null);
+    const runsHint =
+      delForInn.length > 0
+        ? delForInn[delForInn.length - 1]!.scoreAfterInnings
+        : manForInn
+          ? manForInn.overs.reduce((sum, o) => sum + o.runs, 0)
+          : null;
+    if (sideHint) {
+      const exactIdx = superOverScores.findIndex(
+        (s, idx) =>
+          !usedSuperIdx.has(idx) &&
+          s.teamSide === sideHint &&
+          (runsHint === null || s.runs === runsHint),
+      );
+      if (exactIdx !== -1) {
+        usedSuperIdx.add(exactIdx);
+        return superOverScores[exactIdx];
+      }
+      const sideIdx = superOverScores.findIndex(
+        (s, idx) => !usedSuperIdx.has(idx) && s.teamSide === sideHint,
+      );
+      if (sideIdx !== -1) {
+        usedSuperIdx.add(sideIdx);
+        return superOverScores[sideIdx];
+      }
+    }
+    const nextIdx = superOverScores.findIndex((_, idx) => !usedSuperIdx.has(idx));
+    if (nextIdx !== -1) {
+      usedSuperIdx.add(nextIdx);
+      return superOverScores[nextIdx];
+    }
+    return undefined;
+  };
+
   const combinedScores: ScoreEntry[] = [...mainOrdered, ...superOverScores];
 
   const allInningsNums = new Set<number>();
@@ -457,7 +514,10 @@ export function adaptRealMatchDetail(
     const sc = detail.scorecard.find((s) => s.inning === innNum);
     const delForInn = detail.deliveries.filter((d) => d.innings === innNum);
     const manForInn = detail.manhattan.find((x) => x.inning === innNum);
-    const fallbackScore = combinedScores[innNum - 1];
+    const isSuperOverSlot = innNum > mainOrdered.length && superOverScores.length > 0;
+    const fallbackScore = isSuperOverSlot
+      ? alignSuperOverScore(innNum)
+      : combinedScores[innNum - 1];
 
     const teamSide: "home" | "away" =
       delForInn[0]?.teamSide ??
@@ -470,7 +530,7 @@ export function adaptRealMatchDetail(
     const teamName = teamSide === "home" ? m.home : m.away;
     const teamShort = teamSide === "home" ? homeShort : awayShort;
     const bowlSide: "home" | "away" = teamSide === "home" ? "away" : "home";
-    const superOver = Boolean(fallbackScore?.superOver);
+    const superOver = Boolean(fallbackScore?.superOver || isSuperOverSlot);
 
     const runs =
       fallbackScore?.runs ??
@@ -538,7 +598,7 @@ export function adaptRealMatchDetail(
       matchId: m.id,
       format,
       maxOvers,
-      innings: innNum === 1 ? 1 : 2,
+      innings: innNum,
       target:
         format === "TEST"
           ? innNum === 4
@@ -662,7 +722,12 @@ export function adaptRealMatchDetail(
     }
   }
 
-  const providerLabel = m.source === "sportmonks" ? "Sportmonks" : "SportScore";
+  const providerLabel =
+    m.source === "sportmonks"
+      ? "Sportmonks"
+      : m.source === "cricapi"
+        ? "CricketData"
+        : "SportScore";
 
   const matchMeta: MatchInfo = {
     id: m.id,

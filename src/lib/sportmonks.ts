@@ -5,6 +5,7 @@
  */
 
 import {
+  formatCombinedOutcome,
   oversToBalls,
   type RealDeliveryEvent,
   type RealDeliveryOutcome,
@@ -408,7 +409,7 @@ function classifySportmonksBall(ball: SportmonksBall): {
   const isBye = (sc?.bye ?? 0) > 0 || (labelLow.includes("bye") && !labelLow.includes("leg"));
   const isLegBye = (sc?.leg_bye ?? 0) > 0 || labelLow.includes("leg bye");
 
-  let extraType: RealExtraCode = "NONE";
+  let extraType: RealExtraCode = "";
   let extras = 0;
   let runsOffBat = totalRuns;
 
@@ -637,6 +638,7 @@ export function buildSportmonksMatchDetail(
       extraType: info.extraType,
       isLegal: info.isLegal,
       outcome: info.outcome,
+      displayOutcome: formatCombinedOutcome(info.totalRuns, info.extraType, info.isWicket),
       scoreAfterInnings: scoreAfter,
       scoreAfterAvailable: true,
       batsman: batName,
@@ -668,7 +670,7 @@ export function buildSportmonksMatchDetail(
     }
     ov.runs += d.runs;
     if (d.isLegal) ov.legalBalls += 1;
-    if (d.extraType !== "NONE") ov.extrasCount += 1;
+    if (d.extraType !== "") ov.extrasCount += 1;
     ov.deliveries.push(d);
   }
   const overSummaries = [...overMap.values()].sort(

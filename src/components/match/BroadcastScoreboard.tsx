@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import type { EngineMatchState, MatchInfo } from "@/types/cricket";
 
 export interface ScoreboardOverGroup {
+  innings?: number;
   over: number;
   runs: number;
   wickets?: number;
@@ -26,6 +27,7 @@ export interface ScoreboardOverGroup {
   summaryOnly?: boolean;
   balls: Array<{
     outcome: string;
+    displayOutcome?: string;
     runs: number;
     isLegal: boolean;
     overLabel: string;
@@ -148,12 +150,53 @@ function heroOutcomeMeta(val: string | null): { display: string; caption: string
         caption: "3 RUNS",
         tone: "border-[#087F5B]/30 bg-[#087F5B]/10 text-[#087F5B]",
       };
-    default:
+    default: {
+      const upper = val.toUpperCase();
+      if (upper.startsWith("W+")) {
+        return {
+          display: upper,
+          caption: "WICKET + EXTRA",
+          tone: "border-[#C83C49] bg-[#C83C49] text-white",
+        };
+      }
+      if (upper.startsWith("WD")) {
+        return {
+          display: upper,
+          caption: upper.includes("W") ? "WIDE + WICKET" : "WIDE + RUNS",
+          tone: upper.includes("W")
+            ? "border-[#C83C49] bg-[#C83C49] text-white"
+            : "border-[#D4A72C]/50 bg-[#D4A72C]/15 text-[#7A5B0B]",
+        };
+      }
+      if (upper.startsWith("NB")) {
+        return {
+          display: upper,
+          caption: upper.includes("W") ? "NO BALL + WKT" : "NO BALL + RUNS",
+          tone: upper.includes("W")
+            ? "border-[#C83C49] bg-[#C83C49] text-white"
+            : "border-[#D4A72C]/50 bg-[#D4A72C]/15 text-[#7A5B0B]",
+        };
+      }
+      if (upper.endsWith("LB")) {
+        return {
+          display: upper,
+          caption: "LEG BYES",
+          tone: "border-[#E1E7E3] bg-[#F4F7F5] text-[#173D32]",
+        };
+      }
+      if (upper.endsWith("B")) {
+        return {
+          display: upper,
+          caption: "BYES",
+          tone: "border-[#E1E7E3] bg-[#F4F7F5] text-[#173D32]",
+        };
+      }
       return {
         display: val,
         caption: "BALL",
         tone: "border-[#E1E7E3] bg-[#F4F7F5] text-[#18231F]",
       };
+    }
   }
 }
 
@@ -832,7 +875,7 @@ export function BroadcastScoreboard({
               {realDisplay ? "No ball-by-ball published yet" : "Waiting for first delivery…"}
             </span>
           ) : (
-            fallbackRecentOvers.slice(-4).map((ov) => {
+            fallbackRecentOvers.slice(-4).map((ov, ovIdx, ovArr) => {
               const wicketsInOv = ov.wickets ?? ov.balls.filter((b) => b.outcome === "W").length;
               const extrasInOv =
                 ov.extras ??
@@ -843,33 +886,41 @@ export function BroadcastScoreboard({
                     b.outcome === "B" ||
                     b.outcome === "LB",
                 ).length;
+              const spansInnings = new Set(ovArr.map((x) => x.innings ?? 1)).size > 1;
+              const overBadge =
+                spansInnings && ov.innings ? `I${ov.innings}·O${ov.over}` : `O${ov.over}`;
               return (
                 <div
-                  key={`ov-${ov.over}`}
+                  key={`ov-${ov.innings ?? 0}-${ov.over}-${ovIdx}`}
                   className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#E1E7E3] bg-[#F4F7F5] px-2.5 py-1"
                 >
                   <span className="mr-0.5 text-[11px] font-bold tabular-nums text-[#68756F]">
-                    O{ov.over}
+                    {overBadge}
                   </span>
                   {ov.summaryOnly && ov.balls.length === 0 ? (
                     <span className="text-[10px] font-medium text-[#68756F]">summary</span>
                   ) : (
                     <AnimatePresence initial={false}>
-                      {ov.balls.map((b, idx) => (
-                        <motion.span
-                          key={`${ov.over}-${idx}-${b.overLabel}-${b.outcome}`}
-                          initial={{ scale: 0.6, opacity: 0 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          transition={{ duration: 0.16 }}
-                          className={cn(
-                            "inline-flex size-6 items-center justify-center rounded-full border text-[11px] font-bold tabular-nums",
-                            ballCircleClass(b.outcome),
-                          )}
-                          title={`${b.overLabel}: ${b.outcome}`}
-                        >
-                          {b.outcome === "dot" || b.outcome === "0" ? "0" : b.outcome}
-                        </motion.span>
-                      ))}
+                      {ov.balls.map((b, idx) => {
+                        const label =
+                          b.displayOutcome ??
+                          (b.outcome === "dot" || b.outcome === "0" ? "0" : b.outcome);
+                        return (
+                          <motion.span
+                            key={`${ov.innings ?? 0}-${ov.over}-${idx}-${b.overLabel}-${label}`}
+                            initial={{ scale: 0.6, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            transition={{ duration: 0.16 }}
+                            className={cn(
+                              "inline-flex h-6 min-w-6 items-center justify-center rounded-full border px-1 text-[11px] font-bold tabular-nums",
+                              ballCircleClass(b.outcome),
+                            )}
+                            title={`${b.overLabel}: ${label}${!b.isLegal ? " (extra, re-bowled)" : ""}`}
+                          >
+                            {label}
+                          </motion.span>
+                        );
+                      })}
                     </AnimatePresence>
                   )}
                   <span className="ml-0.5 rounded border border-[#E1E7E3] bg-white px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#173D32]">

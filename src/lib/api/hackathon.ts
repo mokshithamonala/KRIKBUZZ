@@ -265,7 +265,8 @@ export interface RealCricketAskResponse {
 export interface RealCricketCommentaryEntry {
   deliveryId: string;
   text: string;
-  isAiGenerated: true;
+  isAiGenerated: boolean;
+  source?: "gemini-grounded" | "deterministic-facts";
   label: string;
   model: string;
   generatedAt: string;
@@ -274,10 +275,11 @@ export interface RealCricketCommentaryEntry {
 export interface RealCricketCommentaryResponse {
   matchId: string;
   matchSource: "REAL_LIVE";
-  isAiGenerated: true;
+  isAiGenerated: boolean;
   label: string;
   cachedCount: number;
   generatedCount: number;
+  fallbackCount?: number;
   entries: Record<string, RealCricketCommentaryEntry>;
   attribution: string;
   attributionUrl: string;
@@ -353,12 +355,18 @@ export const hackathonApi = {
       timeoutMs: 20_000,
     }),
 
+  liveCricketCommentaryGet: (matchId: string, signal?: AbortSignal) =>
+    gatewayRequest<RealCricketCommentaryResponse>(
+      `/api/live/cricket/${encodeURIComponent(matchId)}/commentary`,
+      { timeoutMs: 12_000, ...(signal ? { signal } : {}) },
+    ),
+
   liveCricketCommentary: (matchId: string, deliveryIds: string[]) =>
     gatewayRequest<RealCricketCommentaryResponse>(
       `/api/live/cricket/${encodeURIComponent(matchId)}/commentary`,
       {
         method: "POST",
-        body: { deliveryIds },
+        body: { deliveryIds, allowFallback: true },
         timeoutMs: 30_000,
       },
     ),
