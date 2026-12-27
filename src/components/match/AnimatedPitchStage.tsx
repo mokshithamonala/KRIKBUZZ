@@ -14,6 +14,9 @@ interface AnimatedPitchStageProps {
   isMasked?: boolean;
   className?: string;
   badgeLabel?: string;
+  oversText?: string | undefined;
+  statusLabel?: string | undefined;
+  isSnapshotOnly?: boolean | undefined;
 }
 
 function getEventStyle(outcome?: DeliveryOutcome) {
@@ -53,9 +56,18 @@ export function AnimatedPitchStage({
   isMasked = false,
   className,
   badgeLabel = "Simulated demo view",
+  oversText,
+  statusLabel,
+  isSnapshotOnly = false,
 }: AnimatedPitchStageProps) {
-  const outcome = isMasked ? undefined : latestEvent?.outcome;
-  const style = getEventStyle(outcome);
+  const outcome = isMasked || isSnapshotOnly ? undefined : latestEvent?.outcome;
+  const style = isSnapshotOnly
+    ? {
+        label: statusLabel ? statusLabel.toUpperCase().slice(0, 22) : "SCORE SNAPSHOT",
+        color: "#087F5B",
+        kind: "run" as const,
+      }
+    : getEventStyle(outcome);
   const eventKey = latestEvent?.eventId ?? "idle";
 
   return (
@@ -338,8 +350,10 @@ export function AnimatedPitchStage({
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-3 tabular-nums text-[#68756F]">
-          {!isMasked && latestEvent ? (
+          {!isMasked && latestEvent && !isSnapshotOnly ? (
             <span className="font-bold text-[#173D32]">OV {latestEvent.overLabel}</span>
+          ) : oversText ? (
+            <span className="font-bold text-[#173D32]">{oversText}</span>
           ) : (
             <span className="font-semibold text-[#087F5B]">0.0 ov</span>
           )}

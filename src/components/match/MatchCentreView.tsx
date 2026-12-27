@@ -80,7 +80,12 @@ const MODE_META: {
   desc: string;
   icon: typeof Activity;
 }[] = [
-  { id: "demo", label: "Demo Live", desc: "Continuous simulated match engine", icon: Radio },
+  {
+    id: "demo",
+    label: "Demo Simulator",
+    desc: "Isolated judge sandbox (matchId: demo)",
+    icon: Radio,
+  },
   {
     id: "replay",
     label: "Historical Replay",
@@ -503,8 +508,26 @@ export function MatchCentreView({
       });
       map.set(ovNum, group);
     }
-    return [...map.values()].sort((a, b) => a.over - b.over).slice(-4);
-  }, [visibleEvents]);
+    if (map.size > 0) {
+      return [...map.values()].sort((a, b) => a.over - b.over).slice(-4);
+    }
+    // If real match lacks per-ball arrays but provider supplied verified over totals, show summary-only
+    if (realDisplay && realDisplay.manhattanSeries.length > 0) {
+      const latestSeries = realDisplay.manhattanSeries[realDisplay.manhattanSeries.length - 1];
+      if (latestSeries && latestSeries.overs.length > 0) {
+        return [...latestSeries.overs]
+          .sort((a, b) => a.over - b.over)
+          .slice(-4)
+          .map((o) => ({
+            over: o.over,
+            runs: o.runs,
+            summaryOnly: true,
+            balls: [],
+          }));
+      }
+    }
+    return [];
+  }, [realDisplay, visibleEvents]);
 
   const finalResult = realDisplay
     ? realDisplay.resultText
@@ -718,7 +741,7 @@ export function MatchCentreView({
                 className="w-full border-[#E1E7E3]"
                 onClick={() => selectMode("demo")}
               >
-                Switch to Demo Live Match
+                Open Judge Simulator (demo)
               </Button>
             </div>
           </aside>
@@ -851,7 +874,7 @@ export function MatchCentreView({
                 className="bg-[#087F5B] text-white hover:bg-[#173D32]"
                 onClick={() => selectMode("demo")}
               >
-                Open Demo Live
+                Open Judge Simulator (demo)
               </Button>
               <Button
                 variant="outline"
@@ -915,9 +938,19 @@ export function MatchCentreView({
                   : `${demoPaused ? "Paused" : "Auto-updating every 3s"} · Inn ${matchState.innings}`
             }
             toss={realDisplay?.tossText ?? matchMeta.toss}
-            latestOutcome={visibleEvents[0]?.outcome ?? null}
-            latestOutcomeKey={visibleEvents[0]?.eventId ?? matchState.sequence}
-            latestCommentary={visibleEvents[0]?.commentary ?? null}
+            latestOutcome={
+              realDisplay && !realDisplay.hasBallByBall ? null : (visibleEvents[0]?.outcome ?? null)
+            }
+            latestOutcomeKey={
+              realDisplay && !realDisplay.hasBallByBall
+                ? `${realDisplay.homeScoreText}|${realDisplay.awayScoreText}`
+                : (visibleEvents[0]?.eventId ?? matchState.sequence)
+            }
+            latestCommentary={
+              realDisplay && !realDisplay.hasBallByBall
+                ? null
+                : (visibleEvents[0]?.commentary ?? null)
+            }
             recentOvers={demoRecentOvers}
             finalResult={finalResult}
             innings1Summary={innings1Summary}
@@ -1054,12 +1087,33 @@ export function MatchCentreView({
                         strikerName={activeMatchState.striker || "Batter"}
                         nonStrikerName={activeMatchState.nonStriker || "Non-striker"}
                         bowlerName={activeMatchState.currentBowler || "Bowler"}
-                        latestEvent={visibleEvents[0]}
+                        latestEvent={
+                          realDisplay && !realDisplay.hasBallByBall ? undefined : visibleEvents[0]
+                        }
                         isMasked={isMasked}
+                        oversText={
+                          realDisplay ? `${formatOvers(activeMatchState.legalBalls)} ov` : undefined
+                        }
+                        statusLabel={
+                          realDisplay
+                            ? activeMatchState.status === "COMPLETED"
+                              ? "Match Completed"
+                              : activeMatchState.status === "INNINGS_BREAK"
+                                ? "Innings Break"
+                                : activeMatchState.status === "RAIN_DELAY"
+                                  ? "Match Delayed"
+                                  : activeMatchState.status === "UPCOMING"
+                                    ? "Scheduled"
+                                    : realDisplay.hasBallByBall
+                                      ? undefined
+                                      : "Score Snapshot Live"
+                            : undefined
+                        }
+                        isSnapshotOnly={Boolean(realDisplay && !realDisplay.hasBallByBall)}
                         badgeLabel={
                           realDisplay
                             ? `Real Match · ${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"}`
-                            : undefined
+                            : "Judge Simulator · matchId: demo"
                         }
                       />
                       <WinProbabilityCard

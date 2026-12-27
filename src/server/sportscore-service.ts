@@ -458,13 +458,97 @@ class SportScoreService {
 
     const correctionCount = (previous?.correctionCount ?? 0) + (isCorrection ? 1 : 0);
 
-    const detail = buildRealMatchDetail(
+    const rawDetail = buildRealMatchDetail(
       payload.match,
       fetchedAt,
       typeof payload.updated === "string" ? payload.updated : null,
       slug,
       correctionCount,
     );
+
+    // Preserve previously verified deliveries & over summaries across stumps, breaks,
+    // or transient upstream omissions so ball history never disappears mid-match.
+    let detail: RealMatchDetail = rawDetail;
+    const prevDeliveries = previous?.detail.deliveries ?? [];
+    if (prevDeliveries.length > 0) {
+      const mergedById = new Map<string, RealDeliveryEvent>();
+      for (const d of prevDeliveries) {
+        mergedById.set(d.deliveryId, d);
+      }
+      for (const d of rawDetail.deliveries) {
+        mergedById.set(d.deliveryId, d);
+      }
+      if (mergedById.size > rawDetail.deliveries.length) {
+        const mergedDeliveries = [...mergedById.values()]
+          .sort(
+            (a, b) =>
+              a.innings - b.innings ||
+              a.over - b.over ||
+              a.deliveryIndexInOver - b.deliveryIndexInOver,
+          )
+          .map((d, idx) => ({ ...d, seq: idx + 1 }));
+
+        const mergedOverMap = new Map<string, RealMatchDetail["overSummaries"][number]>();
+        for (const ov of previous?.detail.overSummaries ?? []) {
+          mergedOverMap.set(`${ov.innings}:${ov.over}`, { ...ov, deliveries: [] });
+        }
+        for (const ov of rawDetail.overSummaries) {
+          mergedOverMap.set(`${ov.innings}:${ov.over}`, { ...ov, deliveries: [] });
+        }
+        for (const d of mergedDeliveries) {
+          const key = `${d.innings}:${d.over}`;
+          let ov = mergedOverMap.get(key);
+          if (!ov) {
+            ov = {
+              innings: d.innings,
+              teamSide: d.teamSide,
+              over: d.over,
+              runs: 0,
+              legalBalls: 0,
+              extrasCount: 0,
+              deliveries: [],
+            };
+            mergedOverMap.set(key, ov);
+          }
+          ov.deliveries.push(d);
+        }
+        const mergedOverSummaries = [...mergedOverMap.values()]
+          .map((ov) => ({
+            ...ov,
+            runs: ov.deliveries.reduce((sum, d) => sum + d.runs, 0),
+            legalBalls: ov.deliveries.filter((d) => d.isLegal).length,
+            extrasCount: ov.deliveries.filter((d) => d.extraType !== "").length,
+          }))
+          .sort((a, b) => a.innings - b.innings || a.over - b.over);
+
+        detail = {
+          ...rawDetail,
+          match: {
+            ...rawDetail.match,
+            hasBallByBall: mergedDeliveries.length > 0,
+          },
+          deliveries: mergedDeliveries,
+          overSummaries: mergedOverSummaries,
+          worm: rawDetail.worm.length > 0 ? rawDetail.worm : (previous?.detail.worm ?? []),
+          manhattan:
+            rawDetail.manhattan.length > 0
+              ? rawDetail.manhattan
+              : (previous?.detail.manhattan ?? []),
+          fieldAvailability: {
+            ...rawDetail.fieldAvailability,
+            ballByBall: mergedDeliveries.length > 0,
+            worm: rawDetail.worm.length > 0 || (previous?.detail.worm.length ?? 0) > 0,
+            manhattan:
+              rawDetail.manhattan.length > 0 || (previous?.detail.manhattan.length ?? 0) > 0,
+          },
+          lastSeq: mergedDeliveries[mergedDeliveries.length - 1]?.seq ?? rawDetail.lastSeq,
+          analytics: {
+            ...rawDetail.analytics,
+            totalDeliveriesLogged: mergedDeliveries.length,
+          },
+        };
+      }
+    }
 
     this.knownBallByBall.set(slug, detail.fieldAvailability.ballByBall);
 

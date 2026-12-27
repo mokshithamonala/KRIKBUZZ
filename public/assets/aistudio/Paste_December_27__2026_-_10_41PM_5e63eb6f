@@ -1,0 +1,1046 @@
+# KRIKBUZZ LIVE 2.0 — FINAL REAL MATCH DATA INTEGRATION, AUTHENTICATION AND COMPLETE FUNCTIONALITY CORRECTION
+
+## 1. Strict instructions
+
+This is the final correction before submitting my application to the hackathon.
+
+My existing UI is already satisfactory.
+
+DO NOT redesign my application.
+
+DO NOT change the existing white and emerald-green theme, typography, navigation, card layouts, spacing, responsive design or working animations.
+
+DO NOT rebuild the application from scratch.
+
+DO NOT remove working features.
+
+DO NOT introduce paid services.
+
+DO NOT delete existing accounts, database records, leaderboard history, predictions, quizzes, chat messages or engagement data.
+
+Inspect the actual existing code and fix the underlying functionality.
+
+## 2. Current problems visible in my screenshots
+
+The real match currently displays a notification such as:
+
+FOUR! RAVI FERNANDO (1.2)
+
+However, the same match displays:
+
+- No ball-by-ball published yet.
+- Over Tracker showing 0 overs.
+- Ball-by-ball deliveries not published by SportScore yet.
+- Over predictions paused.
+- Missing delivery history.
+
+Investigate why the notification system has an apparent delivery event while the Over Tracker and prediction system do not have corresponding data.
+
+Determine whether this notification originates from:
+
+- A genuine provider delivery event.
+- A provider match incident.
+- A score snapshot difference.
+- Cached data.
+- A simulated event.
+- An incorrect frontend fallback.
+- Another fixture's data.
+
+Do not assume that a boundary notification proves complete ball-by-ball availability.
+
+Fix any inconsistent or incorrectly connected data sources.
+
+## 3. Remove Demo Live from the normal public experience
+
+I want the main application to focus entirely on real-world cricket.
+
+Remove Demo Live from:
+
+- Homepage featured match.
+- Public live match cards.
+- Default Match Centre selection.
+- Normal Live & Schedule listings.
+- Real match carousels.
+- Public featured experiences where it is presented as real cricket.
+- Default search suggestions.
+
+Do not allow simulated teams, players or scores to appear inside real match components.
+
+However, the official hackathon requires an always-live simulator with match ID demo.
+
+Therefore, preserve the mandatory backend simulator and exact API contracts.
+
+Keep a dedicated, clearly labelled judge-accessible demo route.
+
+Ensure GET /api/matches still includes demo as required by the official contract, while filtering it from ordinary public real-match views.
+
+Preserve the simulator's three-second delivery cadence, continuous looping, persistent sequences, predictions, commentary and WebSocket replay.
+
+Do not remove this mandatory functionality from the backend.
+
+## 4. Bring the demo's visual quality to real matches
+
+The simulated match currently has attractive score updates, highlighted players and delivery animations.
+
+I want actual real-world matches to have the same visual quality.
+
+Reuse the existing working visual components rather than rebuilding them.
+
+For confirmed real match events, highlight:
+
+- Current striker.
+- Non-striker.
+- Current bowler.
+- Updated batting score.
+- Updated bowling figures.
+- Team score changes.
+- Boundaries.
+- Sixes.
+- Wickets.
+- Completed overs.
+- Innings transitions.
+- Milestones.
+
+Use the existing animation styles.
+
+Display actual player names and actual delivery outcomes.
+
+Never use fictional demo players inside real matches.
+
+Never generate a boundary or wicket animation from an ambiguous score difference.
+
+When only a score snapshot is available, highlight the updated score without inventing an individual delivery.
+
+## 5. Cricket GIF in the LIVE indicator
+
+Use my existing attached cricket bat-and-ball GIF:
+
+Animated Cricket Bat Swing Sequence(2).gif
+
+Display it in the existing LIVE indicator area.
+
+Preserve the existing header height, navigation alignment and scoreboard layout.
+
+Keep the animation compact and responsive.
+
+Use the actual GIF rather than an emoji or a replacement animation.
+
+Trigger delivery-specific animations only for verified new delivery events.
+
+Do not replay historical deliveries as new animations when refreshing.
+
+Do not show an active live animation for completed, upcoming, abandoned or stale matches.
+
+Keep an accessible Live status label.
+
+The animation must never delay authoritative score updates.
+
+## 6. Automatically discover real cricket matches
+
+Use my existing providers:
+
+- Sportmonks Free.
+- SportScore.
+- CricketData.
+
+Use Cricsheet only for genuine historical replay.
+
+Automatically retrieve available:
+
+- Ongoing matches.
+- Today's fixtures.
+- Upcoming fixtures.
+- Recently completed matches.
+- International matches.
+- Domestic matches.
+- Men's and women's cricket.
+- Test, ODI, T20, T10 and List A formats.
+
+Automatically feature a verified ongoing real match on the homepage.
+
+Prioritize active India international matches when available, followed by other major active matches.
+
+When today's match completes, automatically select the next relevant fixture.
+
+Tomorrow's matches must appear automatically without manual configuration or redeployment.
+
+Do not hardcode team names, fixture IDs or scores.
+
+Preserve multi-day Test matches across calendar dates.
+
+If no match is active, display the nearest upcoming real fixture.
+
+Never silently substitute the simulated demo.
+
+## 7. Deep audit of actual ball-by-ball provider availability
+
+This is one of the most important corrections.
+
+Inspect the actual authenticated API responses from every existing cricket provider.
+
+For each active fixture, determine whether the provider returns:
+
+- Individual deliveries.
+- Over numbers.
+- Delivery numbers.
+- Runs off the bat.
+- Extras.
+- Wicket events.
+- Batter information.
+- Bowler information.
+- Delivery timestamps.
+- Innings information.
+- Stable event identifiers.
+- Complete historical deliveries.
+- Only recent incidents.
+- Only score snapshots.
+
+Inspect Sportmonks supported fixture relationships, including balls, batting, bowling, runs and lineup where available.
+
+Inspect the existing SportScore adapter and its actual supported match-detail or incident endpoints.
+
+Inspect CricketData's actual delivery-level access.
+
+Use only authorized, documented and accessible data sources.
+
+Do not bypass subscription restrictions or invent unavailable endpoints.
+
+Report actual provider coverage and free-plan restrictions.
+
+## 8. Unified delivery processing pipeline
+
+If genuine delivery data is available from any supported provider, normalize it into one canonical delivery model.
+
+Include:
+
+- Canonical match ID.
+- Provider fixture ID.
+- Provider delivery ID.
+- Innings.
+- Batting team.
+- Bowling team.
+- Over number.
+- Delivery number.
+- Increasing internal sequence.
+- Batter.
+- Bowler.
+- Runs off the bat.
+- Extras.
+- Total runs.
+- Wicket information.
+- Legal delivery flag.
+- Event timestamp.
+- Source provider.
+
+Persist verified delivery records.
+
+Deduplicate repeated provider responses.
+
+Handle out-of-order provider events and official score corrections.
+
+Use one authoritative delivery source for each fixture unless records from another source can be reliably reconciled.
+
+Do not combine incompatible delivery histories.
+
+The same normalized delivery record must drive:
+
+- Latest ball.
+- Overs.
+- All Overs.
+- Over Tracker.
+- Commentary.
+- Key Moments.
+- Analytics.
+- Scorecard.
+- Predictions.
+- Cricket animations.
+- Ask AI.
+- WebSocket updates.
+
+Do not maintain separate inconsistent versions of the same match.
+
+## 9. Fix the compact OVERS section
+
+The main scoreboard currently displays:
+
+OVERS — No ball-by-ball published yet.
+
+Investigate whether verified delivery records already exist but are not being connected to this component.
+
+If available, display the latest four overs, including the current incomplete over.
+
+Use the existing compact design.
+
+Display individual delivery circles with appropriate outcomes:
+
+- 0 for a dot ball.
+- 1, 2 or 3 for runs.
+- 4 for a boundary.
+- 6 for a six.
+- W for a wicket.
+- WD for a wide.
+- NB for a no-ball.
+- B for byes.
+- LB for leg-byes.
+
+Use existing colour conventions.
+
+Display the correct over number and total runs.
+
+Include verified batter and bowler details where available.
+
+Do not create six artificial deliveries simply because an over has completed.
+
+## 10. Fix the All Overs button
+
+Ensure the existing three-dot All Overs button works correctly.
+
+When clicked, open the existing modal or drawer containing available delivery history.
+
+Requirements:
+
+- Correct match ID.
+- Correct innings selection.
+- Complete available historical overs.
+- Current incomplete over.
+- Individual delivery outcomes.
+- Runs per over.
+- Wickets per over.
+- Batter and bowler details where available.
+- Chronological sorting.
+- Newest-first option.
+- Responsive scrolling.
+- Keyboard accessibility.
+- Proper loading and empty states.
+
+Do not display overs from another match.
+
+Do not discard earlier deliveries when new ones arrive.
+
+Clearly identify incomplete provider coverage.
+
+## 11. Fix the Over Tracker tab
+
+The current Over Tracker displays 0 overs even while the application shows scoring notifications.
+
+Trace the complete flow:
+
+Provider response → Normalization → Database → API → Frontend state → Over Tracker.
+
+Identify the exact point where verified delivery data is lost or incorrectly filtered.
+
+Check:
+
+- Incorrect match IDs.
+- Incorrect innings IDs.
+- Incorrect provider mappings.
+- Empty delivery arrays.
+- Incorrect response envelopes.
+- Stale cache entries.
+- Incorrect frontend state dependencies.
+- Unsupported field names.
+- Wrong endpoint calls.
+- Incorrect filtering.
+- WebSocket subscription errors.
+- Incorrect sequence handling.
+
+If genuine delivery records exist, ensure they are displayed immediately.
+
+Support:
+
+- All innings.
+- Individual innings.
+- Newest first.
+- Oldest first.
+- Current over.
+- Completed overs.
+- Automatic realtime updates.
+
+Do not limit Test cricket to only two innings.
+
+If the provider supplies only isolated incidents, display those as partial verified events without pretending the complete over history is available.
+
+If no free provider supplies delivery records for the fixture, clearly report the limitation.
+
+## 12. Verify every Match Centre tab
+
+My second screenshot contains these ten tabs:
+
+Overview | Live | Scorecard | Playing XI | Over Tracker | Analytics | Key Moments | Commentary | Match Updates | Ask AI
+
+Every tab must be individually inspected and tested.
+
+Do not merely verify that clicking the tab changes the visible component.
+
+Verify that each tab retrieves and displays correct match-specific data.
+
+## 13. Overview tab
+
+Verify that Overview displays:
+
+- Actual team names.
+- Actual competition.
+- Match format.
+- Venue.
+- Toss.
+- Match status.
+- Innings scores.
+- Current run rate.
+- Required run rate when applicable.
+- Target when applicable.
+- Partnership.
+- Last wicket.
+- Current batters.
+- Current bowler.
+- Match situation.
+- Analytical Win Probability.
+
+Use verified data only.
+
+Do not display a chase target during the first innings.
+
+## 14. Live tab
+
+Ensure Live displays:
+
+- Latest authoritative scoreboard.
+- Current innings.
+- Current batters.
+- Current bowler.
+- Latest confirmed delivery.
+- Available recent deliveries.
+- Updated batting and bowling statistics.
+- Existing cricket animation.
+- Actual match events.
+- Correct match status.
+
+Use the existing WebSocket architecture to distribute updates.
+
+Do not require a manual page refresh.
+
+Prevent duplicate notifications.
+
+Do not show an active live status during stumps, completed matches or abandoned matches.
+
+## 15. Scorecard tab
+
+Verify the complete batting and bowling scorecards.
+
+Batting statistics:
+
+- Player name.
+- Dismissal status.
+- Runs.
+- Balls faced.
+- Fours.
+- Sixes.
+- Strike rate.
+
+Bowling statistics:
+
+- Bowler name.
+- Overs.
+- Maidens.
+- Runs conceded.
+- Wickets.
+- Economy.
+- Wides and no-balls where available.
+
+Also verify:
+
+- Extras.
+- Total.
+- Fall of wickets.
+- Innings totals.
+- Yet-to-bat players.
+- Correct team association.
+
+Test cricket must support multiple innings per team.
+
+Do not display a South African player under England batting or otherwise mix team membership.
+
+Reconcile scorecard totals with verified match totals.
+
+Never invent missing player statistics.
+
+## 16. Playing XI tab
+
+Verify:
+
+- Actual confirmed playing XI.
+- Correct team association.
+- Player names.
+- Captain.
+- Wicketkeeper.
+- Player roles where available.
+- Substitutes where officially supplied.
+- Player images where available.
+
+Distinguish confirmed playing XI from preliminary squads.
+
+Do not display fabricated lineups.
+
+Do not assume that every player listed in a squad participated in the match.
+
+## 17. Analytics tab
+
+Use actual match statistics for:
+
+- Run rate.
+- Required run rate.
+- Over-wise scoring.
+- Scoring progression.
+- Boundary distribution.
+- Wicket progression.
+- Batting performance.
+- Bowling performance.
+- Partnership analysis.
+- Momentum.
+- Analytical Win Probability.
+
+Only display delivery-dependent charts when the required records exist.
+
+Use verified score snapshots for appropriate snapshot-based charts.
+
+Do not invent intermediate scores or historical points.
+
+Preserve the existing chart design.
+
+## 18. Key Moments tab
+
+Display verified important events, including:
+
+- Boundaries.
+- Sixes.
+- Wickets.
+- Half-centuries.
+- Centuries.
+- Important partnerships.
+- Innings completion.
+- Match completion.
+
+Each event must be associated with the correct match, innings and available timestamp or delivery sequence.
+
+Do not create milestones without supporting data.
+
+Deduplicate repeated events.
+
+Ensure newly confirmed events appear automatically.
+
+## 19. Commentary tab
+
+Use actual verified delivery data.
+
+Generate one concise AI commentary line per available confirmed delivery using Gemini.
+
+Do not invent shot descriptions, bowling speeds, fielding positions or player actions.
+
+If the data only confirms four runs, the commentary should describe only the confirmed scoring outcome.
+
+Persist commentary against the corresponding delivery sequence.
+
+Generate commentary asynchronously.
+
+Do not block score updates or WebSocket broadcasting while waiting for Gemini.
+
+If Gemini fails, use factual deterministic commentary and label the fallback accurately.
+
+If only score snapshots exist, display verified match updates separately rather than fake ball-by-ball commentary.
+
+Support all available innings and correct sorting.
+
+## 20. Match Updates tab
+
+Display actual match developments:
+
+- Toss.
+- Match start.
+- Verified score changes.
+- Confirmed wickets.
+- Confirmed milestones.
+- Innings breaks.
+- Lunch.
+- Tea.
+- Stumps.
+- Rain delays.
+- Revised targets.
+- Match result.
+
+Ensure updates are timestamped and correctly ordered.
+
+Do not display outdated or duplicate notifications.
+
+Do not use invented events to make the application appear active.
+
+## 21. Ask AI tab
+
+Verify that Ask AI uses the currently selected match.
+
+Retrieve authoritative stored match data before generating an answer.
+
+Calculate numerical statistics in the backend.
+
+Use Gemini to explain verified results.
+
+Test questions such as:
+
+- Who is the top scorer?
+- Who has taken the most wickets?
+- What is the current run rate?
+- How many runs are required?
+- Who is currently batting?
+- What happened in the last over?
+- What is the current partnership?
+
+If the necessary data is unavailable, explain that clearly.
+
+Never invent numbers.
+
+Never use another match's data.
+
+Protect against prompt injection and requests for private credentials.
+
+Preserve the existing voice assistant and microphone functionality.
+
+## 22. Fix Win Probability
+
+Investigate whether the existing 50%–50% issue is caused by hardcoded values, stale state, incorrect match mapping or missing inputs.
+
+Use a deterministic analytical estimator based on:
+
+- Actual runs.
+- Wickets remaining.
+- Legal balls completed.
+- Remaining balls.
+- Match format.
+- Current run rate.
+- Required run rate.
+- Verified target.
+- Innings.
+- Historical benchmarks where available.
+
+For Test cricket, include lead or deficit, match day, innings, remaining time where known and draw possibility.
+
+Display Team A, Draw and Team B outcomes where appropriate.
+
+Do not generate random percentages.
+
+Do not force a percentage change on every delivery.
+
+Clearly label simplified analytical estimates.
+
+If insufficient information exists, display insufficient data.
+
+Keep this feature educational, without betting odds, wagering or monetary rewards.
+
+## 23. Correct cricket calculations
+
+Verify all cricket mathematics.
+
+1.2 overs means 8 legal deliveries.
+
+4.5 overs means 29 legal deliveries.
+
+10.1 overs means 61 legal deliveries.
+
+Do not treat cricket overs as decimal numbers.
+
+Current run rate = Runs × 6 / Legal balls completed.
+
+Required run rate = Runs required × 6 / Legal balls remaining.
+
+Wides and no-balls must not increase legal delivery counts.
+
+Handle extras and wickets correctly.
+
+Do not derive missing delivery histories from aggregate score changes.
+
+## 24. Fix Predict panel
+
+The screenshot currently shows:
+
+Over predictions paused.
+
+Investigate whether reliable over timing and verified delivery records are available through another existing provider or backend service.
+
+When reliable over timing is available, enable the existing educational prediction feature.
+
+Use the official buckets:
+
+- 0-5 runs.
+- 6-10 runs.
+- 11+ runs.
+
+Enforce:
+
+- One prediction per fan per over.
+- Lock when the first delivery of the over begins.
+- Server-side validation.
+- Persistent predictions.
+- Duplicate prevention.
+- Idempotent settlement.
+- Correct bucket: 10 virtual points.
+- Adjacent bucket: 3 virtual points.
+- Other bucket: 0 virtual points.
+- Automatic leaderboard updates.
+
+Use virtual, non-redeemable points only.
+
+Do not introduce money or gambling.
+
+If reliable over-start timing or over totals are unavailable, keep predictions safely paused for that real fixture.
+
+Do not enable predictions using fabricated timing.
+
+The mandatory demo fixture must continue supporting the complete prediction contract for judges.
+
+## 25. Quiz, Pulse and Chat
+
+Verify all existing side-panel tabs:
+
+Predict | Quiz | Pulse | Chat
+
+Quiz:
+
+- Use actual available cricket facts.
+- Generate match-specific questions.
+- Prevent duplicate XP awards.
+- Preserve question history.
+- Avoid future replay spoilers.
+
+Pulse:
+
+- Preserve the existing six reaction cards.
+- Preserve fan voting.
+- Use actual persisted counts.
+- Prevent duplicate votes.
+- Calculate genuine percentages.
+- Synchronize updates across users.
+- Verify administrator-created polls.
+
+Chat:
+
+- Verify authenticated message submission.
+- Persist messages.
+- Broadcast messages in realtime.
+- Scope chat to the correct match.
+- Enforce five messages per ten seconds.
+- Use AI moderation.
+- Block abusive messages with HTTP 422.
+- Prevent unsafe or unmoderated messages from being published.
+
+Independent engagement features should continue working even when ball-by-ball data is unavailable.
+
+## 26. Complete authentication audit
+
+Inspect the actual Supabase and FastAPI authentication integration.
+
+Verify:
+
+- Signup.
+- Login.
+- Logout.
+- Session persistence.
+- Page refresh.
+- User profile creation.
+- Password validation.
+- Invalid credentials.
+- Duplicate email handling.
+- Expired tokens.
+- Invalid tokens.
+- Account menu.
+- User identity in chat.
+- User identity in predictions.
+- User-specific XP.
+- User-specific leaderboard records.
+
+New users must receive the correct default fan role and zero initial XP or virtual points.
+
+Do not reset existing users.
+
+Ensure authentication uses the real backend and Supabase database, not temporary browser-only accounts.
+
+Do not bypass authentication because an external service is temporarily unavailable.
+
+## 27. Authentication API contracts
+
+Verify these exact mandatory endpoints:
+
+POST /api/auth/signup
+
+Request:
+
+{"email":"...","password":"...","name":"..."}
+
+POST /api/auth/login
+
+Request:
+
+{"email":"...","password":"..."}
+
+Successful response:
+
+{"token":"...","user":{...}}
+
+Verify Bearer token authentication.
+
+Enforce roles on the backend.
+
+A fan must never be able to grant themselves administrator privileges.
+
+Verify that administrator-only endpoints reject unauthorized users.
+
+Do not rely on hiding frontend buttons as a security mechanism.
+
+Protect private credentials and service-role keys.
+
+## 28. Admin functionality
+
+Verify the existing Admin Dashboard and Admin Demo Console.
+
+Ensure ordinary fans cannot:
+
+- Restart the shared simulator.
+- Modify other users.
+- Change leaderboard points.
+- Publish administrator-only polls.
+- Access private administrative data.
+- Modify match records.
+
+If a public demo console exists, isolate it from production administrative privileges.
+
+Preserve existing legitimate administrator access.
+
+## 29. Realtime synchronization
+
+Ensure every Match Centre component subscribes to the same canonical fixture.
+
+Prevent stale events from the previously selected match from appearing in the current match.
+
+Use persistent increasing sequence numbers.
+
+Verify:
+
+- Ordered delivery.
+- Duplicate prevention.
+- Match-specific WebSocket subscriptions.
+- Reconnection.
+- Missed-ball replay.
+- Replay before newer live events.
+- Connection cleanup.
+- Correct state after refreshing.
+
+Do not block realtime updates with GIF animations or AI requests.
+
+For real fixtures, distinguish provider polling latency from internal WebSocket fan-out latency.
+
+## 30. Mandatory judges' WebSocket contract
+
+Preserve the exact route:
+
+/ws?matchId=demo&since=SEQ
+
+Every delivery message must include:
+
+{"type":"ball","seq":INTEGER,...}
+
+Preserve:
+
+GET /api/matches/:id/balls?since=SEQ
+
+Return every available delivery after the supplied sequence in increasing order.
+
+The demo match must remain accessible to automated evaluation.
+
+Run the authorized 50-client realtime test.
+
+Measure:
+
+- Successful connections.
+- Missing deliveries.
+- Duplicate deliveries.
+- Out-of-order deliveries.
+- Maximum delivery latency.
+- Percentage received within one second.
+- Reconnect replay completeness.
+
+The judges require every eligible connected client to receive every demo delivery within one second.
+
+Do not claim success without actual test evidence.
+
+## 31. Free API quota management
+
+My budget remains strictly zero.
+
+Do not activate paid subscriptions or paid trials.
+
+Use centralized polling and shared caching.
+
+Do not send separate external API requests for every connected user.
+
+Verify actual provider quotas and reset periods.
+
+Handle HTTP 429, authentication failures, unavailable competitions and temporary outages.
+
+Preserve the last verified score during provider failures.
+
+Display the last successful update time.
+
+Never display stale data as freshly updated live data.
+
+## 32. Complete regression testing
+
+Test every Match Centre tab individually.
+
+Test at least:
+
+- One real fixture with verified delivery-level data, if accessible.
+- One real fixture with snapshot-only data.
+- One completed fixture.
+- One upcoming fixture.
+- One multi-day Test fixture.
+- The mandatory demo fixture.
+
+Verify that:
+
+- Real matches never display simulated data.
+- The homepage automatically changes fixtures.
+- Confirmed boundaries and wickets trigger correct highlights.
+- The cricket GIF works.
+- Overs display all available verified deliveries.
+- All Overs opens correctly.
+- Over Tracker updates correctly.
+- Scorecard totals reconcile.
+- Playing XI belongs to the correct teams.
+- Analytics uses actual data.
+- Key Moments contains verified events.
+- Commentary is grounded.
+- Match Updates is synchronized.
+- Ask AI refuses unsupported statistics.
+- Signup and login work.
+- User sessions persist.
+- Predictions lock correctly.
+- Quiz and Pulse work.
+- Chat moderation works.
+- Leaderboard points are accurate.
+- Admin permissions are secure.
+- Existing mobile UI remains unchanged.
+
+## 33. Preserve official evaluation requirements
+
+Audit against the official scoring rubric:
+
+Auth and roles — 10 marks.
+
+Live feed and data model — 12 marks.
+
+Realtime and reconnect replay — 20 marks.
+
+Predictions and leaderboard — 15 marks.
+
+Fan chat — 10 marks.
+
+AI features — 18 marks.
+
+Engineering, tests, documentation and UX — 15 marks.
+
+Working bonus features — up to 30 marks.
+
+Verify Redis two-instance scaling, AI innings summaries, wicket push notifications, offline PWA scorecard and voice Ask where implemented.
+
+Do not sacrifice mandatory functionality to improve the real-match homepage.
+
+## 34. Final deployment verification
+
+Run frontend type checking, linting and production build.
+
+Run backend unit tests, contract tests and integration tests.
+
+Verify FastAPI startup.
+
+Verify Supabase connectivity.
+
+Verify Redis connectivity.
+
+Verify Gemini connectivity.
+
+Verify actual cricket provider responses.
+
+Verify production HTTPS and WSS.
+
+Verify the exact deployed backend and frontend versions.
+
+Check browser console errors and failed network requests.
+
+Do not overwrite existing environment variables.
+
+Do not expose secrets.
+
+Do not declare production success based only on local tests.
+
+## 35. Final evidence report
+
+After completing the work, provide a feature-by-feature verification table with these columns:
+
+Feature | Existing implementation | Root cause | Fix applied | Test performed | Production status | Remaining limitation
+
+Include every one of the ten Match Centre tabs.
+
+Also include:
+
+- Homepage.
+- Real match discovery.
+- Cricket GIF.
+- Player highlighting.
+- Score highlighting.
+- Overs.
+- All Overs.
+- Win Probability.
+- Authentication.
+- Authorization.
+- Predict.
+- Quiz.
+- Pulse.
+- Chat.
+- Leaderboard.
+- Admin Dashboard.
+- Mandatory demo backend.
+- WebSocket replay.
+- 50-client load test.
+- All bonus features.
+
+For the ball-by-ball issue, specifically report:
+
+- Which providers were tested.
+- Which fixtures were tested.
+- Whether genuine delivery records were returned.
+- Actual number of verified delivery records.
+- Whether records were persisted.
+- Whether Overs and Over Tracker displayed them.
+- Whether commentary used them.
+- Whether prediction timing was reliable.
+- Any remaining free-provider coverage limitations.
+
+Do not invent test results.
+
+Do not claim that every real match supports ball-by-ball unless verified.
+
+Conclude with:
+
+READY FOR SUBMISSION
+
+or
+
+READY WITH DOCUMENTED LIMITATIONS
+
+or
+
+NOT READY — MANDATORY REQUIREMENTS REMAIN UNRESOLVED.
+
+Final instruction:
+
+Preserve my existing UI completely. Improve functionality, actual data integration, authentication, realtime synchronization and reliability. Only make the explicitly requested visual improvements involving real match highlighting and the attached cricket GIF.
+
+Remove Demo Live from the ordinary public experience, but preserve the mandatory judge-accessible simulator and its API contracts.
+
+Do not break anything that is already working.

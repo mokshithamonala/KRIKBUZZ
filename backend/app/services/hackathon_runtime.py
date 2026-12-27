@@ -501,8 +501,23 @@ class HackathonRuntime:
         if over < 1 or over > 90:
             raise ValueError("Over must be between 1 and 90.")
         current_completed = self.state.legal_balls // 6
-        if innings == self.state.innings and over <= current_completed:
-            raise RuntimeError(f"Over {over} is already locked/completed.")
+        if innings < self.state.innings:
+            raise RuntimeError(f"Innings {innings} is already completed.")
+        if innings == self.state.innings:
+            if over <= current_completed:
+                raise RuntimeError(f"Over {over} is already locked/completed.")
+            # Lock on the very first delivery event of the over (including wides/no-balls)
+            over_started = (
+                (over == current_completed + 1 and (self.state.legal_balls % 6) > 0)
+                or any(
+                    b.get("matchCycleId") == self.match_cycle_id
+                    and int(b.get("innings", 0)) == innings
+                    and int(b.get("over", -1)) == over - 1
+                    for b in reversed(self.all_balls[-24:])
+                )
+            )
+            if over_started:
+                raise RuntimeError(f"Over {over} is already locked because its first delivery has been bowled.")
         key = (user.id, self.match_cycle_id, innings, over)
         if key in self.predictions:
             raise FileExistsError("Duplicate prediction: already submitted for this over.")

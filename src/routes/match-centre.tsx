@@ -27,7 +27,7 @@ export const Route = createFileRoute("/match-centre")({
       {
         name: "description",
         content:
-          "Widescreen Match Centre separating Demo Live scoring, authorized Historical Replay video, and Live Cricket provider feeds.",
+          "Widescreen Match Centre for real-world live cricket feeds, authorized Historical Replay video, and the isolated judge Demo Simulator.",
       },
     ],
   }),
@@ -51,11 +51,11 @@ function MatchCentre() {
 
   const normalizedTab = search.tab ? (LEGACY_TAB_MAP[search.tab] ?? search.tab) : undefined;
   const active = MATCH_CENTRE_TABS.find((t) => t.id === normalizedTab)?.id ?? "live";
-  const mode: MatchExperienceMode = search.mode ?? "demo";
+  const mode: MatchExperienceMode = search.mode ?? "live";
 
   return (
     <MatchCentreView
-      key="demo-match-centre"
+      key={mode === "demo" ? "demo-match-centre" : `match-centre-${mode}`}
       matchId="demo"
       mode={mode}
       onModeChange={(nextMode) =>

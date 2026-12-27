@@ -1,6 +1,12 @@
 // Lightweight offline service worker for Krikbuzz Live app shell caching.
-const CACHE_NAME = "krikbuzz-live-v1";
-const SHELL_ASSETS = ["/", "/manifest.webmanifest", "/favicon.svg", "/assets/stadium-ground.jpg"];
+const CACHE_NAME = "krikbuzz-live-v2";
+const SHELL_ASSETS = [
+  "/",
+  "/manifest.webmanifest",
+  "/favicon.svg",
+  "/animations/cricket-bat-swing.gif",
+  "/assets/stadium-ground.jpg",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -35,7 +41,9 @@ self.addEventListener("fetch", (event) => {
       .then((response) => {
         if (
           response.ok &&
-          (url.pathname.startsWith("/assets/") || request.destination === "document")
+          (url.pathname.startsWith("/assets/") ||
+            url.pathname.startsWith("/animations/") ||
+            request.destination === "document")
         ) {
           const copy = response.clone();
           caches

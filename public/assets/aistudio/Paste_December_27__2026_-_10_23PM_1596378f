@@ -1,0 +1,1685 @@
+# KRIKBUZZ LIVE 2.0 — FINAL SUBMISSION UPGRADE, COMPLETE SYSTEM AUDIT AND JUDGES' EVALUATION READINESS
+
+## 1. Final project objective
+
+This is the final development iteration before submitting KRIKBUZZ LIVE 2.0 to the hackathon judges.
+
+My application already contains numerous working features. Do not rebuild it, unnecessarily redesign it or replace working implementations.
+
+Your responsibility is to inspect the complete existing codebase, verify every feature, identify missing or incomplete requirements, fix genuine problems, implement the final homepage and animation improvements, and perform comprehensive production-readiness testing.
+
+Do not stop after producing an implementation plan. Perform the actual implementation and testing wherever the environment permits.
+
+The final application must satisfy the official problem statement and evaluation criteria, not merely look visually complete.
+
+## 2. Non-negotiable preservation rules
+
+Before making changes:
+
+- Inspect the complete repository structure.
+- Inspect the current frontend and backend implementations.
+- Inspect existing database schemas and migrations.
+- Inspect existing environment variable usage.
+- Inspect authentication and authorization.
+- Inspect WebSocket connections and replay mechanisms.
+- Inspect simulator lifecycle management.
+- Inspect existing tests and deployment configuration.
+- Establish a baseline of currently working functionality.
+- Create a safe Git checkpoint before significant changes.
+
+Preserve:
+
+- Existing white and emerald-green visual design.
+- Existing responsive layouts and navigation.
+- Existing user accounts.
+- Existing database records.
+- Existing user profiles and XP.
+- Existing leaderboard history.
+- Existing predictions and scores.
+- Existing quiz history.
+- Existing polls and votes.
+- Existing chat history.
+- Existing admin permissions.
+- Existing cricket provider integrations.
+- Existing deployment architecture.
+- Existing simulator and historical replay functionality.
+
+Do not introduce paid APIs, paid infrastructure, subscriptions or unnecessary dependencies.
+
+My budget is strictly zero.
+
+Do not expose API keys, database credentials, JWT secrets or private environment variables.
+
+Do not introduce destructive database migrations.
+
+Do not use fabricated real-world cricket data.
+
+Make targeted changes only.
+
+## 3. Existing architecture
+
+Continue using the existing project architecture:
+
+- React and TypeScript frontend.
+- FastAPI Python backend.
+- Supabase authentication.
+- Supabase PostgreSQL persistent storage.
+- Redis or Upstash for caching and realtime coordination.
+- Gemini for AI features.
+- Sportmonks Free API.
+- SportScore.
+- CricketData.
+- Cricsheet for historical ball-by-ball replays.
+- Vercel frontend deployment.
+- Render backend deployment.
+- GitHub version control.
+
+Existing repository:
+
+https://github.com/mokshithamonala/KRIKBUZZ
+
+Existing backend:
+
+https://krikbuzz-d8nc.onrender.com
+
+Verify actual repository access, deployed versions and environment configuration rather than assuming all local changes are already deployed.
+
+Do not migrate to a different technology stack.
+
+## 4. Official evaluation criteria
+
+The judges will evaluate the application using the following scoring pattern:
+
+| Area | Evaluation | Points |
+|---|---|---:|
+| Authentication and roles | Secure authentication and server-side roles | 10 |
+| Live feed and data model | Sequenced deliveries, replay and correct scorecard | 12 |
+| Realtime | 50 clients receiving every ball within one second, including reconnect replay | 20 |
+| Predictions and leaderboard | Locking, scoring and duplicate prevention | 15 |
+| Fan chat | Realtime, rate limiting and AI moderation | 10 |
+| AI features | Grounded commentary, answers and guardrails | 18 |
+| Engineering | Contract tests, unit tests, documentation, commits and UX | 15 |
+| Bonus | Working live bonus features | Up to 30 |
+
+Total core marks: 100.
+
+Maximum including bonus: 130.
+
+Use these criteria as the primary acceptance checklist.
+
+Do not award the application imaginary marks. Report evidence for each requirement.
+
+## 5. Initial feature existence audit
+
+Before implementing new changes, create an internal audit of every feature.
+
+Classify each feature as:
+
+- VERIFIED WORKING.
+- IMPLEMENTED BUT NOT VERIFIED.
+- PARTIALLY IMPLEMENTED.
+- BROKEN.
+- MISSING.
+- BLOCKED BY EXTERNAL PROVIDER.
+- NOT APPLICABLE.
+
+For each feature, identify:
+
+- Frontend component.
+- Backend endpoint or service.
+- Database persistence.
+- Authentication requirements.
+- Realtime behaviour.
+- Existing test coverage.
+- Actual production verification status.
+
+A visible button or card does not prove that a feature works.
+
+A successful build does not prove that the deployed API works.
+
+An HTTP 200 response does not prove that the returned data is correct.
+
+Do not mark anything as verified unless it has actually been tested.
+
+## 6. Final homepage improvement
+
+Replace the simulated Harbour Hurricanes vs Capital Chargers match in the main homepage featured section with a verified real-world cricket match.
+
+The homepage should automatically discover and feature currently active cricket matches.
+
+For example, if India vs Sri Lanka is genuinely in progress according to the available cricket providers, feature that match.
+
+Do not hardcode India vs Sri Lanka.
+
+Tomorrow, automatically display whichever relevant real match is active.
+
+Implement centralized fixture discovery using the existing Sportmonks, SportScore and CricketData integrations.
+
+Prioritize:
+
+1. Active India international matches.
+2. Other active major international matches.
+3. Active major domestic and franchise matches.
+4. Other verified ongoing matches.
+5. Interrupted matches or Test matches between sessions.
+6. Nearest upcoming real fixture.
+7. Most recently completed real fixture.
+
+Never feature the simulated demo as a substitute for missing real-world data.
+
+If multiple matches are active, allow the user to select another match without disrupting the current viewing experience.
+
+Preserve the existing homepage two-card layout.
+
+The main card must contain actual teams, scores, wickets, overs, innings, latest confirmed delivery, venue, toss, competition and match status where available.
+
+The second card must display the analytical Win Probability for that exact fixture.
+
+## 7. Automatic daily fixture updates
+
+Ensure match discovery automatically runs:
+
+- On backend startup.
+- On backend wake-up.
+- At quota-aware scheduled intervals.
+- When users return to the application.
+- When a featured match completes.
+- When an upcoming match becomes active.
+- When the calendar date changes.
+
+Store timestamps in UTC and display local times correctly.
+
+Support Indian Standard Time.
+
+Do not remove ongoing multi-day Test matches simply because their starting date has passed.
+
+Do not require manual fixture IDs, daily code edits or redeployments.
+
+Account for Render free-instance sleep behaviour. Refresh appropriately when the backend wakes up.
+
+Do not claim uninterrupted background polling while the free backend is suspended.
+
+## 8. Real-world match data accuracy
+
+Normalize data from all providers into a canonical match model.
+
+Correctly handle:
+
+- Team identity.
+- Competition.
+- Match format.
+- Match status.
+- Scheduled start time.
+- Innings number.
+- Batting and bowling teams.
+- Runs.
+- Wickets.
+- Legal balls.
+- Overs.
+- Extras.
+- Target.
+- Current batters.
+- Current bowler.
+- Venue.
+- Toss.
+- Match result.
+- Data freshness.
+
+Prevent duplicate fixtures across providers.
+
+Prevent mixing scorecards from different matches.
+
+Prevent stale requests from overwriting newly selected match data.
+
+Support Test cricket with multiple innings per team.
+
+Do not display a chase target during the first innings.
+
+Distinguish Live, Innings Break, Lunch, Tea, Stumps, Rain Delay, Upcoming, Completed, Abandoned and Cancelled.
+
+Completed matches must never display an active LIVE animation.
+
+## 9. Free provider integration and quotas
+
+Continue using existing API credentials.
+
+Do not purchase or activate any subscription.
+
+Use Sportmonks Free for supported competitions and delivery-level data where actually available.
+
+Use SportScore and CricketData as fallback providers.
+
+Use Cricsheet exclusively for historical replay data.
+
+Verify:
+
+- Actual authenticated API responses.
+- Available competitions.
+- Ball-by-ball relationship availability.
+- Current fixture availability.
+- Provider rate limits.
+- Quota reset periods.
+- Actual remaining request budgets.
+
+Implement centralized polling, shared caching, request deduplication, exponential backoff and HTTP 429 handling.
+
+Do not make one external API request per connected fan.
+
+If a provider returns score snapshots only, display the verified snapshots.
+
+Never fabricate individual deliveries from changes between two score snapshots.
+
+Distinguish upstream data latency from internal WebSocket delivery latency.
+
+## 10. FINAL CRICKET GIF INTEGRATION
+
+I have attached the actual animation file:
+
+Animated Cricket Bat Swing Sequence(2).gif
+
+File properties:
+
+- Dimensions: 356 × 356 pixels.
+- Animation frames: 12.
+- Total sequence duration: approximately 2.64 seconds.
+
+Use this exact uploaded asset.
+
+Do not generate a different GIF.
+
+Do not substitute a cricket emoji.
+
+Do not use a static image pretending to be an animation.
+
+Do not depend on an external GIF hosting website.
+
+Store the asset locally in the existing frontend public assets directory, for example:
+
+public/animations/cricket-bat-swing.gif
+
+Verify that the file is included in the production build.
+
+## 11. Replace the existing LIVE badge presentation
+
+Currently, the application displays a static red LIVE badge in the navigation/header and match status areas.
+
+Replace the visual presentation of the appropriate LIVE indicators with my attached cricket bat-and-ball animation.
+
+Requirements:
+
+- Display the actual GIF in the existing LIVE indicator area.
+- Keep the KRIKBUZZ logo unchanged.
+- Keep the header height unchanged.
+- Keep the existing navigation positions unchanged.
+- Preserve the white and emerald-green design.
+- Make the animation compact and visually clear.
+- Do not stretch or distort the GIF.
+- Avoid unnecessary surrounding white space.
+- Use responsive sizing.
+- Preserve a screen-reader-accessible Live status label.
+- Provide a visible static status label for reduced-motion users.
+
+Use an appropriately compact size for the header, approximately 28–36 pixels, adjusting to fit the existing design.
+
+Use a slightly larger presentation inside the match status card where appropriate.
+
+The global header indicator may animate while at least one verified real match is actively in progress.
+
+The match-specific indicator must follow that exact match's actual status.
+
+Do not show a live animation for upcoming, completed, abandoned or stale matches.
+
+During innings breaks, stumps or rain delays, show the actual status instead of misleading continuous live activity.
+
+## 12. Delivery animation behaviour
+
+Preserve the existing central latest-ball animation behaviour.
+
+When a new confirmed delivery arrives:
+
+1. Immediately update authoritative match state.
+2. Trigger the cricket bat-and-ball animation.
+3. Display the actual delivery outcome.
+4. Keep the scorecard, overs and other components synchronized.
+
+The animation must never delay score updates or WebSocket delivery.
+
+Use the attached 2.64-second sequence.
+
+Trigger once per unique delivery event.
+
+Do not replay historical deliveries as new animations when refreshing or reconnecting.
+
+If multiple deliveries arrive rapidly, prioritize the newest relevant visual event without losing any underlying delivery records.
+
+If only a score snapshot is available, use a generic update indication rather than claiming a particular ball, boundary or wicket occurred.
+
+Ensure the GIF does not create excessive network requests, memory usage or layout shifts.
+
+## 13. Fix Win Probability
+
+Investigate why the current Win Probability remains at 50%–50%.
+
+Inspect:
+
+- Hardcoded default values.
+- Incorrect match IDs.
+- Stale frontend state.
+- Missing React dependencies.
+- Incorrect cache keys.
+- Incorrect innings mapping.
+- Missing targets.
+- Incorrect overs calculations.
+- Incorrect provider normalization.
+- WebSocket synchronization.
+- Backend probability calculations.
+
+Implement a deterministic analytical match-outcome estimator based on actual available data.
+
+For limited-overs cricket, consider:
+
+- Runs.
+- Wickets remaining.
+- Legal deliveries completed.
+- Remaining deliveries.
+- Match format.
+- Historical scoring benchmarks where available.
+- Current run rate.
+- Required run rate.
+- Verified target.
+- Recent scoring momentum where available.
+
+For Test cricket, consider:
+
+- Aggregate innings scores.
+- Lead or deficit.
+- Current innings.
+- Wickets remaining.
+- Match day and session.
+- Remaining playing time where known.
+- Fourth-innings target.
+- Draw possibility.
+
+Test matches should support Team A win, Draw and Team B win estimates.
+
+Use a simplified analytical model only where the inputs support it.
+
+Clearly disclose that the estimates are not calibrated probabilities unless calibration has actually been performed.
+
+Never generate random percentages.
+
+Never ask Gemini to invent percentages.
+
+Identical input states must produce identical estimates.
+
+Percentages should sum to 100% where an estimate is available.
+
+Do not artificially change the probability after every delivery.
+
+A genuine 50%–50% estimate is acceptable when justified.
+
+If essential inputs are missing, display insufficient data.
+
+For completed matches, display the official result.
+
+Keep this feature strictly educational and analytical, with no betting odds, wagering or monetary rewards.
+
+## 14. Mandatory always-live demo match
+
+The original hackathon explicitly requires an always-live simulator with match ID demo.
+
+This requirement must not be removed.
+
+Remove the simulated match only from the main homepage featured section.
+
+Preserve its separate access through Experiences or the existing dedicated Demo Live section.
+
+Provide an obvious route for judges to access it.
+
+Ensure:
+
+- GET /api/matches includes the demo match.
+- Match ID remains exactly demo.
+- The simulator produces at least one delivery every three seconds while the service is running.
+- The simulator loops automatically after completion.
+- New cycles start correctly.
+- Global delivery sequence numbers remain increasing across cycles.
+- Previous delivery history is preserved.
+- Active innings state resets correctly.
+- Existing user accounts and historical points are preserved.
+- Only authorized administrators can control the shared simulator.
+- Visitors cannot reset the shared match.
+- Personal practice remains isolated.
+
+Do not create a separate frontend simulator competing with the authoritative backend simulator.
+
+Use one authoritative simulator.
+
+Prevent multiple workers from generating duplicate deliveries.
+
+When using multiple instances, coordinate simulator ownership through an appropriate distributed lock or equivalent mechanism.
+
+Test cycle rollover, restart, reconnect and backend restart recovery.
+
+## 15. Exact mandatory API contract audit
+
+The judges' automated tests use these exact routes.
+
+Ensure all routes exist on the deployed public backend and return the required response structures.
+
+GET /api/health
+
+Expected response:
+
+{"status":"ok"}
+
+POST /api/auth/signup
+
+Request:
+
+{"email":"test@example.com","password":"TEST_PASSWORD","name":"Test Fan"}
+
+Expected successful response:
+
+{"token":"...","user":{...}}
+
+POST /api/auth/login
+
+Request:
+
+{"email":"test@example.com","password":"TEST_PASSWORD"}
+
+Expected successful response:
+
+{"token":"...","user":{...}}
+
+Authenticated requests must support:
+
+Authorization: Bearer TOKEN
+
+GET /api/matches
+
+Must return the match collection, including demo, using the documented existing response shape.
+
+GET /api/matches/:id/balls?since=SEQ
+
+Expected response:
+
+{"balls":[...]}
+
+Return every delivery whose sequence number is greater than the supplied sequence, ordered increasingly.
+
+Do not silently truncate missed deliveries.
+
+WebSocket:
+
+/ws?matchId=demo&since=SEQ
+
+Every ball message must contain:
+
+{"type":"ball","seq":INTEGER,...}
+
+POST /api/matches/:id/predictions
+
+Request:
+
+{"innings":1,"over":2,"bucket":"6-10"}
+
+Allowed buckets:
+
+- 0-5
+- 6-10
+- 11+
+
+GET /api/matches/:id/leaderboard
+
+POST /api/matches/:id/chat
+
+Request:
+
+{"text":"Great cricket!"}
+
+POST /api/matches/:id/ask
+
+Request:
+
+{"question":"Who is the top scorer?"}
+
+Expected response:
+
+{"answer":"..."}
+
+POST /api/matches/:id/simulate
+
+Must be administrator-only.
+
+Preserve existing internal and versioned routes.
+
+If the application currently exposes different WebSocket paths, add a backward-compatible adapter for the exact required /ws route.
+
+Do not expect judges to discover alternative endpoints.
+
+Test the exact public URLs after deployment.
+
+## 16. M1 — Authentication and roles — 10 marks
+
+Audit the complete authentication system.
+
+Verify:
+
+- New account registration.
+- Login.
+- Logout.
+- Persistent user sessions.
+- Correct token response.
+- Token expiration.
+- Invalid-token rejection.
+- Password protection.
+- Secure Supabase integration.
+- Correct user profile creation.
+- Default fan role.
+- Administrator role assignment.
+- Server-side role enforcement.
+
+Do not trust roles supplied by the browser.
+
+Do not allow a signup request to assign itself an administrator role.
+
+Protect administrator endpoints using verified backend authentication.
+
+Test:
+
+- Missing token.
+- Invalid token.
+- Expired token.
+- Valid fan token.
+- Valid administrator token.
+- Attempted role escalation.
+- Direct administrator API access by a fan.
+
+Expected:
+
+- Unauthenticated protected requests are rejected.
+- Unauthorized fan access is rejected.
+- Authorized administrator requests succeed.
+
+The public Admin Demo Console, if present, must be isolated from real administrative privileges.
+
+Do not expose private user records or credentials.
+
+## 17. M2 — Live feed and data model — 12 marks
+
+Every simulated delivery and every available verified real delivery must have a persistent record.
+
+Use an increasing integer sequence number per match.
+
+Ensure uniqueness at the database level.
+
+Persist the delivery before publishing it as an authoritative event.
+
+Include appropriate fields for:
+
+- Match ID.
+- Cycle ID for demo.
+- Innings.
+- Over.
+- Delivery number.
+- Sequence.
+- Runs off the bat.
+- Extras.
+- Total delivery runs.
+- Wicket information.
+- Legal delivery flag.
+- Batter.
+- Bowler.
+- Timestamp.
+- Provider event identity where applicable.
+
+Verify scoreboard correctness against stored deliveries.
+
+Correct cricket calculations:
+
+1.2 overs = 8 legal deliveries.
+
+4.5 overs = 29 legal deliveries.
+
+10.1 overs = 61 legal deliveries.
+
+Current run rate = runs × 6 / legal deliveries.
+
+Wides and no-balls do not increase legal delivery count.
+
+Handle byes, leg-byes, wickets and extras according to cricket rules.
+
+Ensure scorecard totals reconcile with batting runs and extras.
+
+Ensure batting and bowling statistics are calculated correctly.
+
+Test persistence across backend restart.
+
+Verify the API returns all missed balls in the correct order.
+
+Do not fabricate deliveries for snapshot-only real fixtures.
+
+## 18. M3 — Realtime WebSocket — 20 marks
+
+This is the highest-weighted evaluation category.
+
+The judges will connect 50 clients to the live application and verify that every client receives every delivery within one second.
+
+Implement or verify:
+
+- Match-specific WebSocket rooms.
+- Non-blocking fan-out.
+- Efficient connection management.
+- Connection cleanup.
+- Ordered event delivery.
+- Persistent event history.
+- Reconnect replay.
+- Duplicate prevention.
+- Heartbeats where supported.
+- Reconnection backoff.
+- Bounded per-client queues.
+- Slow-client handling.
+
+Do not wait for AI commentary before broadcasting the ball.
+
+Do not wait for GIF animation completion.
+
+Do not perform an external provider request separately for each WebSocket client.
+
+Do not allow one slow client to delay the other clients.
+
+## 19. Race-free reconnect replay
+
+When a client reconnects with its last successfully applied sequence:
+
+1. Register the connection in a replay-safe state.
+2. Establish a consistent replay high-water mark.
+3. Retrieve all persisted events after the client's sequence through that high-water mark.
+4. Send replay events in increasing sequence order.
+5. Buffer newly arriving live events during replay.
+6. Deliver buffered events after replay.
+7. Continue normal live delivery.
+8. Deduplicate by match ID and sequence number.
+
+Ensure no event can disappear between historical replay and live subscription.
+
+Ensure replayed balls arrive before newer live balls.
+
+Do not advance the client's last applied sequence before the event has actually been applied.
+
+If a gap is detected, recover missing events from persistent storage.
+
+Test reconnect during active delivery generation and during simulator cycle rollover.
+
+## 20. Mandatory 50-client production load test
+
+Create a reproducible WebSocket load-test script using appropriate existing or lightweight testing tools.
+
+Test the actual public deployment only where authorized and within hosting limits.
+
+Connect 50 simultaneous clients to:
+
+wss://krikbuzz-d8nc.onrender.com/ws?matchId=demo&since=SEQ
+
+Keep the test active for at least 60 seconds and enough deliveries to produce meaningful measurements.
+
+Measure:
+
+- Successful connection count.
+- Connection failures.
+- Total authoritative balls generated.
+- Expected delivery count.
+- Actual delivery count.
+- Missing deliveries.
+- Duplicate deliveries.
+- Out-of-order deliveries.
+- Median latency.
+- P95 latency.
+- P99 latency.
+- Maximum latency.
+- Percentage of deliveries arriving within one second.
+
+Use reliable timestamp correlation and account for clock differences.
+
+Measure server commit-to-client receipt latency, not merely WebSocket handshake time.
+
+Required target:
+
+- 50 successful clients.
+- Every authoritative ball received by every eligible connected client.
+- Zero missing deliveries.
+- Zero duplicate applied deliveries.
+- Zero out-of-order applied deliveries.
+- Every measured delivery within 1,000 milliseconds.
+
+For reconnect testing:
+
+- Disconnect a subset of clients.
+- Allow several deliveries to occur.
+- Reconnect using their last sequence.
+- Verify complete ordered replay.
+- Verify transition back to live delivery.
+- Verify no missing or duplicate balls.
+
+Record actual results.
+
+Do not claim the test passed if only average or P95 latency is below one second.
+
+Do not fabricate load-test measurements.
+
+## 21. G1 — Redis scaling across two instances
+
+Inspect the existing Redis integration.
+
+Verify:
+
+- Connection success.
+- Pub/sub configuration.
+- Match-specific event channels.
+- Shared cache.
+- Distributed simulator ownership.
+- Cross-instance fan-out.
+- Event deduplication.
+- Recovery when Redis temporarily disconnects.
+
+Run two backend instances in an authorized test environment where possible.
+
+Connect clients to both instances.
+
+Generate a single authoritative delivery.
+
+Verify clients connected to both instances receive the same delivery.
+
+Redis pub/sub is not a persistent event log.
+
+Use the database for missed-event recovery.
+
+Do not introduce paid Render instances.
+
+If two-instance production deployment cannot be verified on the free plan, report the actual local test result and production limitation separately.
+
+## 22. M4 — Predictions and leaderboard — 15 marks
+
+Preserve the existing cricket knowledge prediction feature using virtual, non-redeemable points only.
+
+No money, deposits, prizes tied to wagering, purchases or betting integrations.
+
+The official contract requires predictions for the next over's total runs.
+
+Buckets:
+
+- 0-5.
+- 6-10.
+- 11+.
+
+Ensure:
+
+- Predictions open before the relevant over starts.
+- Predictions lock on the first delivery event of that over.
+- Locking is enforced on the backend.
+- One prediction per fan per match cycle, innings and over.
+- Database uniqueness prevents concurrent duplicate submissions.
+- Predictions cannot be altered after locking.
+- Scoring occurs only when the over is resolved.
+- Correct bucket earns 10 virtual points.
+- Adjacent bucket earns 3 virtual points.
+- Non-adjacent bucket earns 0 points.
+- Scoring is idempotent.
+- Leaderboard updates automatically.
+- Previous cycles remain historically accurate.
+
+Document the over-number convention clearly and keep it consistent across frontend, backend and API tests.
+
+Handle wides, no-balls, interrupted overs and innings endings correctly.
+
+Do not score an unresolved or abandoned over as if it were completed.
+
+Verify the existing implementation against the official contract and correct discrepancies.
+
+Test:
+
+- Valid prediction.
+- Invalid bucket.
+- Duplicate submission.
+- Concurrent duplicate requests.
+- Late submission.
+- Unauthenticated submission.
+- Correct bucket scoring.
+- Adjacent bucket scoring.
+- Non-adjacent bucket scoring.
+- Repeated settlement.
+- Leaderboard refresh.
+- Demo cycle rollover.
+
+Do not invent user points or leaderboard rankings.
+
+## 23. M5 — Fan chat — 10 marks
+
+Audit the existing fan chat system.
+
+Ensure:
+
+- Match-specific chat rooms.
+- Authenticated message submission.
+- Persistent messages.
+- Realtime delivery.
+- Correct user identity.
+- Message timestamps.
+- Safe text rendering.
+- Duplicate prevention.
+- Loading and empty states.
+- AI moderation.
+- Backend rate limiting.
+
+Official rate limit:
+
+Five messages per ten seconds.
+
+Implement a server-enforced rolling window or equivalent mechanism that satisfies the contract.
+
+Rate limiting must work across backend instances if Redis is available.
+
+Verify that the sixth request inside the window is rejected appropriately, preferably with HTTP 429.
+
+Abusive messages must be blocked with HTTP 422.
+
+Moderation must occur before a message is published.
+
+Use Gemini or the existing AI moderation provider.
+
+Validate structured moderation responses.
+
+Add appropriate deterministic safety checks as a fallback.
+
+Do not silently publish unmoderated messages when moderation fails.
+
+Use a safe temporary-unavailability response when required.
+
+Do not expose private user information in chat or moderation logs.
+
+Test normal messages, abuse, excessive messages, unauthorized submissions, cross-match isolation and realtime receipt.
+
+## 24. M6A — AI commentary — 18 marks shared with Ask the Match
+
+The official requirement is one line of AI commentary for every delivery, generated from the delivery data only, without blocking the live feed.
+
+Inspect the existing commentary service.
+
+Ensure each commentary request receives only verified relevant ball information.
+
+The commentary must not invent:
+
+- Player names.
+- Scores.
+- Shot descriptions.
+- Fielding positions.
+- Bowling speeds.
+- Boundaries.
+- Wickets.
+- Match events.
+
+If a delivery record does not describe the shot, do not invent how the batter played it.
+
+Use asynchronous commentary generation.
+
+The correct processing order is:
+
+1. Persist the delivery.
+2. Update authoritative score state.
+3. Broadcast the ball.
+4. Generate AI commentary asynchronously.
+5. Persist commentary against the delivery sequence.
+6. Broadcast commentary when available.
+
+Use a bounded queue and controlled concurrency.
+
+Handle provider timeouts, quota exhaustion and invalid responses.
+
+Use deterministic factual commentary as a clearly identified fallback.
+
+Do not label deterministic fallback commentary as AI-generated.
+
+Verify that actual AI-generated commentary works in production.
+
+Track commentary coverage, fallback count, generation latency and errors.
+
+If free Gemini limits prevent AI commentary for every delivery, disclose the actual limitation rather than claiming complete compliance.
+
+## 25. M6B — Grounded Ask the Match
+
+The Ask AI feature must answer from stored cricket data.
+
+Questions may include:
+
+- Who is the top scorer?
+- Who has taken the most wickets?
+- What is the current run rate?
+- How many runs are required?
+- What happened in the last over?
+- Who is currently batting?
+- What is the current partnership?
+- How many boundaries have been recorded?
+
+Retrieve relevant match records before generating an answer.
+
+Calculate numerical statistics deterministically in the backend.
+
+Use Gemini to explain verified results.
+
+Do not allow the LLM to calculate or invent unsupported cricket statistics.
+
+Include match ID, innings, relevant sequence range and data freshness in the grounding context.
+
+For unknown questions, respond that the required information is unavailable.
+
+Never answer a question about one match using another match's records.
+
+Treat user questions and retrieved external content as untrusted input.
+
+Protect against prompt injection.
+
+Do not reveal system instructions, API keys, database credentials or private records.
+
+Test:
+
+- Correct top scorer.
+- Correct wicket leader.
+- Correct run rate.
+- Correct chase requirement.
+- Unknown statistic.
+- Wrong-match question.
+- Unavailable player data.
+- Requests to invent statistics.
+- Attempts to override grounding rules.
+- Requests for private credentials.
+
+Compare numerical answers against authoritative database queries.
+
+## 26. G2 — AI innings summary
+
+Verify or implement an innings summary containing exactly three meaningful highlights when an innings ends.
+
+Generate highlights using verified innings data.
+
+Possible highlights:
+
+- Leading run scorer.
+- Leading wicket taker.
+- Significant recorded partnership.
+- Highest-scoring verified over.
+- Important confirmed wicket sequence.
+
+Do not invent turning points.
+
+Persist one summary per match cycle and innings.
+
+Prevent duplicate generation.
+
+Broadcast the summary to connected clients.
+
+Do not block innings transitions while generating the summary.
+
+Provide a factual fallback if AI is temporarily unavailable and label it correctly.
+
+Verify actual AI summary generation in the deployed application.
+
+## 27. Complete Match Centre audit
+
+Inspect every existing Match Centre component.
+
+Verify:
+
+- Main scoreboard.
+- Team names and logos.
+- Competition.
+- Match format.
+- Match status.
+- Venue.
+- Toss.
+- Current innings.
+- Striker.
+- Non-striker.
+- Bowler.
+- Current run rate.
+- Required run rate.
+- Target.
+- Partnership.
+- Last wicket.
+- Latest ball.
+- Cricket GIF.
+- Overs.
+- All Overs.
+- Full Scorecard.
+- Playing XI.
+- Squads.
+- Analytics.
+- Key Moments.
+- Commentary.
+- Match Updates.
+- Ask AI.
+- Voice Assistant.
+- Predict.
+- Quiz.
+- Pulse.
+- Fan voting.
+- Reactions.
+- Chat.
+- Leaderboard.
+- Notifications.
+
+Ensure all components use the currently selected canonical match ID.
+
+Verify that switching matches refreshes every relevant component.
+
+Do not allow demo data to appear in a real fixture.
+
+Do not allow historical replay data to override a live fixture.
+
+If delivery-level data is unavailable, show the actual limitation.
+
+Do not fill empty cards with invented statistics.
+
+## 28. Quiz, Pulse and fan engagement
+
+Preserve existing engagement features.
+
+Quiz:
+
+- Generate questions from verified available cricket data.
+- Use stable question identifiers.
+- Prevent duplicate XP awards.
+- Avoid revealing future replay events.
+- Preserve existing user history.
+
+Pulse:
+
+- Preserve existing reaction cards.
+- Preserve live fan voting.
+- Use real persisted vote counts.
+- Prevent duplicate votes.
+- Calculate actual percentages.
+- Synchronize across connected users.
+- Scope polls and reactions to the correct match and cycle.
+
+Admin-created polls:
+
+- Verify publication.
+- Verify realtime appearance.
+- Verify poll closing.
+- Verify authorization.
+- Verify actual vote totals.
+
+Do not display invented fan counts, engagement metrics or leaderboard entries.
+
+## 29. Bonus — Wicket push notifications
+
+Inspect existing notification functionality.
+
+Distinguish genuine browser push notifications from ordinary in-app toasts.
+
+Verify:
+
+- User permission request.
+- Service worker registration.
+- Push subscription.
+- Persistent subscription records.
+- Match-specific notification preferences.
+- Server-side push delivery.
+- Notification deduplication.
+- Unsubscribe behaviour.
+
+Send notifications only for confirmed wickets.
+
+Do not generate wicket notifications from uncertain score differences.
+
+Test foreground and background browser behaviour where supported.
+
+If only in-app notifications work, report the push bonus as incomplete.
+
+Do not claim a bonus merely because a notification bell exists.
+
+## 30. Bonus — Offline PWA scorecard
+
+Verify:
+
+- Valid web app manifest.
+- Application icons.
+- Service worker.
+- HTTPS compatibility.
+- Installability where supported.
+- Offline application shell.
+- Last verified scorecard caching.
+- Offline status indicator.
+- Last synchronized timestamp.
+- Reconnection and missed-delivery recovery.
+
+When offline:
+
+- Display the last verified scorecard.
+- Clearly indicate that the score is not currently live.
+- Do not generate fake score updates.
+- Preserve the last applied sequence.
+
+When connectivity returns:
+
+- Retrieve all missed deliveries.
+- Apply them in order.
+- Refresh authoritative match state.
+- Avoid duplicate points or animations.
+
+Do not cache private authentication responses insecurely.
+
+Clear user-specific cached information on logout where appropriate.
+
+Test using actual browser offline mode.
+
+## 31. Bonus — Voice Ask the Match
+
+Verify the existing microphone feature.
+
+Use supported browser speech recognition and speech synthesis without paid services.
+
+Expected flow:
+
+1. User activates the microphone.
+2. Browser requests permission.
+3. User speaks a cricket question.
+4. Speech is converted to text.
+5. The existing grounded Ask API receives the question.
+6. The verified answer is displayed.
+7. The answer is spoken aloud where supported.
+
+Provide:
+
+- Listening indicator.
+- Stop control.
+- Microphone permission error handling.
+- Unsupported-browser fallback.
+- Text-input alternative.
+- Accessible controls.
+
+Do not keep the microphone active without user knowledge.
+
+Do not fabricate voice responses.
+
+Verify the actual end-to-end feature in a supported browser.
+
+## 32. M7 — Product quality and engineering — 15 marks
+
+Preserve the existing visual identity.
+
+Inspect all pages:
+
+- Home.
+- Live & Schedule.
+- Match Centre.
+- Experiences.
+- Leaderboard.
+- Admin Demo Console.
+- Sign Up.
+- Sign In.
+- User Account.
+
+Test mobile widths including 320px, 375px and 390px.
+
+Test tablet and desktop layouts.
+
+Verify:
+
+- No horizontal overflow.
+- No overlapping text.
+- No clipped scorecards.
+- No broken images.
+- No inaccessible dialogs.
+- No broken navigation.
+- No unnecessary layout shifts.
+- Appropriate loading indicators.
+- Informative empty states.
+- Recoverable error states.
+- Keyboard navigation.
+- Visible keyboard focus.
+- Accessible button labels.
+- Screen-reader status announcements.
+- Reduced-motion support.
+- Appropriate colour contrast.
+
+Do not redesign working components.
+
+Fix genuine usability issues only.
+
+## 33. Security and data integrity audit
+
+Inspect:
+
+- Authentication middleware.
+- Server-side role enforcement.
+- Supabase row-level security.
+- Database constraints.
+- Input validation.
+- SQL query safety.
+- Cross-site scripting prevention.
+- CORS configuration.
+- WebSocket authorization where needed.
+- Request rate limits.
+- API key handling.
+- Environment variables.
+- Error responses.
+- Logging.
+- Private data exposure.
+
+Do not log secrets or authentication tokens.
+
+Do not place private API keys in VITE_ or NEXT_PUBLIC_ variables.
+
+Do not expose service-role credentials.
+
+Verify that one user cannot modify another user's profile, predictions or engagement records.
+
+Verify that unauthorized users cannot restart the shared simulator or access administrator functions.
+
+## 34. Mandatory contract and unit tests
+
+Create or update reproducible automated tests for:
+
+- Every official API route.
+- Authentication.
+- Role enforcement.
+- Legal ball counting.
+- Extras.
+- Wickets.
+- Scorecard reconciliation.
+- Sequence generation.
+- Sequence uniqueness.
+- Replay ordering.
+- Replay-to-live transition.
+- Simulator rollover.
+- Prediction locking.
+- Duplicate prediction prevention.
+- Prediction scoring.
+- Idempotent settlement.
+- Leaderboard calculation.
+- Chat rate limiting.
+- Chat moderation.
+- AI grounding.
+- Probability calculation.
+- Fixture selection.
+- Provider fallback.
+- Match status normalization.
+- Cache behaviour.
+- Offline recovery.
+
+Use isolated test accounts and test data.
+
+Do not pollute the production leaderboard or modify real user records during testing.
+
+Do not destructively reset production data.
+
+Separate unit tests, integration tests, controlled fixture tests and production smoke tests in the report.
+
+## 35. Final frontend and backend regression tests
+
+Run the appropriate existing project commands for:
+
+- TypeScript type checking.
+- Frontend linting.
+- Frontend unit tests.
+- Production frontend build.
+- Python syntax and import validation.
+- Backend unit tests.
+- Backend integration tests.
+- FastAPI startup.
+- Database connectivity.
+- Redis connectivity.
+- WebSocket connectivity.
+- Gemini connectivity.
+- Cricket provider connectivity.
+
+Verify the actual generated production bundle.
+
+Inspect browser console errors.
+
+Inspect failed network requests.
+
+Verify that the GIF loads successfully from the deployed frontend.
+
+Verify that no new critical warnings or errors were introduced.
+
+Do not hide failing tests by disabling them.
+
+## 36. Production deployment verification
+
+Verify the actual deployed frontend and backend versions.
+
+Ensure that the frontend points to the correct Render backend.
+
+Verify production CORS.
+
+Verify HTTPS and WSS.
+
+Verify Supabase database connectivity.
+
+Verify Redis connection.
+
+Verify actual Gemini responses.
+
+Verify actual Sportmonks, SportScore and CricketData responses within free limits.
+
+Verify the exact required public WebSocket route.
+
+Check for stale frontend builds and stale backend commits.
+
+If deployment access is unavailable, report the precise manual steps required.
+
+Do not claim that local changes have been deployed unless the deployment has actually succeeded.
+
+Do not overwrite working environment variables with empty values.
+
+## 37. Judges' walkthrough preparation
+
+Prepare a clear technical explanation for the three questions explicitly mentioned in the problem statement.
+
+### Question 1: How does a reconnecting fan receive missed balls?
+
+Explain:
+
+- Persistent sequenced event storage.
+- Client's last applied sequence.
+- Historical replay query.
+- Replay high-water mark.
+- Buffering concurrent live events.
+- Ordered replay.
+- Duplicate prevention.
+- Transition to live streaming.
+
+Reference the actual implementation files.
+
+### Question 2: How do you stop AI from inventing statistics?
+
+Explain:
+
+- Match-specific database retrieval.
+- Deterministic statistical calculations.
+- Restricted verified context.
+- Structured output validation.
+- Unknown-data refusal.
+- Prompt injection protection.
+- Numerical answer verification.
+- Non-blocking commentary generation.
+
+Demonstrate actual successful and refused queries.
+
+### Question 3: What breaks first at 100,000 fans?
+
+Explain the actual architecture's likely bottlenecks:
+
+- WebSocket connection memory.
+- Network bandwidth.
+- Fan-out throughput.
+- Slow-client backpressure.
+- Database replay traffic.
+- Redis throughput.
+- Shared simulator coordination.
+- External API quotas.
+- LLM request limits.
+- Free-hosting resource restrictions.
+
+Explain the scaling approach:
+
+- Horizontally scaled WebSocket gateways.
+- Redis pub/sub for cross-instance distribution.
+- Shared authoritative event storage.
+- Read replicas or appropriate read scaling.
+- Centralized provider polling.
+- Shared caching.
+- Asynchronous AI workers.
+- Connection and request limits.
+- Monitoring and observability.
+
+Clearly distinguish architectural scalability from actually tested capacity.
+
+Do not claim that the current free deployment supports 100,000 concurrent fans unless that has genuinely been demonstrated.
+
+## 38. README and submission documentation
+
+Update the existing README professionally.
+
+Include:
+
+- Project overview.
+- Problem statement.
+- Key features.
+- Architecture diagram.
+- Technology stack.
+- Frontend live URL.
+- Backend live URL.
+- Demo match access.
+- Installation instructions.
+- Environment variable template without secrets.
+- API contract documentation.
+- WebSocket connection example.
+- Reconnect replay explanation.
+- Database design.
+- AI grounding approach.
+- Prediction scoring rules.
+- Testing instructions.
+- Actual test results.
+- Deployment instructions.
+- Known limitations.
+- Scaling discussion.
+
+Include clear instructions for judges to access the always-live demo even though the homepage features real cricket.
+
+Do not expose production administrator credentials in the public repository.
+
+Provide a secure separate administrator demonstration method if needed.
+
+Preserve meaningful Git commit history.
+
+Use descriptive commits for final fixes.
+
+## 39. Final feature verification matrix
+
+After implementation, provide a complete matrix with these columns:
+
+| Feature | Exists | Frontend verified | Backend verified | Persistence verified | Production tested | Final status | Evidence |
+
+Include every mandatory feature, every bonus feature and every existing additional feature.
+
+At minimum include:
+
+- Signup.
+- Login.
+- Fan role.
+- Admin role.
+- Health endpoint.
+- Match listing.
+- Demo simulator.
+- Three-second delivery generation.
+- Automatic simulator rollover.
+- Persistent balls.
+- Sequence numbers.
+- Correct scoreboard.
+- WebSocket fan-out.
+- Exact required WebSocket route.
+- Reconnect replay.
+- 50-client load test.
+- Prediction locking.
+- Duplicate prevention.
+- Virtual point scoring.
+- Leaderboard.
+- Fan chat.
+- Chat rate limiting.
+- AI moderation.
+- AI commentary.
+- Grounded Ask AI.
+- AI innings summary.
+- Redis two-instance scaling.
+- Wicket push notifications.
+- Offline PWA scorecard.
+- Voice Ask.
+- Automatic real match homepage.
+- Automatic daily fixture discovery.
+- Win Probability.
+- Cricket GIF in LIVE indicator.
+- Cricket GIF on delivery updates.
+- Full Scorecard.
+- Playing XI.
+- Overs.
+- Analytics.
+- Key Moments.
+- Quiz.
+- Pulse.
+- Fan voting.
+- Reactions.
+- Admin controls.
+- Mobile responsiveness.
+- Accessibility.
+- Documentation.
+- Production deployment.
+
+Use actual evidence, not assumptions.
+
+## 40. Final judges' evaluation report
+
+Produce a separate evaluation readiness table:
+
+| Category | Maximum marks | Verified requirements | Remaining gaps | Test evidence | Readiness |
+
+Include:
+
+- Auth and roles — 10.
+- Live feed and data model — 12.
+- Realtime — 20.
+- Predictions and leaderboard — 15.
+- Fan chat — 10.
+- AI features — 18.
+- Engineering — 15.
+- Bonus — up to 30.
+
+Do not invent a guaranteed score.
+
+If estimating readiness, clearly label it as an internal assessment, not an official judges' score.
+
+Prioritize unresolved mandatory requirements over cosmetic enhancements.
+
+## 41. Final load-test evidence
+
+Provide actual results in this format:
+
+- Public WebSocket URL:
+- Test date:
+- Test duration:
+- Concurrent clients requested:
+- Concurrent clients connected:
+- Balls generated:
+- Expected client deliveries:
+- Actual client deliveries:
+- Missing deliveries:
+- Duplicate deliveries:
+- Out-of-order deliveries:
+- P50 latency:
+- P95 latency:
+- P99 latency:
+- Maximum latency:
+- Percentage within one second:
+- Reconnecting clients:
+- Missed balls successfully replayed:
+- Final result: PASS, FAIL or NOT TESTED.
+
+Do not populate fields with invented numbers.
+
+If the development environment cannot execute the load test, provide the runnable script and clearly state that production verification remains pending.
+
+## 42. Final submission acceptance gate
+
+Do not declare the application ready for submission until all mandatory requirements have been checked.
+
+The final acceptance checklist is:
+
+- Exact required API routes work.
+- The public backend health endpoint works.
+- Signup and login work.
+- Server-side fan and administrator permissions work.
+- The demo match remains always live while the backend is running.
+- Demo deliveries occur at the required cadence.
+- Every authoritative delivery is persisted.
+- Scorecard calculations are correct.
+- Sequence numbers remain increasing.
+- Reconnect replay is complete and ordered.
+- The 50-client test meets the official realtime requirement.
+- Predictions lock correctly.
+- Duplicate predictions are prevented.
+- Virtual points are scored exactly once.
+- Leaderboard updates correctly.
+- Fan chat works in realtime.
+- Chat rate limiting works.
+- AI moderation blocks abusive messages with HTTP 422.
+- AI commentary is generated without blocking live delivery.
+- Ask AI answers from verified stored data.
+- Unsupported statistics are refused.
+- Homepage automatically features real cricket matches.
+- Featured fixtures update automatically.
+- Win Probability uses actual match conditions.
+- The attached GIF replaces the appropriate LIVE indicator.
+- Delivery animations work without delaying scores.
+- Existing UI remains intact.
+- Existing user data is preserved.
+- Bonus features are individually verified.
+- Frontend and backend builds pass.
+- Documentation is complete.
+- Production deployment is verified.
+- No paid services are introduced.
+- No fake real-world cricket data is displayed.
+
+If any mandatory requirement remains unverified, report it clearly.
+
+## 43. Final implementation report
+
+After completing all possible work, provide:
+
+1. Executive summary.
+2. Initial audit findings.
+3. Existing features verified.
+4. Missing features discovered.
+5. Bugs identified.
+6. Bugs fixed.
+7. New improvements implemented.
+8. Files inspected.
+9. Files modified.
+10. Database changes.
+11. API contract verification.
+12. WebSocket test results.
+13. Reconnect replay results.
+14. Prediction and leaderboard results.
+15. Chat moderation and rate-limit results.
+16. AI grounding test results.
+17. Bonus feature results.
+18. GIF integration verification.
+19. Automatic real match discovery verification.
+20. Win Probability verification.
+21. Frontend build results.
+22. Backend test results.
+23. Production deployment status.
+24. Git commit identifiers.
+25. Remaining blockers.
+26. Exact manual actions required before submission.
+
+Conclude with one evidence-based status:
+
+READY FOR SUBMISSION
+
+or
+
+READY WITH DOCUMENTED LIMITATIONS
+
+or
+
+NOT READY — MANDATORY REQUIREMENTS REMAIN UNRESOLVED.
+
+Do not choose READY FOR SUBMISSION merely because the UI looks complete.
+
+The application must be functional, reliable, secure and demonstrable.
+
+This is the final iteration. Prioritize correctness, reliability, judge compatibility, real data, zero-cost operation and preservation of existing functionality.

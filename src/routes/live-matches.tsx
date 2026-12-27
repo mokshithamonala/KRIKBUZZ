@@ -182,8 +182,8 @@ function LiveMatchesPage() {
             Live Scores & Schedule
           </h1>
           <p className="mt-1 text-sm text-[#68756F]">
-            Follow the live Demo Premier League fixture, inspect the Dec 2026 – Jan 2027 schedule,
-            and explore series.
+            Follow verified real-world live matches, browse the Dec 2026 – Jan 2027 cricket
+            schedule, and explore series.
           </p>
         </div>
         <span className="rounded-full border border-[#E1E7E3] bg-[#F4F7F5] px-3 py-1 text-xs font-semibold text-[#173D32]">
@@ -229,113 +229,6 @@ function LiveMatchesPage() {
       {/* TAB: LIVE SCORES */}
       {activeTab === "live" && (
         <div className="space-y-6">
-          {/* Primary Demo Live Match Card */}
-          <div className="overflow-hidden rounded-2xl border border-[#E1E7E3] bg-white shadow-[var(--shadow-card)]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E1E7E3] bg-[#F4F7F5] px-5 py-2.5 text-xs">
-              <div className="flex items-center gap-2.5">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#087F5B]/12 px-2.5 py-0.5 font-bold text-[#087F5B]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#C83C49] animate-pulse" />
-                  {matchState.status === "COMPLETED" ? "Completed · Restarting" : "Simulated Live"}
-                </span>
-                <span className="font-medium text-[#68756F]">
-                  Demo Premier League · Match 24 · T20
-                </span>
-              </div>
-              <span className="text-[#68756F]">Skyline Oval (Demo Venue)</span>
-            </div>
-
-            <div className="grid gap-6 p-6 md:grid-cols-[1fr_auto] md:items-center">
-              <div className="space-y-3.5">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <TeamCrest code="HBH" size={40} />
-                    <div>
-                      <div className="text-base font-bold text-[#18231F]">Harbour Hurricanes</div>
-                      <div className="text-xs text-[#68756F]">
-                        {matchState.battingTeam === "HBH" ? "Batting" : "1st Innings complete"}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right tabular-nums">
-                    <span className="font-display text-3xl font-extrabold text-[#18231F]">
-                      {isMasked ? (
-                        "—"
-                      ) : matchState.battingTeam === "HBH" ? (
-                        <>
-                          <AnimatedNumber value={matchState.totalRuns} />/{matchState.wickets}
-                        </>
-                      ) : (
-                        hbhScore
-                      )}
-                    </span>
-                    <span className="ml-2 text-xs font-medium text-[#68756F]">
-                      {isMasked ? "" : `(${hbhOvers} ov)`}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <TeamCrest code="CPC" size={40} />
-                    <div>
-                      <div className="text-base font-bold text-[#18231F]">Capital Chargers</div>
-                      <div className="text-xs text-[#68756F]">
-                        {matchState.battingTeam === "CPC" ? "Chasing" : "Yet to bat"}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right tabular-nums">
-                    <span className="font-display text-3xl font-extrabold text-[#18231F]">
-                      {isMasked ? (
-                        "—"
-                      ) : matchState.battingTeam === "CPC" ? (
-                        <>
-                          <AnimatedNumber value={matchState.totalRuns} />/{matchState.wickets}
-                        </>
-                      ) : (
-                        cpcScore
-                      )}
-                    </span>
-                    <span className="ml-2 text-xs font-medium text-[#68756F]">
-                      {isMasked
-                        ? ""
-                        : matchState.battingTeam === "CPC"
-                          ? `(${cpcOvers} ov)`
-                          : "Yet to bat"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex flex-col items-start gap-2.5 md:items-end">
-                {isMasked ? (
-                  <button
-                    type="button"
-                    onClick={() => revealMatch("demo")}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#A57E12] hover:underline"
-                  >
-                    <Shield className="size-3.5" />
-                    Reveal protected score
-                  </button>
-                ) : (
-                  <p className="text-xs font-semibold text-[#087F5B]">
-                    {finalResult ??
-                      (matchState.target !== null
-                        ? `Target ${matchState.target} · Need ${Math.max(0, matchState.target - matchState.totalRuns)} off ${Math.max(0, matchState.maxOvers * 6 - matchState.legalBalls)} balls`
-                        : matchState.events.length === 0
-                          ? "HBH won the toss and elected to bat first"
-                          : `Auto-progressing every 3s · Innings ${matchState.innings}`)}
-                  </p>
-                )}
-                <Button asChild className="bg-[#087F5B] text-white hover:bg-[#173D32]">
-                  <Link to="/match-centre/$matchId" params={{ matchId: "demo" }}>
-                    Open Match Centre <ArrowRight className="size-4" />
-                  </Link>
-                </Button>
-              </div>
-            </div>
-          </div>
-
           {/* External Live Cricket Provider Status */}
           <div className="rounded-2xl border border-[#E1E7E3] bg-white p-6 shadow-[var(--shadow-card)]">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -450,6 +343,21 @@ function LiveMatchesPage() {
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Isolated Judge Simulator Link (strictly separated from real match listings) */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[#E1E7E3] bg-[#F4F7F5] px-5 py-3.5 text-xs">
+            <span className="text-[#68756F]">
+              Looking for the isolated always-live simulator (Match ID:{" "}
+              <code className="font-mono font-bold text-[#173D32]">demo</code>)?
+            </span>
+            <Link
+              to="/match-centre"
+              search={{ mode: "demo", tab: "live" }}
+              className="inline-flex items-center gap-1 font-bold text-[#087F5B] hover:underline"
+            >
+              Open Judge Simulator <ArrowRight className="size-3.5" />
+            </Link>
           </div>
         </div>
       )}
@@ -634,23 +542,6 @@ function LiveMatchesPage() {
       {/* TAB: RESULTS */}
       {activeTab === "results" && (
         <div className="space-y-4">
-          {finalResult ? (
-            <div className="rounded-2xl border border-[#087F5B]/30 bg-white p-6 shadow-[var(--shadow-card)]">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#087F5B]">
-                Completed Demo Result
-              </div>
-              <h3 className="mt-1 text-lg font-extrabold text-[#18231F]">
-                Harbour Hurricanes vs Capital Chargers · Match 24
-              </h3>
-              <p className="mt-1 text-sm font-semibold text-[#173D32]">{finalResult}</p>
-              <Button asChild size="sm" className="mt-4 bg-[#087F5B] text-white hover:bg-[#173D32]">
-                <Link to="/match-centre/$matchId" params={{ matchId: "demo" }}>
-                  View Full Scorecard
-                </Link>
-              </Button>
-            </div>
-          ) : null}
-
           {(liveFeed?.matches ?? []).some((m) => m.normalized_status === "Completed") ? (
             <div className="grid gap-4 md:grid-cols-2">
               {(liveFeed?.matches ?? [])
@@ -692,12 +583,12 @@ function LiveMatchesPage() {
                   </Link>
                 ))}
             </div>
-          ) : !finalResult ? (
+          ) : (
             <div className="rounded-2xl border border-[#E1E7E3] bg-white p-10 text-center shadow-[var(--shadow-card)]">
               <Trophy className="mx-auto size-8 text-[#D4A72C]" />
               <h3 className="mt-3 text-base font-bold text-[#18231F]">No completed results yet</h3>
               <p className="mt-1 max-w-md mx-auto text-xs text-[#68756F]">
-                Completed fixtures appear here as soon as verified match results arrive.
+                Completed real-world fixtures appear here as soon as verified match results arrive.
               </p>
               <Button
                 variant="outline"
@@ -705,30 +596,16 @@ function LiveMatchesPage() {
                 className="mt-4"
                 onClick={() => setActiveTab("live")}
               >
-                Watch Simulated Live
+                Browse Live Scores
               </Button>
             </div>
-          ) : null}
+          )}
         </div>
       )}
 
       {/* TAB: SERIES */}
       {activeTab === "series" && (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl border border-[#087F5B]/30 bg-white p-5 shadow-[var(--shadow-card)]">
-            <span className="rounded-full bg-[#087F5B]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#087F5B]">
-              Demo Series · T20
-            </span>
-            <h3 className="mt-2.5 text-base font-bold text-[#18231F]">Demo Premier League</h3>
-            <p className="mt-1 text-xs text-[#68756F]">
-              Live simulated Match 24 (HBH vs CPC) at Skyline Oval.
-            </p>
-            <Button asChild size="sm" className="mt-4 bg-[#087F5B] text-white hover:bg-[#173D32]">
-              <Link to="/match-centre/$matchId" params={{ matchId: "demo" }}>
-                Open Live Match
-              </Link>
-            </Button>
-          </div>
           {seriesSummaries.map((s) => (
             <div
               key={s.series}

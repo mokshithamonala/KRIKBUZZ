@@ -455,7 +455,108 @@ class UnifiedCricketDataService {
       (raw.balls?.length ?? 0) === (previous?.detail.deliveries.length ?? 0);
     const correctionCount = (previous?.correctionCount ?? 0) + (isCorrection ? 1 : 0);
 
-    const detail = buildSportmonksMatchDetail(raw, fetchedAt, correctionCount);
+    const rawDetail = buildSportmonksMatchDetail(raw, fetchedAt, correctionCount);
+    let detail: RealMatchDetail = rawDetail;
+
+    // 1. Preserve previously verified deliveries across stumps, breaks, or transient omissions
+    const prevDeliveries = previous?.detail.deliveries ?? [];
+    if (prevDeliveries.length > 0 && rawDetail.deliveries.length < prevDeliveries.length) {
+      const mergedById = new Map<string, RealDeliveryEvent>();
+      for (const d of prevDeliveries) mergedById.set(d.deliveryId, d);
+      for (const d of rawDetail.deliveries) mergedById.set(d.deliveryId, d);
+      const mergedDeliveries = [...mergedById.values()]
+        .sort(
+          (a, b) =>
+            a.innings - b.innings ||
+            a.over - b.over ||
+            a.deliveryIndexInOver - b.deliveryIndexInOver,
+        )
+        .map((d, idx) => ({ ...d, seq: idx + 1 }));
+      detail = {
+        ...rawDetail,
+        match: { ...rawDetail.match, hasBallByBall: mergedDeliveries.length > 0 },
+        deliveries: mergedDeliveries,
+        overSummaries:
+          rawDetail.overSummaries.length >= (previous?.detail.overSummaries.length ?? 0)
+            ? rawDetail.overSummaries
+            : (previous?.detail.overSummaries ?? []),
+        worm: rawDetail.worm.length > 0 ? rawDetail.worm : (previous?.detail.worm ?? []),
+        manhattan:
+          rawDetail.manhattan.length > 0 ? rawDetail.manhattan : (previous?.detail.manhattan ?? []),
+        fieldAvailability: {
+          ...rawDetail.fieldAvailability,
+          ballByBall: mergedDeliveries.length > 0,
+        },
+        lastSeq: mergedDeliveries[mergedDeliveries.length - 1]?.seq ?? rawDetail.lastSeq,
+      };
+    }
+
+    // 2. Cross-provider delivery fallback: if Sportmonks returned scores-only (0 balls),
+    // check SportScore for the exact same team-pair + day (or live status) match and attach
+    // only verified real deliveries (never fabricate or mix incompatible histories).
+    if (detail.deliveries.length === 0) {
+      try {
+        const ssList = await sportScoreService.getMatches();
+        const smPair = matchPairKey(detail.match.home, detail.match.away);
+        const smDay = (detail.match.scheduledTime ?? "").slice(0, 10);
+        const matched = ssList.matches.find((cand) => {
+          if (matchPairKey(cand.home, cand.away) !== smPair) return false;
+          const candDay = (cand.scheduledTime ?? "").slice(0, 10);
+          if (smDay && candDay && smDay === candDay) return true;
+          return (
+            (detail.match.status === "Live" || detail.match.status === "Innings Break") &&
+            (cand.status === "Live" || cand.status === "Innings Break")
+          );
+        });
+        if (matched) {
+          const ssDetail = await sportScoreService.getMatchDetail(matched.slug);
+          if (ssDetail && ssDetail.deliveries.length > 0) {
+            detail = {
+              ...detail,
+              match: { ...detail.match, hasBallByBall: true },
+              deliveries: ssDetail.deliveries.map((d, idx) => ({
+                ...d,
+                matchId: detail.match.id,
+                seq: idx + 1,
+              })),
+              overSummaries: ssDetail.overSummaries,
+              worm: detail.worm.length > 0 ? detail.worm : ssDetail.worm,
+              manhattan: detail.manhattan.length > 0 ? detail.manhattan : ssDetail.manhattan,
+              fieldAvailability: {
+                ...detail.fieldAvailability,
+                ballByBall: true,
+                worm: detail.worm.length > 0 || ssDetail.worm.length > 0,
+                manhattan: detail.manhattan.length > 0 || ssDetail.manhattan.length > 0,
+              },
+              lastSeq: ssDetail.deliveries.length,
+              analytics: {
+                ...detail.analytics,
+                totalDeliveriesLogged: ssDetail.deliveries.length,
+                boundariesFour: ssDetail.analytics.boundariesFour,
+                boundariesSix: ssDetail.analytics.boundariesSix,
+                dotBalls: ssDetail.analytics.dotBalls,
+                wides: ssDetail.analytics.wides,
+                noBalls: ssDetail.analytics.noBalls,
+                byes: ssDetail.analytics.byes,
+                legByes: ssDetail.analytics.legByes,
+                totalExtrasCount: ssDetail.analytics.totalExtrasCount,
+                keyOverHighlights:
+                  detail.analytics.keyOverHighlights.length > 0
+                    ? detail.analytics.keyOverHighlights
+                    : ssDetail.analytics.keyOverHighlights,
+              },
+              unavailableNotes: [
+                ...detail.unavailableNotes.filter((n) => !n.toLowerCase().includes("ball-by-ball")),
+                "Ball-by-ball deliveries supplied via verified SportScore fallback.",
+              ],
+            };
+          }
+        }
+      } catch {
+        // Non-fatal: keep primary Sportmonks detail without fabricating deliveries
+      }
+    }
+
     const prevIds = previous?.deliveredIds ?? new Set<string>();
     const newDeliveries: RealDeliveryEvent[] = [];
     const nextIds = new Set<string>();

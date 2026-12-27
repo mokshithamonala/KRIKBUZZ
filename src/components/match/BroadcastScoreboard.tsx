@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Eye, Shield, Trophy } from "lucide-react";
 
 import { PlayerPortrait } from "@/components/match/PlayerPortrait";
+import { LiveBatSwingIndicator } from "@/components/site/Logo";
 import { AnimatedNumber } from "@/components/site/primitives";
 import { TeamCrest } from "@/components/site/TeamCrest";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ export interface ScoreboardOverGroup {
   runs: number;
   wickets?: number;
   extras?: number;
+  summaryOnly?: boolean;
   balls: Array<{
     outcome: string;
     runs: number;
@@ -300,7 +302,7 @@ export function BroadcastScoreboard({
       return;
     }
 
-    if (reduceMotion || gifError) {
+    if (!hasDeliveryFeed || reduceMotion || gifError) {
       setScoreFlash(true);
       if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
       flashTimerRef.current = window.setTimeout(() => setScoreFlash(false), 1200);
@@ -323,6 +325,7 @@ export function BroadcastScoreboard({
     effectiveStatus,
     matchState.status,
     isFreshPreStart,
+    hasDeliveryFeed,
     reduceMotion,
     gifError,
   ]);
@@ -427,11 +430,10 @@ export function BroadcastScoreboard({
                   : "bg-[#087F5B]/12 text-[#087F5B]",
             )}
           >
-            {effectiveStatus === "LIVE" || effectiveStatus === "REPLAY_LIVE" ? (
-              <span
-                className="h-1.5 w-1.5 rounded-full bg-[#C83C49] animate-pulse"
-                aria-hidden="true"
-              />
+            {(effectiveStatus === "LIVE" || effectiveStatus === "REPLAY_LIVE") &&
+            matchState.status === "LIVE" &&
+            !realDisplay?.stale ? (
+              <LiveBatSwingIndicator size={20} label="Live" className="-my-1" />
             ) : null}
             {matchState.status === "INNINGS_BREAK"
               ? "Innings Break"
@@ -849,23 +851,27 @@ export function BroadcastScoreboard({
                   <span className="mr-0.5 text-[11px] font-bold tabular-nums text-[#68756F]">
                     O{ov.over}
                   </span>
-                  <AnimatePresence initial={false}>
-                    {ov.balls.map((b, idx) => (
-                      <motion.span
-                        key={`${ov.over}-${idx}-${b.overLabel}-${b.outcome}`}
-                        initial={{ scale: 0.6, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        transition={{ duration: 0.16 }}
-                        className={cn(
-                          "inline-flex size-6 items-center justify-center rounded-full border text-[11px] font-bold tabular-nums",
-                          ballCircleClass(b.outcome),
-                        )}
-                        title={`${b.overLabel}: ${b.outcome}`}
-                      >
-                        {b.outcome === "dot" || b.outcome === "0" ? "0" : b.outcome}
-                      </motion.span>
-                    ))}
-                  </AnimatePresence>
+                  {ov.summaryOnly && ov.balls.length === 0 ? (
+                    <span className="text-[10px] font-medium text-[#68756F]">summary</span>
+                  ) : (
+                    <AnimatePresence initial={false}>
+                      {ov.balls.map((b, idx) => (
+                        <motion.span
+                          key={`${ov.over}-${idx}-${b.overLabel}-${b.outcome}`}
+                          initial={{ scale: 0.6, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ duration: 0.16 }}
+                          className={cn(
+                            "inline-flex size-6 items-center justify-center rounded-full border text-[11px] font-bold tabular-nums",
+                            ballCircleClass(b.outcome),
+                          )}
+                          title={`${b.overLabel}: ${b.outcome}`}
+                        >
+                          {b.outcome === "dot" || b.outcome === "0" ? "0" : b.outcome}
+                        </motion.span>
+                      ))}
+                    </AnimatePresence>
+                  )}
                   <span className="ml-0.5 rounded border border-[#E1E7E3] bg-white px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#173D32]">
                     {ov.runs}r{wicketsInOv > 0 ? ` · ${wicketsInOv}w` : ""}
                     {extrasInOv > 0 ? ` · ${extrasInOv}ex` : ""}

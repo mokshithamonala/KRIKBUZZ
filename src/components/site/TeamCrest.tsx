@@ -26,16 +26,16 @@ export function TeamCrest({
   logoUrl,
   teamName,
 }: {
-  code: TeamCode;
+  code: TeamCode | (string & {});
   size?: keyof typeof sizes | number;
   className?: string;
   label?: string;
-  logoUrl?: string | null;
-  teamName?: string;
+  logoUrl?: string | null | undefined;
+  teamName?: string | undefined;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
-  const team = teams[code];
-  const pal = TEAM_PALETTE[code] ?? TEAM_PALETTE.HBH;
+  const team = teams[code as TeamCode];
+  const pal = TEAM_PALETTE[code as TeamCode] ?? TEAM_PALETTE.HBH;
   const isNumeric = typeof size === "number";
   const displayLabel = label ?? code;
   const ariaLabel = `${teamName ?? team?.name ?? displayLabel} crest`;

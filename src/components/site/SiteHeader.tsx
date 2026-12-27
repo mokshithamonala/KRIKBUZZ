@@ -19,7 +19,7 @@ import {
   Trophy,
   User as UserIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -34,6 +34,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
+import { hackathonApi } from "@/lib/api/hackathon";
 import { cn } from "@/lib/utils";
 import { FanAvatar } from "./FanAvatar";
 import { Logo } from "./Logo";
@@ -101,7 +102,59 @@ export function SiteHeader() {
     voiceState,
   } = useKrikbuzz();
 
-  const hasLiveMatch = matches.some((m) => m.status === "LIVE");
+  const [hasRealLiveMatch, setHasRealLiveMatch] = useState(false);
+  const [realSearchMatches, setRealSearchMatches] = useState<
+    Array<{
+      id: string;
+      title: string;
+      series: string;
+      status: string;
+      format: string;
+      venue: string;
+    }>
+  >([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const checkRealLive = () => {
+      hackathonApi
+        .liveCricket()
+        .then((res) => {
+          if (cancelled) return;
+          const list = res?.matches ?? [];
+          setHasRealLiveMatch(list.some((m) => m.normalized_status === "Live"));
+          setRealSearchMatches(
+            list.map((m) => ({
+              id: m.id,
+              title: m.short_title ?? m.name,
+              series: m.series ?? "",
+              status: m.normalized_status ?? m.status ?? "",
+              format: m.format_label ?? m.match_type ?? "MATCH",
+              venue: m.venue ?? "",
+            })),
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setHasRealLiveMatch(false);
+        });
+    };
+    checkRealLive();
+    const timer = window.setInterval(checkRealLive, 60_000);
+    const onFocus = () => checkRealLive();
+    const onVis = () => {
+      if (document.visibilityState === "visible") checkRealLive();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, []);
+
+  const hasLiveMatch = hasRealLiveMatch;
   const unreadCount = notifications.filter((n) => !n.read).length;
   const shieldOn = preferences.spoiler.enabled;
   const isActualAdmin = isAuthenticated && user.role === "ADMIN";
@@ -118,17 +171,17 @@ export function SiteHeader() {
 
   const filteredMatches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return matches.slice(0, 4);
-    return matches
+    if (!q) return realSearchMatches.slice(0, 5);
+    return realSearchMatches
       .filter(
         (m) =>
+          m.title.toLowerCase().includes(q) ||
           m.series.toLowerCase().includes(q) ||
           m.venue.toLowerCase().includes(q) ||
-          m.home.toLowerCase().includes(q) ||
-          m.away.toLowerCase().includes(q),
+          m.format.toLowerCase().includes(q),
       )
-      .slice(0, 5);
-  }, [matches, query]);
+      .slice(0, 6);
+  }, [realSearchMatches, query]);
 
   const filteredRoutes = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -580,11 +633,9 @@ export function SiteHeader() {
                       onClick={() => goTo(`/match-centre/${encodeURIComponent(m.id)}`)}
                       className="flex items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-[#F4F7F5]"
                     >
-                      <span className="truncate font-semibold text-[#18231F]">
-                        {m.home} vs {m.away}
-                      </span>
+                      <span className="truncate font-semibold text-[#18231F]">{m.title}</span>
                       <span className="ml-2 shrink-0 text-xs text-[#68756F]">
-                        {m.status === "LIVE" ? (
+                        {m.status === "Live" ? (
                           <span className="font-bold text-[#C83C49]">LIVE</span>
                         ) : (
                           m.format

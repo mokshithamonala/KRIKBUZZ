@@ -17,26 +17,28 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { MatchScoreboardAnimation } from "@/components/match/MatchScoreboardAnimation";
 import { PlayerPortrait } from "@/components/match/PlayerPortrait";
-import { WinProbabilityCard } from "@/components/match/WinProbabilityCard";
+import { RealMatchWinProbabilityCard } from "@/components/match/WinProbabilityCard";
 import { CollectibleArt, inferCollectibleKind } from "@/components/rewards/CollectibleArt";
-import { AnimatedNumber } from "@/components/site/primitives";
+import { LiveBatSwingIndicator } from "@/components/site/Logo";
 import { TeamCrest } from "@/components/site/TeamCrest";
 import { Button } from "@/components/ui/button";
 import { useKrikbuzz } from "@/context/KrikbuzzContext";
 import { SUPPLIED_SCHEDULE } from "@/data/cricket-schedule";
-import { getMatchResultText } from "@/data/demo-match-sequence";
 import { achievementBadges } from "@/data/platform-data";
 import {
   hackathonApi,
   replayApi,
   type HackathonLeaderboardEntry,
   type HistoricalReplaySummary,
+  type LiveCricketMatch,
   type LiveCricketResponse,
 } from "@/lib/api/hackathon";
-import { formatOvers, getRemainingInfo } from "@/lib/cricket-engine";
+import { formatOvers } from "@/lib/cricket-engine";
+import { deriveTeamShortCode } from "@/lib/real-match-adapter";
+import { oversToBalls } from "@/lib/sportscore";
 import { cn } from "@/lib/utils";
+import type { RealMatchProbabilityInput } from "@/lib/win-probability";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -92,17 +94,118 @@ function SectionBar({
 }
 
 function statusPillClass(status: string | undefined): string {
-  if (status === "Live") return "bg-[#C83C49]/12 text-[#C83C49]";
+  if (status === "Live") return "bg-[#087F5B]/12 text-[#087F5B]";
   if (status === "Innings Break" || status === "Delayed") return "bg-[#D4A72C]/15 text-[#7A5B0B]";
-  if (status === "Completed") return "bg-[#087F5B]/12 text-[#087F5B]";
+  if (status === "Completed") return "bg-[#173D32]/10 text-[#173D32]";
   return "bg-[#F4F7F5] text-[#68756F]";
+}
+
+const MAJOR_LEAGUE_RE =
+  /\b(ipl|bbl|big bash|psl|cpl|sa20|ilt20|the hundred|ranji|sheffield|wpl|mlc|super smash|asia cup|world cup|champions trophy)\b/i;
+
+/**
+ * Deterministic priority ranker for the homepage featured real-world cricket match (§6):
+ * 1. Active India international matches
+ * 2. Other active major international matches
+ * 3. Active major domestic and franchise matches
+ * 4. Other verified ongoing matches
+ * 5. Interrupted / Innings Break / Lunch / Tea / Stumps / Rain Delay
+ * 6. Nearest upcoming real fixture
+ * 7. Most recently completed real fixture
+ */
+function featuredMatchPriority(m: LiveCricketMatch): number {
+  const status = m.normalized_status ?? "";
+  const haystack =
+    `${m.name} ${m.short_title ?? ""} ${m.series ?? ""} ${m.competition ?? ""} ${(m.teams ?? []).join(" ")}`.toLowerCase();
+  const isIndia = /\bindia\b/.test(haystack) && !/\bindia\s+(a|u19|under|women)/i.test(haystack);
+  const isMajorIntl = Boolean(m.is_international);
+  const isMajorLeague = Boolean(m.competition_popular) || MAJOR_LEAGUE_RE.test(haystack);
+
+  if (status === "Live") {
+    if (isIndia && isMajorIntl) return 10;
+    if (isMajorIntl) return 20;
+    if (isMajorLeague) return 30;
+    return 40;
+  }
+  if (status === "Innings Break" || status === "Delayed") {
+    if (isIndia && isMajorIntl) return 50;
+    if (isMajorIntl) return 55;
+    return 60;
+  }
+  if (status === "Upcoming") {
+    if (isIndia && isMajorIntl) return 70;
+    if (isMajorIntl) return 75;
+    return 80;
+  }
+  if (status === "Completed") {
+    if (isIndia && isMajorIntl) return 90;
+    if (isMajorIntl) return 95;
+    return 100;
+  }
+  return 200;
+}
+
+function formatLocalFixtureTime(rawDate: string | undefined): string | null {
+  if (!rawDate) return null;
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return rawDate;
+  try {
+    const ist = parsed.toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "short",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+    return `${ist} IST`;
+  } catch {
+    return rawDate;
+  }
+}
+
+function buildRealProbInput(m: LiveCricketMatch): RealMatchProbabilityInput {
+  const homeName = m.home || m.teams?.[0] || "Home";
+  const awayName = m.away || m.teams?.[1] || "Away";
+  const homeLow = homeName.toLowerCase();
+  const awayLow = awayName.toLowerCase();
+
+  const inningsScores = (m.scores ?? []).map((sc) => {
+    const teamLow = (sc.teamName || sc.inningLabel || "").toLowerCase();
+    const teamSide: "home" | "away" | "unknown" = teamLow.includes(homeLow)
+      ? "home"
+      : teamLow.includes(awayLow)
+        ? "away"
+        : "unknown";
+    return {
+      teamSide,
+      teamName: sc.teamName || sc.inningLabel,
+      runs: sc.runs,
+      wickets: sc.wickets,
+      legalBalls: oversToBalls(sc.overs),
+      ...(sc.superOver ? { superOver: true } : {}),
+    };
+  });
+
+  const fmt = (m.format_label ?? m.match_type ?? "").toUpperCase();
+  const maxOvers =
+    fmt.includes("ODI") || fmt.includes("LIST A") ? 50 : fmt.includes("T10") ? 10 : 20;
+
+  return {
+    formatLabel: m.format_label ?? m.match_type,
+    status: m.normalized_status ?? m.status,
+    resultText: m.result_text ?? (m.normalized_status === "Completed" ? m.status : null),
+    homeName,
+    awayName,
+    inningsScores,
+    maxOvers,
+    statusText: m.status_text ?? m.status,
+  };
 }
 
 export function HomeDashboardContent() {
   const {
     matchState,
-    innings1State,
-    winProbHistory,
     preferences,
     manualRevealedIds,
     revealMatch,
@@ -112,6 +215,8 @@ export function HomeDashboardContent() {
   } = useKrikbuzz();
 
   const [liveFeed, setLiveFeed] = useState<LiveCricketResponse | null>(null);
+  const [liveFeedLoading, setLiveFeedLoading] = useState(true);
+  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
   const [replays, setReplays] = useState<HistoricalReplaySummary[]>([]);
   const [leaderboard, setLeaderboard] = useState<HackathonLeaderboardEntry[]>([]);
 
@@ -121,14 +226,28 @@ export function HomeDashboardContent() {
       hackathonApi
         .liveCricket()
         .then((res) => {
-          if (!cancelled) setLiveFeed(res);
+          if (!cancelled) {
+            setLiveFeed(res);
+            setLiveFeedLoading(false);
+          }
         })
         .catch(() => {
-          if (!cancelled) setLiveFeed((prev) => prev ?? null);
+          if (!cancelled) {
+            setLiveFeed((prev) => prev ?? null);
+            setLiveFeedLoading(false);
+          }
         });
     };
+
     loadLiveFeed();
     const timer = window.setInterval(loadLiveFeed, 60_000);
+    const onFocus = () => loadLiveFeed();
+    const onVis = () => {
+      if (document.visibilityState === "visible") loadLiveFeed();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVis);
+
     replayApi
       .list()
       .then((list) => {
@@ -145,73 +264,99 @@ export function HomeDashboardContent() {
       .catch(() => {
         if (!cancelled) setLeaderboard([]);
       });
+
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
 
+  const rankedMatches = useMemo(() => {
+    const all = liveFeed?.matches ?? [];
+    return [...all].sort((a, b) => {
+      const pa = featuredMatchPriority(a);
+      const pb = featuredMatchPriority(b);
+      if (pa !== pb) return pa - pb;
+      const ta = new Date(a.date || 0).getTime() || 0;
+      const tb = new Date(b.date || 0).getTime() || 0;
+      if (a.normalized_status === "Upcoming") return ta - tb; // nearest upcoming first
+      return tb - ta; // most recently active/completed first
+    });
+  }, [liveFeed]);
+
   const realOngoingMatches = useMemo(
     () =>
-      (liveFeed?.matches ?? []).filter(
+      rankedMatches.filter(
         (m) =>
           m.normalized_status === "Live" ||
           m.normalized_status === "Innings Break" ||
           m.normalized_status === "Delayed",
       ),
-    [liveFeed],
+    [rankedMatches],
   );
 
   const realCompletedMatches = useMemo(
-    () => (liveFeed?.matches ?? []).filter((m) => m.normalized_status === "Completed"),
-    [liveFeed],
+    () => rankedMatches.filter((m) => m.normalized_status === "Completed"),
+    [rankedMatches],
   );
 
-  const heroMasked =
+  const featuredMatch = useMemo(() => {
+    if (selectedMatchId) {
+      const found = rankedMatches.find((m) => m.id === selectedMatchId);
+      if (found) return found;
+    }
+    return rankedMatches[0] ?? null;
+  }, [rankedMatches, selectedMatchId]);
+
+  const switcherMatches = useMemo(() => {
+    if (realOngoingMatches.length > 1) return realOngoingMatches.slice(0, 6);
+    return rankedMatches.slice(0, 5);
+  }, [realOngoingMatches, rankedMatches]);
+
+  const featuredMasked = Boolean(
+    featuredMatch &&
     preferences.spoiler.enabled &&
     preferences.spoiler.hideLiveScores &&
-    !manualRevealedIds.has("demo");
-
-  const finalResult = getMatchResultText(
-    innings1State,
-    matchState.innings === 2 ? matchState : null,
+    !manualRevealedIds.has(featuredMatch.id),
   );
-  const isDemoCompleted = matchState.status === "COMPLETED" || Boolean(finalResult);
 
-  const rem = isDemoCompleted
-    ? null
-    : getRemainingInfo(
-        matchState.target,
-        matchState.totalRuns,
-        matchState.legalBalls,
-        matchState.maxOvers,
-      );
+  const featuredHomeName = featuredMatch?.home || featuredMatch?.teams?.[0] || "Home";
+  const featuredAwayName = featuredMatch?.away || featuredMatch?.teams?.[1] || "Away";
+  const featuredHomeShort = deriveTeamShortCode(featuredHomeName);
+  const featuredAwayShort = deriveTeamShortCode(featuredAwayName);
+  const featuredIsLive = featuredMatch?.normalized_status === "Live";
+  const featuredIsCompleted = featuredMatch?.normalized_status === "Completed";
 
-  const isFresh =
-    matchState.innings === 1 &&
-    matchState.legalBalls === 0 &&
-    matchState.totalRuns === 0 &&
-    matchState.events.length === 0;
-
-  const hbhScore =
-    matchState.battingTeam === "HBH"
-      ? `${matchState.totalRuns}/${matchState.wickets}`
-      : innings1State
-        ? `${innings1State.totalRuns}/${innings1State.wickets}`
-        : "0/0";
-  const hbhOvers =
-    matchState.battingTeam === "HBH"
-      ? `${formatOvers(matchState.legalBalls)} overs`
-      : innings1State
-        ? `${formatOvers(innings1State.legalBalls)} overs`
-        : "0.0 overs";
-  const cpcScore =
-    matchState.battingTeam === "CPC" ? `${matchState.totalRuns}/${matchState.wickets}` : "—";
-  const cpcOvers =
-    matchState.battingTeam === "CPC" ? `${formatOvers(matchState.legalBalls)} overs` : "Yet to bat";
-
-  const latestEvent = matchState.events[0];
-  const latestBall = latestEvent?.outcome ?? null;
+  const featuredScoresBySide = useMemo(() => {
+    if (!featuredMatch) return { home: null, away: null };
+    const homeLow = featuredHomeName.toLowerCase();
+    const awayLow = featuredAwayName.toLowerCase();
+    const scores = featuredMatch.scores ?? [];
+    const homeScores = scores.filter((s) =>
+      (s.teamName || s.inningLabel || "").toLowerCase().includes(homeLow),
+    );
+    const awayScores = scores.filter((s) =>
+      (s.teamName || s.inningLabel || "").toLowerCase().includes(awayLow),
+    );
+    const fmt = (arr: typeof scores, fallback?: string) => {
+      if (arr.length === 0) return fallback ? { score: fallback, overs: "" } : null;
+      const latest = arr[arr.length - 1]!;
+      const scoreStr = arr
+        .filter((x) => !x.superOver)
+        .map((x) => (x.wickets >= 10 && arr.length > 1 ? `${x.runs}` : `${x.runs}/${x.wickets}`))
+        .join(" & ");
+      return {
+        score: scoreStr || `${latest.runs}/${latest.wickets}`,
+        overs: latest.overs ? `${latest.overs} overs` : "",
+      };
+    };
+    return {
+      home: fmt(homeScores, featuredMatch.home_score_text),
+      away: fmt(awayScores, featuredMatch.away_score_text),
+    };
+  }, [featuredMatch, featuredHomeName, featuredAwayName]);
 
   const sortedBatters = Object.values(matchState.batters).sort((a, b) => b.runs - a.runs);
   const sortedBowlers = Object.values(matchState.bowlers).sort((a, b) => b.wickets - a.wickets);
@@ -223,144 +368,266 @@ export function HomeDashboardContent() {
 
   return (
     <div className="pb-16">
-      {/* HERO: Always-Live Simulated Demo Match Centre Card + Result/Win Probability */}
+      {/* HERO: Automatically Discovered Real-World Featured Match + Deterministic Win Probability */}
       <section className="border-b border-[#E1E7E3] bg-[#F4F7F5] py-8 sm:py-10">
-        <div className="shell space-y-5">
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(19rem,1fr)] lg:items-stretch">
-            <div className="flex flex-col justify-between rounded-2xl border border-[#E1E7E3] bg-white p-6 shadow-[var(--shadow-card)] sm:p-8">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#087F5B]/12 px-3 py-1 text-xs font-bold text-[#087F5B]">
+        <div className="shell space-y-4">
+          {/* Switcher strip when multiple verified matches are available */}
+          {switcherMatches.length > 1 ? (
+            <div
+              className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1"
+              aria-label="Switch featured real-world match"
+            >
+              <span className="shrink-0 text-[11px] font-bold uppercase tracking-wider text-[#68756F]">
+                {realOngoingMatches.length > 1 ? "Active Matches:" : "Featured Matches:"}
+              </span>
+              {switcherMatches.map((m) => {
+                const selected = featuredMatch?.id === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setSelectedMatchId(m.id)}
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+                      selected
+                        ? "border-[#087F5B] bg-[#087F5B] text-white"
+                        : "border-[#E1E7E3] bg-white text-[#18231F] hover:border-[#087F5B]/50",
+                    )}
+                  >
+                    {m.normalized_status === "Live" ? (
+                      <span
+                        className={cn(
+                          "size-1.5 rounded-full",
+                          selected ? "bg-white" : "bg-[#087F5B]",
+                        )}
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <span className="whitespace-nowrap">{m.short_title ?? m.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {featuredMatch ? (
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(19rem,1fr)] lg:items-stretch">
+              <div className="flex flex-col justify-between rounded-2xl border border-[#E1E7E3] bg-white p-6 shadow-[var(--shadow-card)] sm:p-8">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={cn(
-                        "h-1.5 w-1.5 rounded-full",
-                        isDemoCompleted ? "bg-[#A57E12]" : "bg-[#C83C49] animate-pulse",
-                      )}
-                      aria-hidden="true"
-                    />
-                    {isDemoCompleted ? "Completed · Auto-Restarting" : "Simulated Live"}
-                  </span>
-                  <MatchScoreboardAnimation
-                    latestEvent={heroMasked ? undefined : latestEvent}
-                    matchStatus={matchState.status}
-                  />
-                </div>
-                <span className="text-xs font-semibold text-[#68756F]">
-                  Demo Premier League · Match 24 · T20
-                </span>
-              </div>
-
-              {heroMasked ? (
-                <div className="my-10 flex flex-col items-center justify-center text-center">
-                  <Shield className="size-8 text-[#A57E12]" />
-                  <p className="mt-2 text-base font-bold text-[#18231F]">
-                    Score hidden by Spoiler Shield
-                  </p>
-                  <Button
-                    size="sm"
-                    className="mt-4 bg-[#087F5B] text-white hover:bg-[#173D32]"
-                    onClick={() => revealMatch("demo")}
-                  >
-                    <Eye className="size-3.5" /> Reveal Score
-                  </Button>
-                </div>
-              ) : (
-                <div className="my-7 grid gap-6 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
-                  <div className="flex flex-col items-center text-center">
-                    <TeamCrest code="HBH" size={58} />
-                    <h1 className="mt-3 text-base font-bold text-[#18231F]">Harbour Hurricanes</h1>
-                    <div className="mt-1 font-display text-4xl font-extrabold tabular-nums text-[#18231F] sm:text-5xl">
-                      {matchState.battingTeam === "HBH" ? (
-                        <>
-                          <AnimatedNumber value={matchState.totalRuns} />/{matchState.wickets}
-                        </>
-                      ) : (
-                        hbhScore
-                      )}
-                    </div>
-                    <span className="mt-1 text-xs font-medium text-[#68756F]">{hbhOvers}</span>
-                  </div>
-
-                  <div className="flex flex-col items-center text-center">
-                    <span className="text-xs font-medium text-[#68756F]">Latest ball</span>
-                    <div
-                      className={cn(
-                        "mt-1.5 flex h-12 min-w-14 items-center justify-center rounded-xl border-2 px-3 font-display text-2xl font-extrabold transition-colors",
-                        latestBall === "W"
-                          ? "border-[#C83C49] bg-[#C83C49] text-white"
-                          : latestBall === "6"
-                            ? "border-[#173D32] bg-[#173D32] text-[#F5D67B]"
-                            : latestBall === "4"
-                              ? "border-[#087F5B] bg-[#087F5B] text-white"
-                              : "border-[#E1E7E3] bg-[#F4F7F5] text-[#087F5B]",
+                        "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold",
+                        statusPillClass(featuredMatch.normalized_status),
                       )}
                     >
-                      {latestBall === null ? "—" : latestBall === "dot" ? "0" : latestBall}
-                    </div>
-                    <span className="mt-1.5 text-xs font-medium text-[#68756F]">
-                      {isDemoCompleted
-                        ? "Final"
-                        : isFresh
-                          ? "Match starting"
-                          : `Inn ${matchState.innings}`}
+                      {featuredIsLive ? (
+                        <LiveBatSwingIndicator size={22} label="Live match in progress" />
+                      ) : null}
+                      {featuredMatch.normalized_status ?? "Featured"}
+                    </span>
+                    <span className="rounded-full border border-[#E1E7E3] bg-[#F4F7F5] px-2.5 py-0.5 text-[11px] font-bold text-[#173D32]">
+                      {featuredMatch.format_label ?? featuredMatch.match_type}
                     </span>
                   </div>
+                  <span className="truncate text-xs font-semibold text-[#68756F]">
+                    {featuredMatch.competition ?? featuredMatch.series ?? "Verified Match"}
+                  </span>
+                </div>
 
-                  <div className="flex flex-col items-center text-center">
-                    <TeamCrest code="CPC" size={58} />
-                    <h2 className="mt-3 text-base font-bold text-[#18231F]">Capital Chargers</h2>
-                    <div className="mt-1 font-display text-4xl font-extrabold tabular-nums text-[#18231F] sm:text-5xl">
-                      {matchState.battingTeam === "CPC" ? (
-                        <>
-                          <AnimatedNumber value={matchState.totalRuns} />/{matchState.wickets}
-                        </>
-                      ) : (
-                        cpcScore
-                      )}
+                {featuredMasked ? (
+                  <div className="my-10 flex flex-col items-center justify-center text-center">
+                    <Shield className="size-8 text-[#A57E12]" />
+                    <p className="mt-2 text-base font-bold text-[#18231F]">
+                      Score hidden by Spoiler Shield
+                    </p>
+                    <Button
+                      size="sm"
+                      className="mt-4 bg-[#087F5B] text-white hover:bg-[#173D32]"
+                      onClick={() => revealMatch(featuredMatch.id)}
+                    >
+                      <Eye className="size-3.5" /> Reveal Score
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="my-7 grid gap-6 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
+                    <div className="flex flex-col items-center text-center">
+                      <TeamCrest
+                        code={featuredHomeShort}
+                        label={featuredHomeShort}
+                        logoUrl={featuredMatch.home_logo}
+                        teamName={featuredHomeName}
+                        size={58}
+                      />
+                      <h1 className="mt-3 text-base font-bold text-[#18231F]">
+                        {featuredHomeName}
+                      </h1>
+                      <div className="mt-1 font-display text-3xl font-extrabold tabular-nums text-[#18231F] sm:text-4xl">
+                        {featuredScoresBySide.home?.score ?? "—"}
+                      </div>
+                      <span className="mt-1 text-xs font-medium text-[#68756F]">
+                        {featuredScoresBySide.home?.overs ||
+                          (featuredMatch.normalized_status === "Upcoming"
+                            ? "Scheduled"
+                            : "Yet to bat")}
+                      </span>
                     </div>
-                    <span className="mt-1 text-xs font-medium text-[#68756F]">{cpcOvers}</span>
+
+                    <div className="flex flex-col items-center text-center">
+                      <span className="text-xs font-medium text-[#68756F]">
+                        {featuredIsLive
+                          ? "Match Live"
+                          : featuredIsCompleted
+                            ? "Final Result"
+                            : (featuredMatch.normalized_status ?? "Match")}
+                      </span>
+                      <div
+                        className={cn(
+                          "mt-2 flex h-14 min-w-16 items-center justify-center rounded-xl border-2 px-3 font-display text-xl font-extrabold",
+                          featuredIsLive
+                            ? "border-[#087F5B]/40 bg-[#E8F3EE] text-[#087F5B]"
+                            : featuredIsCompleted
+                              ? "border-[#D4A72C]/50 bg-[#D4A72C]/12 text-[#7A5B0B]"
+                              : "border-[#E1E7E3] bg-[#F4F7F5] text-[#173D32]",
+                        )}
+                      >
+                        {featuredIsLive ? (
+                          <LiveBatSwingIndicator size={40} label="Match live" />
+                        ) : featuredIsCompleted ? (
+                          "FT"
+                        ) : featuredMatch.normalized_status === "Upcoming" ? (
+                          "VS"
+                        ) : (
+                          (featuredMatch.normalized_status ?? "LIVE").toUpperCase().slice(0, 6)
+                        )}
+                      </div>
+                      <span className="mt-1.5 max-w-[10rem] text-center text-[11px] font-semibold text-[#173D32]">
+                        {featuredMatch.result_text ??
+                          featuredMatch.status_text ??
+                          featuredMatch.status}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col items-center text-center">
+                      <TeamCrest
+                        code={featuredAwayShort}
+                        label={featuredAwayShort}
+                        logoUrl={featuredMatch.away_logo}
+                        teamName={featuredAwayName}
+                        size={58}
+                      />
+                      <h2 className="mt-3 text-base font-bold text-[#18231F]">
+                        {featuredAwayName}
+                      </h2>
+                      <div className="mt-1 font-display text-3xl font-extrabold tabular-nums text-[#18231F] sm:text-4xl">
+                        {featuredScoresBySide.away?.score ?? "—"}
+                      </div>
+                      <span className="mt-1 text-xs font-medium text-[#68756F]">
+                        {featuredScoresBySide.away?.overs ||
+                          (featuredMatch.normalized_status === "Upcoming"
+                            ? "Scheduled"
+                            : "Yet to bat")}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E1E7E3] pt-4">
+                  <div className="text-xs text-[#68756F]">
+                    <span className="font-semibold text-[#18231F]">
+                      {featuredMatch.venue || "Venue TBC"}
+                      {featuredMatch.venue_city ? `, ${featuredMatch.venue_city}` : ""}
+                    </span>
+                    {featuredMatch.date ? (
+                      <> · {formatLocalFixtureTime(featuredMatch.date)}</>
+                    ) : null}
+                    {liveFeed?.freshness_label ? (
+                      <span className="ml-2 text-[#087F5B]">· {liveFeed.freshness_label}</span>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Button asChild className="bg-[#087F5B] text-white hover:bg-[#173D32]">
+                      <Link
+                        to="/match-centre/$matchId"
+                        params={{ matchId: featuredMatch.id }}
+                        search={{ tab: "live" }}
+                      >
+                        <Play className="size-3.5 fill-current" /> Open Match Centre
+                      </Link>
+                    </Button>
+                    <Button
+                      asChild
+                      variant="outline"
+                      className="border-[#E1E7E3] bg-white text-[#18231F]"
+                    >
+                      <Link to="/live-matches">All Matches</Link>
+                    </Button>
                   </div>
                 </div>
-              )}
+              </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E1E7E3] pt-4">
-                <div className="text-xs text-[#68756F]">
-                  <span className="font-semibold text-[#18231F]">Skyline Oval (Simulated)</span> ·{" "}
-                  {finalResult ? (
-                    <span className="font-bold text-[#7A5B0B]">{finalResult}</span>
-                  ) : rem ? (
-                    <span>
-                      Target {matchState.target} · Need {rem.runsNeeded} off {rem.ballsRemaining}{" "}
-                      balls
-                    </span>
-                  ) : (
-                    <span>HBH won the toss and elected to bat first</span>
-                  )}
+              <RealMatchWinProbabilityCard
+                input={buildRealProbInput(featuredMatch)}
+                subtitle={`${featuredHomeShort} ${featuredScoresBySide.home?.score ?? "—"} · ${featuredAwayShort} ${featuredScoresBySide.away?.score ?? "—"}`}
+                providerLabel={
+                  liveFeed?.provider === "sportmonks"
+                    ? "Sportmonks"
+                    : (liveFeed?.attribution ?? "SportScore")
+                }
+              />
+            </div>
+          ) : (
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(19rem,1fr)] lg:items-stretch">
+              <div className="flex flex-col justify-between rounded-2xl border border-dashed border-[#E1E7E3] bg-white p-6 shadow-[var(--shadow-card)] sm:p-8">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F7F5] px-3 py-1 text-xs font-bold text-[#173D32]">
+                    <Radio className="size-3.5 text-[#087F5B]" /> Real-World Match Discovery
+                  </span>
+                  <h1 className="mt-4 font-display text-3xl font-extrabold text-[#18231F]">
+                    {liveFeedLoading
+                      ? "Checking active real-world cricket matches…"
+                      : "No verified real-world matches available right now"}
+                  </h1>
+                  <p className="mt-2 max-w-xl text-sm text-[#68756F]">
+                    {liveFeedLoading
+                      ? "Querying configured cricket providers (Sportmonks, SportScore, CricketData) with shared caching."
+                      : "We never substitute simulated matches or fabricated scores as real-world cricket. Browse the verified upcoming schedule or open the always-live Demo Simulator in Experiences."}
+                  </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="mt-6 flex flex-wrap items-center gap-2.5">
                   <Button asChild className="bg-[#087F5B] text-white hover:bg-[#173D32]">
-                    <Link to="/match-centre" search={{ mode: "demo", tab: "live" }}>
-                      <Play className="size-3.5 fill-current" /> Open Match Centre
-                    </Link>
+                    <Link to="/live-matches">Browse Schedule</Link>
                   </Button>
                   <Button
                     asChild
                     variant="outline"
                     className="border-[#E1E7E3] bg-white text-[#18231F]"
                   >
-                    <Link to="/live-matches">All Matches</Link>
+                    <Link to="/match-centre" search={{ mode: "demo", tab: "live" }}>
+                      Open Judge Simulator (demo)
+                    </Link>
                   </Button>
                 </div>
               </div>
-            </div>
 
-            <WinProbabilityCard
-              state={matchState}
-              history={winProbHistory}
-              finalResult={finalResult}
-              compact
-            />
-          </div>
+              <div className="flex flex-col justify-between rounded-2xl border border-[#E1E7E3] bg-white p-5 shadow-[var(--shadow-card)] sm:p-6">
+                <div>
+                  <div className="text-sm font-bold text-[#18231F]">Win probability</div>
+                  <p className="mt-0.5 text-xs text-[#68756F]">Analytical estimator ready</p>
+                </div>
+                <div className="my-5 rounded-xl border border-dashed border-[#E1E7E3] bg-[#F4F7F5] p-4 text-center">
+                  <div className="text-sm font-bold text-[#18231F]">Insufficient data</div>
+                  <p className="mt-1 text-xs text-[#68756F]">
+                    Waiting for verified real-world match telemetry.
+                  </p>
+                </div>
+                <p className="text-[11px] text-[#68756F]">
+                  Deterministic analytical estimator — never invents percentages or substitutes demo
+                  data.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -372,7 +639,7 @@ export function HomeDashboardContent() {
             subtitle={
               liveFeed?.freshness_label
                 ? `${liveFeed.freshness_label} · ${liveFeed.attribution ?? "Powered by SportScore"} (REAL_LIVE, strictly separate from Demo Live).`
-                : "Powered by SportScore · Kept strictly separate from Simulated Live demo."
+                : "Powered by Sportmonks / SportScore · Kept strictly separate from Simulated Live demo."
             }
             actionLabel="All Live Scores"
             to="/live-matches"
@@ -403,7 +670,11 @@ export function HomeDashboardContent() {
                           statusPillClass(m.normalized_status),
                         )}
                       >
-                        <Radio className="size-2.5" />
+                        {m.normalized_status === "Live" ? (
+                          <LiveBatSwingIndicator size={16} label="Live" />
+                        ) : (
+                          <Radio className="size-2.5" />
+                        )}
                         {m.normalized_status ?? "Live"}
                       </span>
                     </div>
@@ -459,7 +730,7 @@ export function HomeDashboardContent() {
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-                      <span className="rounded bg-[#F4F7F5] px-2 py-0.5 text-[#173D32] border border-[#E1E7E3]">
+                      <span className="rounded border border-[#E1E7E3] bg-[#F4F7F5] px-2 py-0.5 text-[#173D32]">
                         {m.format_label ?? m.match_type}
                       </span>
                       <span className="rounded-full bg-[#087F5B]/12 px-2 py-0.5 text-[10px] font-bold text-[#087F5B]">
@@ -497,13 +768,13 @@ export function HomeDashboardContent() {
           )}
         </section>
 
-        {/* 3. HISTORICAL BALL-BY-BALL REPLAY & AUTHORIZED STREAM */}
+        {/* 3. HISTORICAL BALL-BY-BALL REPLAY & ALWAYS-LIVE DEMO ACCESS */}
         <section>
           <SectionBar
             title="Historical Replay & Match Tools"
-            subtitle="Replay collections kept strictly separate from live and simulated matches."
-            actionLabel="Open MultiCam"
-            to="/multicam"
+            subtitle="Replay collections and the always-live Demo Simulator kept strictly separate from real-world live matches."
+            actionLabel="Open Experiences"
+            to="/experiences"
           />
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
             <div className="flex flex-col justify-between rounded-2xl border border-[#173D32] bg-[#173D32] p-6 text-white shadow-[var(--shadow-card)] sm:p-8">
@@ -540,8 +811,16 @@ export function HomeDashboardContent() {
             </div>
 
             <div className="rounded-2xl border border-[#E1E7E3] bg-white p-6 shadow-[var(--shadow-card)]">
-              <h3 className="text-base font-bold text-[#18231F]">Match Intelligence Tools</h3>
+              <h3 className="text-base font-bold text-[#18231F]">Match Intelligence & Demo</h3>
               <div className="mt-3 divide-y divide-[#E1E7E3]">
+                <Link
+                  to="/match-centre"
+                  search={{ mode: "demo", tab: "live" }}
+                  className="flex items-center justify-between py-3 text-sm font-bold text-[#087F5B] hover:text-[#173D32]"
+                >
+                  <span>Always-Live Demo Simulator (id: demo)</span>
+                  <ArrowRight className="size-4" />
+                </Link>
                 <Link
                   to="/match-centre"
                   search={{ mode: "demo", tab: "moments" }}
@@ -621,56 +900,27 @@ export function HomeDashboardContent() {
           </div>
         </section>
 
-        {/* 5. PLAYER SPOTLIGHT (Simulated Live Demo) */}
+        {/* 5. ISOLATED JUDGE SIMULATOR ACCESS (Zero Fictional Players on Homepage) */}
         <section>
-          <SectionBar
-            title="Simulated Demo Player Spotlight"
-            subtitle="Current leaders in Demo Premier League · Match 24"
-            actionLabel="Full Scorecard"
-            to="/match-centre"
-          />
-          <div className="rounded-2xl border border-[#173D32] bg-[#173D32] p-6 text-white shadow-[var(--shadow-card)] sm:p-8">
-            <div className="flex flex-wrap items-center justify-between gap-6">
-              <div className="flex items-center gap-4">
-                <PlayerPortrait
-                  name={topBatter?.name ?? matchState.striker}
-                  team={matchState.battingTeam === "CPC" ? "CPC" : "HBH"}
-                  size={68}
-                />
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-widest text-[#F5D67B]">
-                    Leading Batter · {matchState.battingTeam}
-                  </p>
-                  <h3 className="font-display text-3xl font-extrabold">
-                    {topBatter?.name ?? matchState.striker}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-white/75">
-                    {topBatter
-                      ? `${topBatter.runs} (${topBatter.balls}) · ${topBatter.fours}×4 · ${topBatter.sixes}×6 · SR ${topBatter.balls > 0 ? ((topBatter.runs / topBatter.balls) * 100).toFixed(1) : "0.0"}`
-                      : "Waiting for first ball"}
-                  </p>
-                </div>
-              </div>
-
-              {topBowler && (
-                <div className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/10 px-4 py-3">
-                  <PlayerPortrait
-                    name={topBowler.name}
-                    team={matchState.bowlingTeam === "HBH" ? "HBH" : "CPC"}
-                    size={46}
-                  />
-                  <div>
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-white/70">
-                      Leading Bowler
-                    </div>
-                    <div className="text-sm font-bold text-white">{topBowler.name}</div>
-                    <div className="text-xs font-semibold tabular-nums text-[#F5D67B]">
-                      {topBowler.wickets}-{topBowler.runs} ({formatOvers(topBowler.legalBalls)} ov)
-                    </div>
-                  </div>
-                </div>
-              )}
+          <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#173D32] bg-[#173D32] p-6 text-white shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:p-8">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-[#F5D67B]">
+                Isolated Judge Sandbox · Match ID: demo
+              </p>
+              <h3 className="mt-1 font-display text-2xl font-extrabold">
+                Always-Live Simulated Match Engine
+              </h3>
+              <p className="mt-1 max-w-2xl text-xs text-white/80">
+                Public listings show verified real-world cricket exclusively. For automated grading,
+                reconnect replay, and 3-second delivery cadence testing, open the dedicated
+                simulator sandbox.
+              </p>
             </div>
+            <Button asChild className="shrink-0 bg-[#087F5B] text-white hover:bg-[#099268]">
+              <Link to="/match-centre" search={{ mode: "demo", tab: "live" }}>
+                Open Judge Simulator <ArrowRight className="size-4" />
+              </Link>
+            </Button>
           </div>
         </section>
 
@@ -682,13 +932,12 @@ export function HomeDashboardContent() {
                 <Target className="size-4" /> Over Predictions
               </p>
               <h3 className="mt-2 font-display text-2xl font-extrabold text-[#18231F]">
-                {isDemoCompleted
-                  ? "Next Demo Cycle Starting Soon"
-                  : `Over ${Math.floor(matchState.legalBalls / 6) + 2} Window Open`}
+                Predict Runs Per Over
               </h3>
               <p className="mt-1.5 text-xs text-[#68756F]">
-                Pick the run range before the over begins. Exact match awards 10 points; adjacent
-                bucket awards 3 points.
+                Pick the run range before the first delivery begins. Exact match awards 10 virtual
+                points; adjacent bucket awards 3 virtual points. Active when verified over timing is
+                published.
               </p>
             </div>
             <div className="mt-5 grid grid-cols-3 gap-3 text-center font-display text-2xl font-extrabold tabular-nums text-[#173D32]">

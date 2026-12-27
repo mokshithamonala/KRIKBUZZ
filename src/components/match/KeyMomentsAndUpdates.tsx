@@ -39,6 +39,20 @@ export function collectRealMoments(
     let saw4 = false;
     let saw6 = false;
     chrono.forEach((e) => {
+      const hasNames = isRealNamedPlayer(e.batter) || isRealNamedPlayer(e.bowler);
+      const playersNote = hasNames
+        ? `${isRealNamedPlayer(e.batter) ? e.batter : "Batter"}${isRealNamedPlayer(e.bowler) ? ` vs ${e.bowler}` : ""}`
+        : "player names omitted by provider";
+      if (e.isWicket) {
+        items.push({
+          id: `r-wkt-${innNo}-${e.eventId}`,
+          overLabel: e.overLabel,
+          innings: innNo,
+          kind: "wicket",
+          title: `Wicket · ${isRealNamedPlayer(e.batter) ? e.batter : teamShort}`,
+          detail: `Dismissal in over ${e.over + 1} (${playersNote})${e.dismissalType ? ` — ${e.dismissalType}` : ""}.`,
+        });
+      }
       if (!saw4 && e.runsOffBat === 4) {
         saw4 = true;
         items.push({
@@ -46,8 +60,8 @@ export function collectRealMoments(
           overLabel: e.overLabel,
           innings: innNo,
           kind: "boundary",
-          title: `First Four · ${teamShort}`,
-          detail: `Boundary recorded in over ${e.over + 1} (player names omitted by provider).`,
+          title: `First Four · ${isRealNamedPlayer(e.batter) ? e.batter : teamShort}`,
+          detail: `Boundary recorded in over ${e.over + 1} (${playersNote}).`,
         });
       }
       if (!saw6 && e.runsOffBat === 6) {
@@ -57,8 +71,8 @@ export function collectRealMoments(
           overLabel: e.overLabel,
           innings: innNo,
           kind: "boundary",
-          title: `First Maximum · ${teamShort}`,
-          detail: `Six recorded in over ${e.over + 1} (player names omitted by provider).`,
+          title: `First Maximum · ${isRealNamedPlayer(e.batter) ? e.batter : teamShort}`,
+          detail: `Six recorded in over ${e.over + 1} (${playersNote}).`,
         });
       }
     });

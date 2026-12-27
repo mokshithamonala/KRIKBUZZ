@@ -10,6 +10,7 @@ import {
   HelpCircle,
   Lock,
   MessageSquare,
+  Play,
   Target,
   Trophy,
   Video,
@@ -174,6 +175,28 @@ function ExperiencesPage() {
             <p className="font-score text-3xl font-bold text-gold">{rewards.length}</p>
           </div>
         </div>
+      </section>
+
+      {/* Dedicated Judge & Sandbox Access: Always-Live Demo Match */}
+      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-[#087F5B]/30 bg-[#E8F3EE]/60 p-6 sm:flex-row sm:items-center">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-[#087F5B]">
+            Always-Live Simulator · Match ID: demo
+          </p>
+          <h2 className="mt-1 text-xl font-extrabold tracking-tight text-[#173D32]">
+            Demo Premier League — Live Ball-by-Ball Sandbox
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm text-[#18231F]/75">
+            Dedicated simulated match kept strictly separate from real-world cricket on the
+            homepage. Emits sequenced deliveries every 3 seconds with reconnect replay, predictions,
+            chat moderation, and grounded AI.
+          </p>
+        </div>
+        <Button asChild className="shrink-0 bg-[#087F5B] text-white hover:bg-[#173D32]">
+          <Link to="/match-centre" search={{ mode: "demo", tab: "live" }}>
+            <Play className="size-4 fill-current" /> Open Demo Live
+          </Link>
+        </Button>
       </section>
 
       {/* Interactive Arena Grid */}

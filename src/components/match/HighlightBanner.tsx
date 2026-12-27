@@ -1,3 +1,4 @@
+import { useRouterState } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { useEffect } from "react";
@@ -7,6 +8,15 @@ import { cn } from "@/lib/utils";
 
 export function HighlightBanner() {
   const { lastDeliveredHighlight, clearHighlight, preferences } = useKrikbuzz();
+  const { pathname, searchStr } = useRouterState({
+    select: (s) => ({ pathname: s.location.pathname, searchStr: s.location.searchStr }),
+  });
+
+  // Only show simulated demo delivery banners when explicitly viewing the isolated Demo Simulator route
+  const isDemoRoute =
+    pathname === "/match-centre/demo" ||
+    pathname === "/match-centre/m1" ||
+    (pathname === "/match-centre" && new URLSearchParams(searchStr).get("mode") === "demo");
 
   useEffect(() => {
     if (!lastDeliveredHighlight) return;
@@ -14,7 +24,7 @@ export function HighlightBanner() {
     return () => window.clearTimeout(t);
   }, [clearHighlight, lastDeliveredHighlight]);
 
-  if (!lastDeliveredHighlight) return null;
+  if (!isDemoRoute || !lastDeliveredHighlight) return null;
   if (
     preferences.spoiler.enabled &&
     ((lastDeliveredHighlight.kind === "wicket" && preferences.spoiler.hideWickets) ||

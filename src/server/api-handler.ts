@@ -1054,7 +1054,12 @@ async function buildMergedServicesHealth() {
       : null;
 
   if (!upstreamData) {
-    const res = await fetchUpstreamJson("/api/health/services", { timeoutMs: 6_000 });
+    let res = await fetchUpstreamJson("/api/health/services", { timeoutMs: 8_000 });
+    // One quick retry to handle Render free-tier cold starts without falsely sticking on degraded state
+    if (!res.ok) {
+      await new Promise((r) => setTimeout(r, 600));
+      res = await fetchUpstreamJson("/api/health/services", { timeoutMs: 10_000 });
+    }
     if (res.ok && res.data && typeof res.data === "object") {
       upstreamData = res.data as Record<string, unknown>;
       cachedUpstreamHealth = { value: upstreamData, fetchedAtMs: Date.now() };
@@ -1067,6 +1072,28 @@ async function buildMergedServicesHealth() {
       : null;
 
   if (upstreamServices) {
+    const upAuth = upstreamServices.supabase_auth;
+    if (upAuth && !base.services.supabase_auth.configured) {
+      const upConfigured = Boolean(upAuth.configured) && !upAuth.keys_misconfigured;
+      base.services.supabase_auth = {
+        ...base.services.supabase_auth,
+        ...upAuth,
+        configured: upConfigured,
+        status: upAuth.keys_misconfigured
+          ? "misconfigured"
+          : upConfigured
+            ? String(upAuth.status ?? "configured")
+            : String(upAuth.status ?? "not_configured"),
+      } as typeof base.services.supabase_auth;
+    }
+    const upDb = upstreamServices.database;
+    if (upDb && !base.services.database.configured) {
+      base.services.database = {
+        ...base.services.database,
+        configured: Boolean(upDb.configured),
+        status: String(upDb.status ?? "not_configured"),
+      } as typeof base.services.database;
+    }
     const upCricket = upstreamServices.cricket_provider;
     if (
       upCricket &&
@@ -1087,6 +1114,13 @@ async function buildMergedServicesHealth() {
     const upRedis = upstreamServices.redis;
     if (upRedis && upRedis.status === "connected") {
       base.services.redis = { configured: true, status: "connected" };
+    }
+    if (
+      base.services.supabase_auth.configured &&
+      base.services.database.status === "connected" &&
+      base.services.llm_provider.configured
+    ) {
+      base.status = "ok";
     }
   }
 
@@ -2086,19 +2120,201 @@ async function resolveDefaultMatchUuid(
   return anyMatch.ok && anyMatch.data?.[0]?.id ? anyMatch.data[0].id : null;
 }
 
+async function proxyAuthToUpstream(request: Request, subpath: string): Promise<Response> {
+  // Enforce local CSRF & fail-closed checks before forwarding to upstream backend
+  if (subpath === "/logout" && request.method === "POST") {
+    const cookies = parseCookies(request);
+    if (
+      (cookies[SESSION_COOKIE_NAME] || cookies[REFRESH_COOKIE_NAME]) &&
+      !hasValidCsrfForCookieMutation(request)
+    ) {
+      return json(
+        { error: { code: "FORBIDDEN", message: "Missing CSRF header for cookie logout." } },
+        403,
+      );
+    }
+    const token = getBearerToken(request);
+    if (token) {
+      await fetchUpstreamJson("/api/v1/auth/logout", {
+        method: "POST",
+        authHeader: `Bearer ${token}`,
+        timeoutMs: 8_000,
+      });
+    }
+    return json({ ok: true, message: "Signed out." }, 200, clearAuthCookieHeaders(request));
+  }
+
+  if ((subpath === "/me" || subpath === "/session") && request.method === "GET") {
+    const token = getBearerToken(request);
+    const refreshTok = subpath === "/session" ? getRefreshCookie(request) : null;
+    if (!token && !refreshTok) {
+      return json(
+        { error: { code: "INVALID_SESSION", message: "No active session." } },
+        401,
+        clearAuthCookieHeaders(request),
+      );
+    }
+    const upstream = token
+      ? await fetchUpstreamJson(`/api/v1/auth${subpath}`, {
+          method: "GET",
+          authHeader: `Bearer ${token}`,
+          timeoutMs: 12_000,
+        })
+      : await fetchUpstreamJson("/api/v1/auth/refresh", {
+          method: "POST",
+          body: { refresh_token: refreshTok },
+          timeoutMs: 12_000,
+        });
+    if (upstream.error) {
+      return json(
+        {
+          error: {
+            code: "AUTH_UPSTREAM_UNREACHABLE",
+            message: "Authentication backend is temporarily unreachable. Please retry.",
+          },
+        },
+        503,
+      );
+    }
+    const data =
+      upstream.data && typeof upstream.data === "object"
+        ? (upstream.data as Record<string, unknown>)
+        : {};
+    if (upstream.ok && typeof data.access_token === "string" && data.access_token.length > 0) {
+      const expiresIn = Number(data.expires_in) || 3600;
+      const nextRefresh = typeof data.refresh_token === "string" ? data.refresh_token : refreshTok;
+      return json(
+        upstream.data,
+        upstream.status,
+        buildAuthCookieHeaders(request, data.access_token, nextRefresh, expiresIn),
+      );
+    }
+    if (upstream.status === 401) {
+      return json(upstream.data, 401, clearAuthCookieHeaders(request));
+    }
+    return json(upstream.data, upstream.status);
+  }
+
+  if (subpath === "/refresh" && request.method === "POST") {
+    const body = await readJsonBody<{ refresh_token?: string }>(request);
+    const bodyRefresh =
+      typeof body.refresh_token === "string" && body.refresh_token.trim()
+        ? body.refresh_token.trim()
+        : null;
+    const cookieRefresh = getRefreshCookie(request);
+    if (!bodyRefresh && cookieRefresh && !hasValidCsrfForCookieMutation(request)) {
+      return json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "Cross-site cookie refresh requires X-Requested-With or matching Origin.",
+          },
+        },
+        403,
+      );
+    }
+    const refreshTok = bodyRefresh || cookieRefresh;
+    if (!refreshTok) {
+      return json(
+        { error: { code: "UNAUTHENTICATED", message: "No refresh token available." } },
+        401,
+      );
+    }
+    const upstream = await fetchUpstreamJson("/api/v1/auth/refresh", {
+      method: "POST",
+      body: { refresh_token: refreshTok },
+      timeoutMs: 12_000,
+    });
+    if (upstream.error) {
+      return json(
+        {
+          error: {
+            code: "AUTH_UPSTREAM_UNREACHABLE",
+            message: "Authentication backend is temporarily unreachable. Please retry.",
+          },
+        },
+        503,
+      );
+    }
+    const data =
+      upstream.data && typeof upstream.data === "object"
+        ? (upstream.data as Record<string, unknown>)
+        : {};
+    if (upstream.ok && typeof data.access_token === "string") {
+      const expiresIn = Number(data.expires_in) || 3600;
+      const nextRefresh = typeof data.refresh_token === "string" ? data.refresh_token : refreshTok;
+      return json(
+        upstream.data,
+        upstream.status,
+        buildAuthCookieHeaders(request, data.access_token, nextRefresh, expiresIn),
+      );
+    }
+    return json(
+      upstream.data ?? { error: { code: "INVALID_SESSION", message: "Session expired." } },
+      upstream.status,
+      upstream.status === 401 ? clearAuthCookieHeaders(request) : undefined,
+    );
+  }
+
+  if (subpath === "/check-username" && request.method === "GET") {
+    const url = new URL(request.url);
+    const rawUsername = url.searchParams.get("username") ?? "";
+    const normalized = normalizeUsername(rawUsername, "");
+    return json({ available: true, checked: false, username: normalized });
+  }
+
+  if (request.method === "POST") {
+    const body = await readJsonBody<Record<string, unknown>>(request);
+    const token = getBearerToken(request);
+    const upstream = await fetchUpstreamJson(`/api/v1/auth${subpath}`, {
+      method: "POST",
+      body,
+      authHeader: token ? `Bearer ${token}` : null,
+      timeoutMs: 15_000,
+    });
+    if (upstream.error) {
+      return json(
+        {
+          error: {
+            code: "AUTH_UPSTREAM_UNREACHABLE",
+            message: "Authentication backend is temporarily unreachable. Please retry.",
+          },
+        },
+        503,
+      );
+    }
+    const data =
+      upstream.data && typeof upstream.data === "object"
+        ? (upstream.data as Record<string, unknown>)
+        : {};
+    if (upstream.ok && typeof data.access_token === "string" && data.access_token.length > 0) {
+      const expiresIn = Number(data.expires_in) || 3600;
+      const refreshTok = typeof data.refresh_token === "string" ? data.refresh_token : null;
+      return json(
+        upstream.data,
+        upstream.status,
+        buildAuthCookieHeaders(request, data.access_token, refreshTok, expiresIn),
+      );
+    }
+    return json(upstream.data, upstream.status);
+  }
+
+  return json(
+    {
+      error: {
+        code: "SUPABASE_NOT_CONFIGURED",
+        message:
+          "Authentication requires valid SUPABASE_URL and SUPABASE_ANON_KEY to be configured on the server.",
+      },
+    },
+    503,
+  );
+}
+
 async function handleSupabaseAuth(request: Request, subpath: string): Promise<Response> {
   const sb = getSupabaseEnv();
   if (!sb.url || !sb.anonKey) {
-    return json(
-      {
-        error: {
-          code: "SUPABASE_NOT_CONFIGURED",
-          message:
-            "Authentication requires valid SUPABASE_URL and SUPABASE_ANON_KEY to be configured on the server.",
-        },
-      },
-      503,
-    );
+    return await proxyAuthToUpstream(request, subpath);
   }
 
   const sbHeaders = {
@@ -3770,18 +3986,18 @@ export async function handleApiRequest(request: Request): Promise<Response> {
     ) {
       const sb = getSupabaseEnv();
       const token = getBearerToken(request);
+      if (!token) {
+        return json(
+          { error: { code: "UNAUTHENTICATED", message: "Authentication required." } },
+          401,
+        );
+      }
       if (!sb.url || !sb.anonKey) {
         return json(
           {
             error: { code: "SUPABASE_NOT_CONFIGURED", message: "Supabase Auth is not configured." },
           },
           503,
-        );
-      }
-      if (!token) {
-        return json(
-          { error: { code: "UNAUTHENTICATED", message: "Authentication required." } },
-          401,
         );
       }
       const hasCookieSession = Boolean(parseCookies(request)[SESSION_COOKIE_NAME]);

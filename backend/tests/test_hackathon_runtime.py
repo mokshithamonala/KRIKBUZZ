@@ -99,6 +99,32 @@ class TestHackathonContract(unittest.TestCase):
         self.assertEqual(seqs, sorted(seqs))
         self.assertTrue(all(s > 3 for s in seqs))
 
+    def test_prediction_locks_on_first_ball_and_wide(self) -> None:
+        tok, _ = self.rt.signup(email="lock@example.com", password="password123", name="Lock Tester")
+        user = self.rt.verify_bearer(f"Bearer {tok}")
+
+        # Before ball 1, over 1 is open
+        asyncio.run(self.rt.simulate_delivery({"runs_off_bat": 0, "extra_type": "wide"}))
+        # Even after a wide (0.0 legal balls), over 1 MUST be locked
+        with self.assertRaises(RuntimeError):
+            self.rt.submit_prediction(user, match_id="demo", innings=1, over=1, bucket="6-10")
+
+        # Over 2 is still open until its first delivery
+        self.rt.submit_prediction(user, match_id="demo", innings=1, over=2, bucket="0-5")
+
+    def test_cycle_rollover_keeps_seq_monotonic(self) -> None:
+        for _ in range(4):
+            asyncio.run(self.rt.simulate_delivery())
+        prev_seq = self.rt.global_seq
+        prev_cycle = self.rt.match_cycle_id
+        payload = asyncio.run(self.rt.restart_demo_match(requested_by="admin@test"))
+        self.assertNotEqual(payload["matchCycleId"], prev_cycle)
+        self.assertEqual(payload["score"], 0)
+        self.assertEqual(payload["overs"], "0.0")
+        next_ball = asyncio.run(self.rt.simulate_delivery())
+        self.assertEqual(next_ball["seq"], prev_seq + 1)
+        self.assertEqual(len(self.rt.get_balls_since(0)), prev_seq + 1)
+
 
 if __name__ == "__main__":
     unittest.main()

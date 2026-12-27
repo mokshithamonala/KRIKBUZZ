@@ -11,7 +11,7 @@ import {
   Sparkles,
   UserCheck,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { FanAvatar } from "@/components/site/FanAvatar";
@@ -117,23 +117,52 @@ function AuthPage() {
   const [resending, setResending] = useState(false);
   const [verifyType, setVerifyType] = useState<"signup" | "reset">("signup");
 
-  useEffect(() => {
-    let cancelled = false;
+  const [databaseStatus, setDatabaseStatus] = useState<string | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+
+  const checkHealth = useCallback((attempt = 0) => {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    if (attempt === 0) setHealthLoading(true);
     hackathonApi
       .servicesHealth()
       .then((res) => {
-        if (!cancelled) setAuthHealth(res.services.supabase_auth);
+        setAuthHealth(res.services.supabase_auth);
+        setDatabaseStatus(res.services.database?.status ?? null);
+        setHealthLoading(false);
+        // Retry once quietly if upstream auth was unreachable during a cold start
+        if (!res.services.supabase_auth.configured && attempt < 1) {
+          retryTimerRef.current = window.setTimeout(() => {
+            checkHealth(attempt + 1);
+          }, 2500);
+        }
       })
       .catch(() => {
-        if (!cancelled) setAuthHealth(null);
-      })
-      .finally(() => {
-        if (!cancelled) setHealthLoading(false);
+        if (attempt < 2) {
+          retryTimerRef.current = window.setTimeout(
+            () => {
+              checkHealth(attempt + 1);
+            },
+            2000 * (attempt + 1),
+          );
+          return;
+        }
+        setAuthHealth(null);
+        setDatabaseStatus(null);
+        setHealthLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  useEffect(() => {
+    checkHealth(0);
+    return () => {
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+      }
+    };
+  }, [checkHealth]);
 
   // Process Supabase email confirmation or password recovery redirect hash (#access_token=...&type=...)
   useEffect(() => {
@@ -552,12 +581,37 @@ function AuthPage() {
               {!healthLoading && !supabaseReady ? (
                 <div className="flex items-start gap-2.5 rounded-xl border border-[#D4A72C]/40 bg-[#D4A72C]/10 px-4 py-3 text-xs text-[#7A5B0B]">
                   <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                  <div>
+                  <div className="flex-1">
                     <p className="font-bold">Demo Fan Mode Active</p>
                     <p className="mt-0.5">
                       Account registration and sign-in are temporarily unavailable. Please try again
                       shortly or continue exploring with your Demo Fan session.
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => checkHealth(0)}
+                      className="mt-1.5 font-bold text-[#087F5B] underline underline-offset-2 hover:text-[#06684A]"
+                    >
+                      Retry connection
+                    </button>
+                  </div>
+                </div>
+              ) : !healthLoading && databaseStatus === "unreachable" ? (
+                <div className="flex items-start gap-2.5 rounded-xl border border-[#D4A72C]/40 bg-[#D4A72C]/10 px-4 py-3 text-xs text-[#7A5B0B]">
+                  <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                  <div className="flex-1">
+                    <p className="font-bold">Database connection degraded</p>
+                    <p className="mt-0.5">
+                      Authentication service is reachable, but the database is temporarily
+                      unreachable. Profile sync and saved stats may be delayed.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => checkHealth(0)}
+                      className="mt-1.5 font-bold text-[#087F5B] underline underline-offset-2 hover:text-[#06684A]"
+                    >
+                      Check again
+                    </button>
                   </div>
                 </div>
               ) : null}

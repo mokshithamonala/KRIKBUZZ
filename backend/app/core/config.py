@@ -64,17 +64,39 @@ class Settings(BaseSettings):
     supabase_publishable_key: str = Field(default="")
     next_public_supabase_url: str = Field(default="")
     next_public_supabase_publishable_key: str = Field(default="")
+    vite_supabase_url: str = Field(default="")
+    vite_supabase_publishable_key: str = Field(default="")
     supabase_service_role_key: str = Field(default="")
     supabase_jwt_secret: str = Field(default="")
     supabase_jwt_audience: str = Field(default="authenticated")
 
     def model_post_init(self, __context: object) -> None:
-        if not self.supabase_url.strip() and self.next_public_supabase_url.strip():
-            self.supabase_url = self.next_public_supabase_url.strip()
-        if not self.supabase_anon_key.strip():
-            fallback_key = (
-                self.supabase_publishable_key.strip()
-                or self.next_public_supabase_publishable_key.strip()
+        self.supabase_url = self.supabase_url.strip().rstrip("/")
+        self.supabase_anon_key = self.supabase_anon_key.strip()
+        self.supabase_publishable_key = self.supabase_publishable_key.strip()
+        self.next_public_supabase_url = self.next_public_supabase_url.strip().rstrip("/")
+        self.next_public_supabase_publishable_key = self.next_public_supabase_publishable_key.strip()
+        self.vite_supabase_url = self.vite_supabase_url.strip().rstrip("/")
+        self.vite_supabase_publishable_key = self.vite_supabase_publishable_key.strip()
+        self.supabase_service_role_key = self.supabase_service_role_key.strip()
+        self.supabase_jwt_secret = self.supabase_jwt_secret.strip()
+        self.supabase_jwt_audience = self.supabase_jwt_audience.strip() or "authenticated"
+
+        if not self.supabase_url:
+            self.supabase_url = self.next_public_supabase_url or self.vite_supabase_url
+
+        if not self.supabase_anon_key or self.supabase_anon_key.startswith("sb_secret_"):
+            fallback_key = next(
+                (
+                    cand
+                    for cand in (
+                        self.supabase_publishable_key,
+                        self.next_public_supabase_publishable_key,
+                        self.vite_supabase_publishable_key,
+                    )
+                    if cand and not cand.startswith("sb_secret_")
+                ),
+                "",
             )
             if fallback_key:
                 self.supabase_anon_key = fallback_key

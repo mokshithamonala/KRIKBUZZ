@@ -115,14 +115,56 @@ export function OverTrackerTab({
     return newestFirst ? [...combined].reverse() : combined;
   }, [innings1State, inningsFilter, matchState, newestFirst, realDisplay, realInningsStates]);
 
+  const summaryOnlyGroups = useMemo(() => {
+    if (allGroups.length > 0 || !realDisplay || realDisplay.manhattanSeries.length === 0) {
+      return [];
+    }
+    const items: Array<{
+      innings: number;
+      team: string;
+      over: number;
+      runs: number;
+      cumulative: number;
+    }> = [];
+    for (const series of realDisplay.manhattanSeries) {
+      if (inningsFilter !== "all" && series.inning !== inningsFilter) continue;
+      const meta = realDisplay.inningsTabs.find((t) => t.inningNumber === series.inning);
+      const teamLabel = meta?.teamShort ?? series.team ?? realDisplay.battingShort;
+      let running = 0;
+      const sorted = [...series.overs].sort((a, b) => a.over - b.over);
+      for (const o of sorted) {
+        running += o.runs;
+        items.push({
+          innings: series.inning,
+          team: teamLabel,
+          over: o.over,
+          runs: o.runs,
+          cumulative: running,
+        });
+      }
+    }
+    return newestFirst ? [...items].reverse() : items;
+  }, [allGroups.length, inningsFilter, newestFirst, realDisplay]);
+
+  const providerLabel = realDisplay
+    ? realDisplay.provider === "sportmonks"
+      ? "Sportmonks"
+      : realDisplay.provider === "cricapi"
+        ? "CricketData"
+        : "SportScore"
+    : "";
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E1E7E3] bg-white px-4 py-3 shadow-[var(--shadow-card)]">
         <div>
           <div className="text-sm font-bold text-[#18231F]">Over Tracker</div>
           <div className="text-xs text-[#68756F]">
-            Only completed and live released overs appear here ({allGroups.length} over
-            {allGroups.length === 1 ? "" : "s"}).
+            {allGroups.length > 0
+              ? `Only completed and live released overs appear here (${allGroups.length} over${allGroups.length === 1 ? "" : "s"}).`
+              : summaryOnlyGroups.length > 0
+                ? `${summaryOnlyGroups.length} verified over summary total${summaryOnlyGroups.length === 1 ? "" : "s"} (per-ball feed not published).`
+                : `Only completed and live released overs appear here (0 overs).`}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -159,16 +201,56 @@ export function OverTrackerTab({
         </div>
       </div>
 
-      {allGroups.length === 0 ? (
+      {allGroups.length === 0 && summaryOnlyGroups.length > 0 ? (
+        <div className="space-y-2">
+          <div className="rounded-xl border border-[#E1E7E3] bg-[#F4F7F5] px-4 py-2 text-xs text-[#68756F]">
+            Over-by-over run totals are supplied by {providerLabel}. Per-ball breakdowns are not
+            published for this fixture, so individual deliveries are never fabricated.
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {summaryOnlyGroups.map((ov) => (
+              <div
+                key={`sum-${ov.innings}-${ov.over}`}
+                className="flex items-center justify-between rounded-xl border border-[#E1E7E3] bg-white px-4 py-3 shadow-[var(--shadow-card)]"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-lg bg-[#173D32] text-white">
+                    <span className="text-[8px] font-semibold uppercase leading-none opacity-80">
+                      OV
+                    </span>
+                    <span className="text-xs font-extrabold tabular-nums leading-tight">
+                      {ov.over}
+                    </span>
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-[#18231F]">
+                      {ov.team} · Inn {ov.innings}
+                    </div>
+                    <div className="text-[11px] text-[#68756F]">Summary total only</div>
+                  </div>
+                </div>
+                <div className="text-right tabular-nums">
+                  <div className="text-sm font-extrabold text-[#173D32]">
+                    {ov.runs} run{ov.runs === 1 ? "" : "s"}
+                  </div>
+                  <div className="text-[11px] text-[#68756F]">Total {ov.cumulative}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : allGroups.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[#E1E7E3] bg-white p-10 text-center">
           <div className="text-sm font-bold text-[#18231F]">
             {realDisplay
-              ? `Ball-by-ball deliveries not published by ${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"} yet`
+              ? `Ball-by-ball deliveries not published by ${providerLabel} yet`
               : "Match starting at 0/0 (0.0 overs)"}
           </div>
           <p className="mt-1 text-xs text-[#68756F]">
             {realDisplay
-              ? `Real deliveries appear automatically when ${realDisplay.provider === "sportmonks" ? "Sportmonks" : "SportScore"} supplies structured over-by-over ball data. Fictional deliveries are never generated.`
+              ? realDisplay.hasScorecard && realDisplay.inningsTabs.length > 0
+                ? `${providerLabel} currently provides verified scores and scorecard data (${realDisplay.inningsTabs.length} innings), but no over-by-over ball feed for this match. Fictional deliveries are never generated.`
+                : `Real deliveries appear automatically when ${providerLabel} supplies structured over-by-over ball data. Fictional deliveries are never generated.`
               : "Overs will appear here automatically as each delivery is bowled."}
           </p>
         </div>

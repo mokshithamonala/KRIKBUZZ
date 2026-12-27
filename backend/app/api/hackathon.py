@@ -416,10 +416,10 @@ def api_video_config(matchId: Optional[str] = Query(default=None)) -> dict[str, 
 def api_match_balls(
     match_id: str,
     since: int = Query(default=0, ge=0),
-) -> list[dict[str, Any]]:
+) -> dict[str, list[dict[str, Any]]]:
     if match_id != "demo":
-        return []
-    return hackathon_runtime.get_balls_since(since)
+        return {"balls": []}
+    return {"balls": hackathon_runtime.get_balls_since(since)}
 
 
 @hackathon_router.post("/api/matches/{match_id}/predictions", status_code=201, tags=["Hackathon Contract"])
@@ -795,21 +795,37 @@ async def hackathon_ws(websocket: WebSocket) -> None:
     since_seq = int(since_raw) if since_raw.isdigit() else 0
     replay_session = historical_replay_manager.get_session(match_id) if match_id != "demo" else None
 
-    await connection_manager.connect(match_id, websocket)
+    await connection_manager.begin_replay(match_id, websocket)
     try:
-        # 1. Replay every missed ball in exact ascending `seq` order BEFORE streaming live events
+        # 1. Capture consistent high-water mark and replay every missed ball (since_seq < seq <= hwm)
+        #    while concurrent live events are safely buffered in MatchConnectionManager.
+        hwm_seq = since_seq
         if match_id == "demo":
-            for ball in hackathon_runtime.get_balls_since(since_seq):
+            snapshot = hackathon_runtime.get_balls_since(since_seq)
+            if snapshot:
+                hwm_seq = max(hwm_seq, int(snapshot[-1]["seq"]))
+            for ball in snapshot:
                 await websocket.send_json(ball)
         elif match_id.startswith("real:"):
             detail = await sportscore_provider.fetch_match_detail(match_id)
             if detail is not None:
-                for ball in detail["deliveries"]:
-                    if ball["seq"] > since_seq:
-                        await websocket.send_json({"type": "real_ball", **ball})
+                missed = sorted(
+                    (b for b in detail["deliveries"] if int(b["seq"]) > since_seq),
+                    key=lambda b: int(b["seq"]),
+                )
+                if missed:
+                    hwm_seq = max(hwm_seq, int(missed[-1]["seq"]))
+                for ball in missed:
+                    await websocket.send_json({"type": "real_ball", **ball})
         elif replay_session is not None:
-            for ball in replay_session.get_balls_since(since_seq):
+            snapshot = replay_session.get_balls_since(since_seq)
+            if snapshot:
+                hwm_seq = max(hwm_seq, int(snapshot[-1]["seq"]))
+            for ball in snapshot:
                 await websocket.send_json(ball)
+
+        # 2. Drain any live events buffered during replay (seq > hwm_seq) in order before direct streaming
+        await connection_manager.finish_replay(match_id, websocket, high_water_seq=hwm_seq)
 
         while True:
             raw_text = await websocket.receive_text()
